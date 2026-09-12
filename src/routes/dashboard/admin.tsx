@@ -193,35 +193,35 @@ function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen p-8">
-      <header className="mb-9">
-        <h1 className="text-3xl font-bold mb-2">Admin Panel</h1>
-        <p className="text-muted-foreground">
+    <div className="min-h-screen p-4 sm:p-6 lg:p-8">
+      <header className="mb-6 sm:mb-9">
+        <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
+        <p className="text-sm sm:text-base text-muted-foreground">
           Manage predictions, settle games, and view active users
         </p>
       </header>
 
       {/* Active Users Box */}
-      <section className="mb-8 rounded-3xl border border-border bg-card p-6 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)] sm:p-8">
-        <div className="flex items-center gap-3 mb-4">
-          <Users className="h-6 w-6 text-[#10B981]" />
-          <h2 className="text-xl font-bold text-foreground">Active Users</h2>
+      <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
+        <div className="flex items-center gap-2 sm:gap-3 mb-4">
+          <Users className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981]" />
+          <h2 className="text-lg sm:text-xl font-bold text-foreground">Active Users</h2>
         </div>
         
-        <div className="rounded-2xl border border-border bg-secondary/40 p-6">
+        <div className="rounded-xl sm:rounded-2xl border border-border bg-secondary/40 p-4 sm:p-6">
           <div className="text-center">
-            <p className="text-5xl font-bold text-[#10B981]">{userCount}</p>
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="text-4xl sm:text-5xl font-bold text-[#10B981]">{userCount}</p>
+            <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
               {userCount === 1 ? "User" : "Users"} Online
             </p>
           </div>
           
           {activeUsers.length > 0 && (
-            <div className="mt-6 space-y-2">
+            <div className="mt-4 sm:mt-6 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Last Logins:</p>
               {activeUsers.slice(0, 5).map((session, idx) => (
-                <div key={session.session_id} className="flex items-center justify-between rounded-lg border border-border bg-secondary/20 p-3">
-                  <span className="text-sm text-foreground">Session {idx + 1}</span>
+                <div key={session.session_id} className="flex items-center justify-between rounded-lg border border-border bg-secondary/20 p-2 sm:p-3">
+                  <span className="text-xs sm:text-sm text-foreground">Session {idx + 1}</span>
                   <span className="text-xs text-muted-foreground">
                     {new Date(session.last_seen).toLocaleTimeString()}
                   </span>
@@ -233,9 +233,9 @@ function AdminPage() {
       </section>
 
       {/* Manual Settlement Section */}
-      <section className="mb-8 rounded-3xl border border-border bg-card p-6 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.9)] sm:p-8">
-        <h2 className="text-xl font-bold text-foreground">Manual Game Settlement</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+      <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
+        <h2 className="text-lg sm:text-xl font-bold text-foreground">Manual Game Settlement</h2>
+        <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
           Settle pending games manually to conserve API credits.
         </p>
 
@@ -341,9 +341,9 @@ function AdminPage() {
       </section>
 
       {/* Instructions */}
-      <section className="mt-8 rounded-2xl border border-border bg-card p-6">
-        <h2 className="text-lg font-bold text-foreground">About Manual Settlement</h2>
-        <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <h2 className="text-base sm:text-lg font-bold text-foreground">About Manual Settlement</h2>
+        <div className="mt-3 sm:mt-4 space-y-2 sm:space-y-3 text-xs sm:text-sm text-muted-foreground">
           <p>
             <strong className="text-foreground">Manual Settlement:</strong> After games finish, check the final total score and mark picks as Won, Lost, or Push.
           </p>
@@ -365,20 +365,20 @@ function AdminPage() {
       </section>
 
       {/* Kelly Tracker Management */}
-      <section className="mt-8 rounded-2xl border border-border bg-card p-6">
-        <h2 className="text-lg font-bold text-foreground">Kelly Criterion Trackers</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <h2 className="text-base sm:text-lg font-bold text-foreground">Kelly Criterion Trackers</h2>
+        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
           Manage all Kelly Criterion bankroll trackers
         </p>
 
         {kellyTrackers.length === 0 ? (
-          <div className="mt-6 rounded-lg border border-dashed border-border p-8 text-center">
-            <p className="text-sm text-muted-foreground">
+          <div className="mt-4 sm:mt-6 rounded-lg border border-dashed border-border p-6 sm:p-8 text-center">
+            <p className="text-xs sm:text-sm text-muted-foreground">
               No Kelly trackers created yet
             </p>
           </div>
         ) : (
-          <div className="mt-6 space-y-3">
+          <div className="mt-4 sm:mt-6 space-y-3">
             {kellyTrackers.map((tracker: KellyTracker) => {
               const profitLoss = Number(tracker.current_bankroll) - Number(tracker.starting_bankroll);
               const isProfit = profitLoss >= 0;
@@ -386,22 +386,22 @@ function AdminPage() {
               return (
                 <div
                   key={tracker.id}
-                  className="flex items-center justify-between rounded-lg border border-border bg-secondary/20 p-4"
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
                 >
-                  <div className="flex-1">
-                    <p className="font-semibold text-foreground">{tracker.name}</p>
-                    <div className="mt-1 flex items-center gap-4 text-sm text-muted-foreground">
-                      <span>Current: ₦{Number(tracker.current_bankroll).toLocaleString()}</span>
-                      <span className={isProfit ? "text-success" : "text-destructive"}>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
+                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
                         {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
                       </span>
-                      <span>{tracker.total_bets} bets</span>
-                      <span>{tracker.wins}W-{tracker.losses}L</span>
+                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
+                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L</span>
                     </div>
                   </div>
                   <button
                     onClick={() => setTrackerToDelete(tracker)}
-                    className="ml-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
                   >
                     Delete
                   </button>
