@@ -340,30 +340,6 @@ function AdminPage() {
         )}
       </section>
 
-      {/* Instructions */}
-      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <h2 className="text-base sm:text-lg font-bold text-foreground">About Manual Settlement</h2>
-        <div className="mt-3 sm:mt-4 space-y-2 sm:space-y-3 text-xs sm:text-sm text-muted-foreground">
-          <p>
-            <strong className="text-foreground">Manual Settlement:</strong> After games finish, check the final total score and mark picks as Won, Lost, or Push.
-          </p>
-          <p>
-            <strong className="text-foreground">API Conservation:</strong> Manual settlement saves API credits. The system only uses 1 API call per day to generate picks.
-          </p>
-          <p className="pt-2 text-xs">
-            💡 <strong>Tip:</strong> Monitor your API usage at{" "}
-            <a 
-              href="https://the-odds-api.com" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="underline hover:text-[#10B981]"
-            >
-              the-odds-api.com
-            </a>
-          </p>
-        </div>
-      </section>
-
       {/* Kelly Tracker Management */}
       <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
         <h2 className="text-base sm:text-lg font-bold text-foreground">Kelly Criterion Trackers</h2>
