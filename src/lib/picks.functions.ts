@@ -148,15 +148,15 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
   
   for (const pick of picks) {
     if (pick.pick_date === day) {
-      // Check if game started more than 4 hours ago
+      // Check if game started more than 2 hours ago
       const gameStartTime = new Date(pick.commence_time).getTime();
-      const fourHoursAfterStart = gameStartTime + (4 * 60 * 60 * 1000); // 4 hours in milliseconds
+      const twoHoursAfterStart = gameStartTime + (2 * 60 * 60 * 1000); // 2 hours in milliseconds
       
-      if (now < fourHoursAfterStart) {
-        // Game started less than 4 hours ago - still "today's pick"
+      if (now < twoHoursAfterStart) {
+        // Game started less than 2 hours ago - still "today's pick"
         today = pick;
       } else {
-        // Game started more than 4 hours ago - move to history for settlement
+        // Game started more than 2 hours ago - move to history for settlement
         history.push(pick);
       }
     } else {
