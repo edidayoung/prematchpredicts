@@ -17,7 +17,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const supabaseUrl = process.env.SUPABASE_URL!;
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
     const oddsApiKey = process.env.ODDS_API_KEY!;
-    const ballApiKey = process.env.BALLDONTLIE_API_KEY;
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
@@ -40,7 +39,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Generate new pick (import odds functions)
     const { findCandidates } = await import("../../src/lib/odds.server");
-    const { enhanceWithPrediction } = await import("../../src/lib/prediction-engine.server");
 
     const candidates = await findCandidates(oddsApiKey, today);
 
@@ -52,52 +50,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Enhance NBA games with stats
-    const enhancedCandidates = await Promise.all(
-      candidates.map(async (candidate) => {
-        if (candidate.sportKey === "basketball_nba" && ballApiKey) {
-          try {
-            const { data: homeTeams } = await supabase
-              .from("nba_teams")
-              .select("team_id")
-              .or(`full_name.ilike.%${candidate.homeTeam}%,team_name.ilike.%${candidate.homeTeam}%`)
-              .limit(1)
-              .maybeSingle();
-
-            const { data: awayTeams } = await supabase
-              .from("nba_teams")
-              .select("team_id")
-              .or(`full_name.ilike.%${candidate.awayTeam}%,team_name.ilike.%${candidate.awayTeam}%`)
-              .limit(1)
-              .maybeSingle();
-
-            if (homeTeams && awayTeams) {
-              const { data: homeStats } = await supabase
-                .from("team_stats")
-                .select("*")
-                .eq("team_id", homeTeams.team_id)
-                .maybeSingle();
-
-              const { data: awayStats } = await supabase
-                .from("team_stats")
-                .select("*")
-                .eq("team_id", awayTeams.team_id)
-                .maybeSingle();
-
-              if (homeStats && awayStats) {
-                return enhanceWithPrediction(candidate, homeStats, awayStats);
-              }
-            }
-          } catch (error) {
-            console.error("Enhancement error:", error);
-          }
-        }
-        return candidate;
-      })
-    );
-
-    enhancedCandidates.sort((a, b) => b.confidence - a.confidence);
-    const best = enhancedCandidates[0]!;
+    // Pick the best candidate
+    const best = candidates[0]!;
 
     // Insert pick
     const { data: newPick, error } = await supabase.from("daily_picks").insert({
