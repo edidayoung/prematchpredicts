@@ -295,19 +295,18 @@ async function fetchScored(
   return scored;
 }
 
-// Sports checked for picks (all checked together, no priority - highest confidence wins)
-const FALLBACK_GROUPS = [
-  "Soccer",
-  "Basketball",
-  "American Football",
-  "Ice Hockey",
-  "Baseball",
-  "Rugby League",
-  "Aussie Rules",
-  "Cricket",
-];
-
-/** Rank today's candidates across ALL sports, picking the absolute best regardless of sport. */
+/** 
+ * Rank today's candidates using ROTATING TIERED sport priority system.
+ * The starting sport rotates each day to provide variety, but still has fallback system.
+ * 
+ * Rotation Pattern (4-day cycle):
+ * - Day 1, 5, 9... → Basketball → Hockey → Football → Soccer
+ * - Day 2, 6, 10... → Hockey → Football → Soccer → Basketball
+ * - Day 3, 7, 11... → Football → Soccer → Basketball → Hockey
+ * - Day 4, 8, 12... → Soccer → Basketball → Hockey → Football
+ * 
+ * Each tier is checked in order until one has qualifying games (85%+ confidence).
+ */
 export async function findCandidates(apiKey: string, dayIso: string): Promise<Candidate[]> {
   const all = await getJson<SportEntry[]>(`${BASE}/sports/?apiKey=${apiKey}`);
   const active = all.filter((s) => s.active && !s.has_outrights);
@@ -317,92 +316,116 @@ export async function findCandidates(apiKey: string, dayIso: string): Promise<Ca
 
   const inDay = (s: { start: number }) => s.start >= Math.max(dayStart, now) && s.start <= dayEnd;
 
-  // Collect ALL sport keys - Soccer prioritized, but ALL checked together
+  // Get all sport keys
+  const basketball = active.filter((s) => s.group === "Basketball").map((s) => s.key);
+  const hockey = active.filter((s) => s.group === "Ice Hockey").map((s) => s.key);
+  const football = active.filter((s) => s.group === "American Football").map((s) => s.key);
   const soccer = active.filter((s) => s.group === "Soccer").map((s) => s.key);
-  const otherSports = FALLBACK_GROUPS.filter(g => g !== "Soccer")
-    .flatMap((g) => active.filter((s) => s.group === g).map((s) => s.key))
-    .slice(0, 20);
-  
-  // Combine all sports - they'll ALL be compared by confidence
-  const allSportKeys = [...soccer, ...otherSports];
-  
-  console.log(`[FIND_CANDIDATES] Checking ${allSportKeys.length} sports for ${dayIso}`);
-  
-  if (allSportKeys.length === 0) return [];
 
-  // Fetch and score ALL sports at once (no tiers - pure confidence comparison)
-  const scored = await fetchScored(apiKey, allSportKeys, { min: MIN_ODDS, max: MAX_ODDS });
-  const todays = scored.filter(inDay);
-  
-  console.log(`[FIND_CANDIDATES] Found ${todays.length} games today across all sports`);
-  
-  if (todays.length === 0) return [];
-  
-  // Log all candidates before filtering
-  todays.forEach(s => {
-    console.log(`[CANDIDATE] ${s.candidate.sportTitle}: ${s.candidate.awayTeam} @ ${s.candidate.homeTeam} - ${s.candidate.confidence}% confidence | Edge: ${(s.candidate.edge * 100).toFixed(1)}% | Win Prob: ${(s.candidate.adjustedWinProb * 100).toFixed(1)}% | Line Edge: ${s.candidate.lineEdge.toFixed(2)} | Spread: ${s.candidate.bookmakerSpread.toFixed(2)}`);
-  });
-  
-  // Filter by confidence threshold, line edge, and sort with hybrid tiebreaker
-  const qualified = todays
-    .map((s) => s.candidate)
-    .filter((c) => {
-      const passesConfidence = c.confidence >= MIN_CONFIDENCE;
-      const passesLineEdge = c.lineEdge >= -0.5;
-      
-      if (!passesConfidence) {
-        console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: confidence ${c.confidence}% < ${MIN_CONFIDENCE}%`);
-      } else if (!passesLineEdge) {
-        console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: line edge ${c.lineEdge.toFixed(2)} < -0.5 (too much disadvantage)`);
-      }
-      
-      return passesConfidence && passesLineEdge;
-    })
-    .sort((a, b) => {
-      // Primary sort: Higher confidence wins
-      if (b.confidence !== a.confidence) {
-        return b.confidence - a.confidence;
-      }
-      
-      // Tiebreaker: When confidence is equal
-      const edgeDiff = Math.abs(b.edge - a.edge);
-      
-      // If edge difference is significant (>2%), pick higher edge (better value)
-      if (edgeDiff > 0.02) {
-        return b.edge - a.edge;
-      }
-      
-      // If edges are close, pick higher win probability (safer)
-      return b.adjustedWinProb - a.adjustedWinProb;
-    });
-  
-  console.log(`[FIND_CANDIDATES] ${qualified.length} picks qualify (>= ${MIN_CONFIDENCE}% confidence AND lineEdge >= -0.5)`);
-  
-  if (qualified.length > 0) {
-    const winner = qualified[0];
-    console.log(`[SELECTED] ${winner.sportTitle}: ${winner.awayTeam} @ ${winner.homeTeam}`);
-    console.log(`  ├─ Confidence: ${winner.confidence}%`);
-    console.log(`  ├─ Edge: ${(winner.edge * 100).toFixed(1)}%`);
-    console.log(`  ├─ Win Probability: ${(winner.adjustedWinProb * 100).toFixed(1)}%`);
-    console.log(`  ├─ Line Edge: ${winner.lineEdge.toFixed(2)}`);
-    console.log(`  ├─ Bookmaker Spread: ${winner.bookmakerSpread.toFixed(2)}`);
-    console.log(`  └─ Odds: ${winner.odds.toFixed(2)}`);
+  // Define all 4 sport tiers
+  const allSportTiers = [
+    { name: "Basketball", keys: basketball },
+    { name: "Ice Hockey", keys: hockey },
+    { name: "American Football", keys: football },
+    { name: "Soccer", keys: soccer },
+  ];
+
+  // Rotate starting sport based on day of month (4-day cycle)
+  const dayOfMonth = new Date(dayIso).getDate();
+  const rotationIndex = (dayOfMonth - 1) % 4; // 0-3 rotation
+
+  // Reorder tiers based on today's rotation
+  const tiers = [
+    ...allSportTiers.slice(rotationIndex),
+    ...allSportTiers.slice(0, rotationIndex),
+  ];
+
+  console.log(`[FIND_CANDIDATES] Starting ROTATING tiered search for ${dayIso}`);
+  console.log(`[ROTATION] Day ${dayOfMonth} of month → Starting with ${tiers[0].name}`);
+  console.log(`[ROTATION] Priority order today: ${tiers.map(t => t.name).join(" → ")}`);
+  console.log(`[TIER_INFO] Basketball: ${basketball.length} leagues`);
+  console.log(`[TIER_INFO] Ice Hockey: ${hockey.length} leagues`);
+  console.log(`[TIER_INFO] American Football: ${football.length} leagues`);
+  console.log(`[TIER_INFO] Soccer: ${soccer.length} leagues\n`);
+
+  // Check each tier in rotated order until we find qualifying games
+  for (let tierIdx = 0; tierIdx < tiers.length; tierIdx++) {
+    const tier = tiers[tierIdx]!;
     
-    // Show runner-ups if there were ties
-    const tiedPicks = qualified.filter(p => p.confidence === winner.confidence);
-    if (tiedPicks.length > 1) {
-      console.log(`[TIEBREAKER] ${tiedPicks.length} picks had ${winner.confidence}% confidence:`);
-      tiedPicks.forEach((pick, idx) => {
-        const symbol = idx === 0 ? '✓' : '✗';
-        console.log(`  ${symbol} ${pick.sportTitle}: ${pick.awayTeam} @ ${pick.homeTeam}`);
-        console.log(`     ${pick.selection} ${pick.line} @ ${pick.odds.toFixed(2)} | Edge ${(pick.edge * 100).toFixed(1)}% | Win Prob ${(pick.adjustedWinProb * 100).toFixed(1)}% | Line Edge ${pick.lineEdge.toFixed(2)} | Spread ${pick.bookmakerSpread.toFixed(2)}`);
-      });
+    if (tier.keys.length === 0) {
+      console.log(`[TIER ${tierIdx + 1}] ${tier.name}: No leagues available, skipping...\n`);
+      continue;
     }
-  } else {
-    console.log(`[SELECTED] No picks meet the ${MIN_CONFIDENCE}% confidence AND lineEdge >= -0.5 threshold today`);
+
+    console.log(`[TIER ${tierIdx + 1}] Checking ${tier.name} (${tier.keys.length} leagues)...`);
+
+    // Fetch odds for this tier
+    const scored = await fetchScored(apiKey, tier.keys, { min: MIN_ODDS, max: MAX_ODDS });
+    const todays = scored.filter(inDay);
+
+    console.log(`[TIER ${tierIdx + 1}] Found ${todays.length} ${tier.name} games today`);
+
+    if (todays.length === 0) {
+      console.log(`[TIER ${tierIdx + 1}] No games today, moving to next tier...\n`);
+      continue;
+    }
+
+    // Log all candidates
+    todays.forEach((s) => {
+      console.log(
+        `[CANDIDATE] ${s.candidate.sportTitle}: ${s.candidate.awayTeam} @ ${s.candidate.homeTeam} - ` +
+        `${s.candidate.confidence}% confidence | Edge: ${(s.candidate.edge * 100).toFixed(1)}% | ` +
+        `Win Prob: ${(s.candidate.adjustedWinProb * 100).toFixed(1)}% | Line Edge: ${s.candidate.lineEdge.toFixed(2)} | ` +
+        `Spread: ${s.candidate.bookmakerSpread.toFixed(2)}`
+      );
+    });
+
+    // Filter by minimum confidence AND minimum win probability (50%+)
+    const qualified = todays
+      .map((s) => s.candidate)
+      .filter((c) => {
+        const passesConfidence = c.confidence >= MIN_CONFIDENCE;
+        const passesWinProb = c.adjustedWinProb >= 0.5; // 50% minimum win rate
+        
+        if (!passesConfidence) {
+          console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: confidence ${c.confidence}% < ${MIN_CONFIDENCE}%`);
+        } else if (!passesWinProb) {
+          console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: win probability ${(c.adjustedWinProb * 100).toFixed(1)}% < 50%`);
+        }
+        
+        return passesConfidence && passesWinProb;
+      })
+      .sort((a, b) => b.confidence - a.confidence); // Sort by confidence (highest first)
+
+    console.log(`[TIER ${tierIdx + 1}] ${qualified.length} ${tier.name} picks qualify (>= ${MIN_CONFIDENCE}% confidence AND >= 50% win probability)`);
+
+    // If this tier has qualifying games, return them (stop searching other tiers)
+    if (qualified.length > 0) {
+      console.log(`\n[ALL QUALIFIED PICKS] Top ${qualified.length} picks from ${tier.name}:\n`);
+      qualified.forEach((pick, idx) => {
+        const rank = idx + 1;
+        const symbol = idx === 0 ? '🏆' : `${rank}.`;
+        console.log(`${symbol} ${pick.sportTitle}: ${pick.awayTeam} @ ${pick.homeTeam}`);
+        console.log(`   Confidence: ${pick.confidence}% | ${pick.selection} ${pick.line} @ ${pick.odds.toFixed(2)}`);
+        console.log(`   Edge: ${(pick.edge * 100).toFixed(1)}% | Win Prob: ${(pick.adjustedWinProb * 100).toFixed(1)}% | Line Edge: ${pick.lineEdge.toFixed(2)}`);
+        console.log(`   Bookmaker: ${pick.bookmaker} | Spread: ${pick.bookmakerSpread.toFixed(2)}\n`);
+      });
+
+      const winner = qualified[0]!;
+      console.log(`[SELECTED] Winner from Tier ${tierIdx + 1} (${tier.name}): ${winner.sportTitle} - ${winner.awayTeam} @ ${winner.homeTeam}`);
+      console.log(`  └─ ${winner.selection} ${winner.line} @ ${winner.odds.toFixed(2)} (${winner.confidence}% confidence)\n`);
+
+      return qualified;
+    }
+
+    console.log(`[TIER ${tierIdx + 1}] No qualifying picks, moving to next tier...\n`);
   }
+
+  // All tiers exhausted with no qualifying picks
+  console.log(`[FIND_CANDIDATES] ❌ No picks qualify across all 4 sport tiers today`);
+  console.log(`[FIND_CANDIDATES] All games were below ${MIN_CONFIDENCE}% confidence OR below 50% win probability\n`);
   
-  return qualified;
+  return [];
 }
 
 

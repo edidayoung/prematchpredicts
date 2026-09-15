@@ -124,6 +124,106 @@ export type Database = {
           }
         ]
       }
+      handicap_accumulators: {
+        Row: {
+          id: string
+          pick_date: string
+          combined_odds: number
+          stake: number
+          status: string
+          profit: number | null
+          settled_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          pick_date: string
+          combined_odds: number
+          stake?: number
+          status?: string
+          profit?: number | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          pick_date?: string
+          combined_odds?: number
+          stake?: number
+          status?: string
+          profit?: number | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      handicap_picks: {
+        Row: {
+          id: string
+          accumulator_id: string
+          sport_key: string
+          sport_title: string
+          event_id: string
+          home_team: string
+          away_team: string
+          commence_time: string
+          selection: string
+          handicap: number
+          odds: number
+          bookmaker: string
+          confidence: number
+          status: string
+          final_score: string | null
+          settled_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          accumulator_id: string
+          sport_key: string
+          sport_title: string
+          event_id: string
+          home_team: string
+          away_team: string
+          commence_time: string
+          selection: string
+          handicap?: number
+          odds: number
+          bookmaker: string
+          confidence: number
+          status?: string
+          final_score?: string | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          accumulator_id?: string
+          sport_key?: string
+          sport_title?: string
+          event_id?: string
+          home_team?: string
+          away_team?: string
+          commence_time?: string
+          selection?: string
+          handicap?: number
+          odds?: number
+          bookmaker?: string
+          confidence?: number
+          status?: string
+          final_score?: string | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "handicap_picks_accumulator_id_fkey"
+            columns: ["accumulator_id"]
+            referencedRelation: "handicap_accumulators"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       daily_picks: {
         Row: {
           away_team: string
@@ -143,9 +243,6 @@ export type Database = {
           selection: string
           settled_at: string | null
           sport_key: string
-          sport_title: string
-          stake: number
-          status: string
           sport_title: string
           stake: number
           status: string

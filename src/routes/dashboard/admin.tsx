@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, settlePick, type Pick } from "@/lib/picks.functions";
 import { getKellyTrackers, deleteKellyTracker, type KellyTracker } from "@/lib/kelly.functions";
+import { getHandicapBoard, settleHandicapAccumulator } from "@/lib/handicaps.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,13 +25,14 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
-    return { board, kellyTrackers };
+    const handicapBoard = await getHandicapBoard();
+    return { board, kellyTrackers, handicapBoard };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers } = Route.useLoaderData() as any;
+  const { board, kellyTrackers, handicapBoard } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -43,11 +45,18 @@ function AdminPage() {
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [userCount, setUserCount] = useState(0);
   
-  // Settlement state
+  // Settlement state (Over/Under)
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [settlementStatus, setSettlementStatus] = useState("");
   const [finalTotal, setFinalTotal] = useState("");
   const [settling, setSettling] = useState(false);
+
+  // Double Chance settlement state
+  const [settlingDoubleChance, setSettlingDoubleChance] = useState(false);
+  const [pick1Result, setPick1Result] = useState("");
+  const [pick2Result, setPick2Result] = useState("");
+  const [pick1Score, setPick1Score] = useState("");
+  const [pick2Score, setPick2Score] = useState("");
 
   // Delete confirmation state
   const [trackerToDelete, setTrackerToDelete] = useState<KellyTracker | null>(null);
@@ -114,6 +123,47 @@ function AdminPage() {
       setError(err.message || "Settlement failed");
     } finally {
       setSettling(false);
+    }
+  };
+
+  const handleDoubleChanceSettlement = async () => {
+    if (!handicapBoard || !pick1Result || !pick2Result) {
+      setError("Please select result for both picks");
+      return;
+    }
+
+    setSettlingDoubleChance(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      const picks = handicapBoard.picks;
+      const result = await settleHandicapAccumulator({
+        data: {
+          accumulatorId: handicapBoard.accumulator.id,
+          picks: [
+            {
+              pickId: picks[0].id,
+              status: pick1Result as "won" | "lost" | "void",
+              finalScore: pick1Score || undefined,
+            },
+            {
+              pickId: picks[1].id,
+              status: pick2Result as "won" | "lost" | "void",
+              finalScore: pick2Score || undefined,
+            },
+          ],
+        },
+      });
+
+      setMessage(
+        `Accumulator settled as ${result.status.toUpperCase()}! Profit: ₦${result.profit.toFixed(0)}`
+      );
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (err: any) {
+      setError(err.message || "Double Chance settlement failed");
+    } finally {
+      setSettlingDoubleChance(false);
     }
   };
 
@@ -339,6 +389,112 @@ function AdminPage() {
           </div>
         )}
       </section>
+
+      {/* Double Chance Accumulator Settlement */}
+      {handicapBoard && handicapBoard.accumulator.status === "pending" && (
+        <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground">Double Chance Accumulator Settlement</h2>
+          <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
+            Settle today's double chance accumulator (both picks must be settled)
+          </p>
+
+          <div className="mt-6 space-y-6">
+            {/* Pick 1 */}
+            <div className="rounded-2xl border border-border bg-secondary/20 p-4">
+              <h3 className="font-semibold text-foreground mb-3">
+                Pick 1: {handicapBoard.picks[0].home_team} vs {handicapBoard.picks[0].away_team}
+              </h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                Selection: {handicapBoard.picks[0].selection || "Double Chance"} @ {handicapBoard.picks[0].odds}
+              </p>
+              
+              <div className="space-y-3">
+                <div>
+                  <Label>Result</Label>
+                  <Select value={pick1Result} onValueChange={setPick1Result}>
+                    <SelectTrigger className="mt-2">
+                      <SelectValue placeholder="Select result..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="won">Won ✅</SelectItem>
+                      <SelectItem value="lost">Lost ❌</SelectItem>
+                      <SelectItem value="void">Void ⚪</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div>
+                  <Label>Final Score (optional)</Label>
+                  <Input
+                    placeholder="e.g., 2-1"
+                    value={pick1Score}
+                    onChange={(e) => setPick1Score(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Pick 2 */}
+            <div className="rounded-2xl border border-border bg-secondary/20 p-4">
+              <h3 className="font-semibold text-foreground mb-3">
+                Pick 2: {handicapBoard.picks[1].home_team} vs {handicapBoard.picks[1].away_team}
+              </h3>
+              <p className="text-sm text-muted-foreground mb-3">
+                Selection: {handicapBoard.picks[1].selection || "Double Chance"} @ {handicapBoard.picks[1].odds}
+              </p>
+              
+              <div className="space-y-3">
+                <div>
+                  <Label>Result</Label>
+                  <Select value={pick2Result} onValueChange={setPick2Result}>
+                    <SelectTrigger className="mt-2">
+                      <SelectValue placeholder="Select result..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="won">Won ✅</SelectItem>
+                      <SelectItem value="lost">Lost ❌</SelectItem>
+                      <SelectItem value="void">Void ⚪</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div>
+                  <Label>Final Score (optional)</Label>
+                  <Input
+                    placeholder="e.g., 1-0"
+                    value={pick2Score}
+                    onChange={(e) => setPick2Score(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Settle Button */}
+            <button
+              onClick={handleDoubleChanceSettlement}
+              disabled={settlingDoubleChance || !pick1Result || !pick2Result}
+              className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
+            >
+              {settlingDoubleChance ? "Settling..." : "💾 Settle Accumulator"}
+            </button>
+          </div>
+
+          {/* Messages */}
+          {message && (
+            <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+              ✅ {message}
+            </div>
+          )}
+
+          {error && (
+            <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+              ❌ {error}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Kelly Tracker Management */}
       <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">

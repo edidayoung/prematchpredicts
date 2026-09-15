@@ -157,12 +157,7 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
               <span className="font-semibold text-success">✅ Using Real Team Stats</span>
               <span className="ml-2 text-success/80">- Prediction based on historical performance data</span>
             </div>
-          ) : (
-            <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 text-xs">
-              <span className="font-semibold text-yellow-600">⚠️ Stats Not Available</span>
-              <span className="ml-2 text-yellow-600/80">- Using bookmaker odds only</span>
-            </div>
-          )}
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>
@@ -233,12 +228,7 @@ function TodayCard({ pick }: { pick: Pick }) {
           <span className="font-semibold text-success">✅ Using Real Team Stats</span>
           <span className="ml-2 text-success/80">- Prediction based on historical performance data</span>
         </div>
-      ) : (
-        <div className="mt-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 text-xs">
-          <span className="font-semibold text-yellow-600">⚠️ Stats Not Available</span>
-          <span className="ml-2 text-yellow-600/80">- Using bookmaker odds only</span>
-        </div>
-      )}
+      ) : null}
     </article>
   );
 }

@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, useNavigate, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { isAuthenticated, logout } from "@/lib/auth";
-import { LayoutDashboard, TrendingUp, LogOut, Menu, X, Target, Flame, Settings, Wallet, BarChart3 } from "lucide-react";
+import { LayoutDashboard, TrendingUp, LogOut, Menu, X, Target, Flame, Settings, Wallet, BarChart3, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { getBoard } from "@/lib/picks.functions";
@@ -67,6 +67,7 @@ function DashboardLayout() {
   const tabs = [
     { name: "Overview", path: "/dashboard", icon: LayoutDashboard },
     { name: "Predictions", path: "/dashboard/predictions", icon: TrendingUp },
+    { name: "Handicaps", path: "/dashboard/handicaps", icon: Shield },
     { name: "Kelly Criterion", path: "/dashboard/kelly", icon: Wallet },
     { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
     { name: "Hits", path: "/dashboard/hits", icon: Target },
