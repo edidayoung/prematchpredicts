@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
+import { getHandicapBoard } from "@/lib/handicaps.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useState, useEffect } from "react";
 import {
@@ -12,7 +13,11 @@ import { Clock } from "lucide-react";
 import { PageLoader } from "@/components/ui/page-loader";
 
 export const Route = createFileRoute("/dashboard/predictions")({
-  loader: () => getBoard(),
+  loader: async () => {
+    const board = await getBoard();
+    const handicapBoard = await getHandicapBoard();
+    return { board, handicapBoard };
+  },
   component: PredictionsPage,
   pendingComponent: () => (
     <div className="min-h-screen p-8">
@@ -284,8 +289,10 @@ function CountdownToMidnight() {
 }
 
 function PredictionsPage() {
-  const { today, history, message } = Route.useLoaderData();
+  const { board, handicapBoard } = Route.useLoaderData();
+  const { today, history, message } = board;
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
+  const [activeTab, setActiveTab] = useState<"2odds" | "double">("2odds");
   
   // Auto-refresh every 5 minutes
   useAutoRefresh(5);
@@ -296,8 +303,32 @@ function PredictionsPage() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-foreground">Daily Predictions</h1>
         <p className="mt-2 text-muted-foreground">
-          One carefully selected prediction every day, priced around 2.0 odds
+          Daily picks with verified performance tracking
         </p>
+      </div>
+
+      {/* Tabs */}
+      <div className="mb-6 flex gap-2">
+        <button
+          onClick={() => setActiveTab("2odds")}
+          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+            activeTab === "2odds"
+              ? "bg-[#10B981] text-white shadow-md"
+              : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
+          }`}
+        >
+          2.0 Odds
+        </button>
+        <button
+          onClick={() => setActiveTab("double")}
+          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+            activeTab === "double"
+              ? "bg-[#10B981] text-white shadow-md"
+              : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
+          }`}
+        >
+          Double Chance
+        </button>
       </div>
 
       {message && (
@@ -306,16 +337,19 @@ function PredictionsPage() {
         </div>
       )}
 
-      {/* Today's Pick */}
-      {today ? (
-        <TodayCard pick={today} />
-      ) : (
-        <CountdownToMidnight />
-      )}
+      {/* 2-Odds Content */}
+      {activeTab === "2odds" && (
+        <>
+          {/* Today's Pick */}
+          {today ? (
+            <TodayCard pick={today} />
+          ) : (
+            <CountdownToMidnight />
+          )}
 
-      {/* Past Picks */}
-      <section className="mt-10">
-        <h2 className="mb-4 text-xl font-bold text-foreground">Past Picks</h2>
+          {/* Past Picks */}
+          <section className="mt-10">
+            <h2 className="mb-4 text-xl font-bold text-foreground">Past Picks</h2>
         {history.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center">
             <p className="text-muted-foreground">
@@ -391,6 +425,135 @@ function PredictionsPage() {
           open={!!selectedPick} 
           onClose={() => setSelectedPick(null)} 
         />
+      )}
+        </>
+      )}
+
+      {/* Double Chance Content */}
+      {activeTab === "double" && (
+        <>
+          {handicapBoard ? (
+            <div className="space-y-6">
+              {/* Today's Accumulator */}
+              <div className="rounded-3xl border-2 border-primary bg-card p-6 shadow-xl">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <span className="text-sm font-semibold text-[#10B981] uppercase tracking-wide">
+                      Accumulator of the Day
+                    </span>
+                    <h2 className="text-2xl font-bold text-foreground mt-1">
+                      Double Chance Combo
+                    </h2>
+                  </div>
+                  <span className={`rounded-full px-4 py-2 text-sm font-bold border ${
+                    handicapBoard.accumulator.status === "won" ? "bg-success/15 text-success border-success/30" :
+                    handicapBoard.accumulator.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
+                    "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
+                  }`}>
+                    {handicapBoard.accumulator.status === "pending" ? "LIVE" : handicapBoard.accumulator.status.toUpperCase()}
+                  </span>
+                </div>
+
+                {/* Accumulator Stats */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                  <div className="bg-secondary/40 rounded-xl p-4">
+                    <p className="text-xs text-muted-foreground mb-1">Combined Odds</p>
+                    <p className="text-2xl font-bold text-success">{handicapBoard.accumulator.combined_odds.toFixed(2)}</p>
+                  </div>
+                  <div className="bg-secondary/40 rounded-xl p-4">
+                    <p className="text-xs text-muted-foreground mb-1">Stake</p>
+                    <p className="text-2xl font-bold text-foreground">₦{handicapBoard.accumulator.stake.toLocaleString()}</p>
+                  </div>
+                  <div className="bg-secondary/40 rounded-xl p-4">
+                    <p className="text-xs text-muted-foreground mb-1">Potential Win</p>
+                    <p className="text-2xl font-bold text-green-600">
+                      ₦{(handicapBoard.accumulator.stake * handicapBoard.accumulator.combined_odds).toFixed(0)}
+                    </p>
+                  </div>
+                  <div className="bg-secondary/40 rounded-xl p-4">
+                    <p className="text-xs text-muted-foreground mb-1">Profit</p>
+                    <p className="text-2xl font-bold text-green-600">
+                      ₦{((handicapBoard.accumulator.stake * handicapBoard.accumulator.combined_odds) - handicapBoard.accumulator.stake).toFixed(0)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Individual Picks */}
+                <div className="space-y-4">
+                  {handicapBoard.picks.map((pick: any, index: number) => (
+                    <div key={pick.id} className="bg-secondary/20 rounded-2xl p-5 border border-border">
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <span className="text-xs font-semibold text-[#10B981] uppercase tracking-wide">
+                            Pick {index + 1}
+                          </span>
+                          <h3 className="text-xl font-bold text-foreground mt-1">
+                            {pick.home_team} vs {pick.away_team}
+                          </h3>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {pick.sport_title}
+                          </p>
+                        </div>
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          pick.status === "won" ? "bg-success/15 text-success" :
+                          pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+                          "bg-muted text-muted-foreground"
+                        }`}>
+                          {pick.status === "pending" ? "LIVE" : pick.status.toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4 mt-4">
+                        <div className="bg-primary/5 rounded-lg p-3">
+                          <p className="text-xs text-muted-foreground mb-1">Selection</p>
+                          <p className="font-semibold text-foreground">{pick.selection}</p>
+                        </div>
+                        <div className="bg-primary/5 rounded-lg p-3">
+                          <p className="text-xs text-muted-foreground mb-1">Odds</p>
+                          <p className="font-semibold text-success">{pick.odds.toFixed(2)}</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3" />
+                        <span>{new Date(pick.commence_time).toLocaleString()}</span>
+                      </div>
+
+                      {pick.final_score && (
+                        <div className="mt-3 text-sm">
+                          <span className="text-muted-foreground">Final Score: </span>
+                          <span className="font-semibold text-foreground">{pick.final_score}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {handicapBoard.accumulator.status === "won" && (
+                  <div className="mt-6 rounded-xl bg-success/10 border border-success/30 p-4 text-center">
+                    <p className="text-success font-bold text-lg">
+                      🎉 Accumulator Won! Profit: ₦{handicapBoard.accumulator.profit?.toFixed(0)}
+                    </p>
+                  </div>
+                )}
+
+                {handicapBoard.accumulator.status === "lost" && (
+                  <div className="mt-6 rounded-xl bg-destructive/10 border border-destructive/30 p-4 text-center">
+                    <p className="text-destructive font-semibold">
+                      Accumulator Lost. Better luck next time!
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border p-10 text-center">
+              <p className="text-muted-foreground">
+                No double chance accumulator available today
+              </p>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

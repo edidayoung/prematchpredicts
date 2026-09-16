@@ -69,7 +69,7 @@ const SWEET_MIN = 2.0;
 const SWEET_MAX = 2.15;
 
 // Minimum confidence threshold - reject picks below this level
-export const MIN_CONFIDENCE = 85;
+export const MIN_CONFIDENCE = 75;
 
 
 async function getJson<T>(url: string): Promise<T> {
@@ -317,36 +317,31 @@ export async function findCandidates(apiKey: string, dayIso: string): Promise<Ca
   const inDay = (s: { start: number }) => s.start >= Math.max(dayStart, now) && s.start <= dayEnd;
 
   // Get all sport keys
-  const basketball = active.filter((s) => s.group === "Basketball").map((s) => s.key);
   const hockey = active.filter((s) => s.group === "Ice Hockey").map((s) => s.key);
+  const basketball = active.filter((s) => s.group === "Basketball").map((s) => s.key);
+  const tennis = active.filter((s) => s.group === "Tennis").map((s) => s.key);
+  const volleyball = active.filter((s) => s.group === "Volleyball").map((s) => s.key);
   const football = active.filter((s) => s.group === "American Football").map((s) => s.key);
   const soccer = active.filter((s) => s.group === "Soccer").map((s) => s.key);
 
-  // Define all 4 sport tiers
-  const allSportTiers = [
-    { name: "Basketball", keys: basketball },
-    { name: "Ice Hockey", keys: hockey },
-    { name: "American Football", keys: football },
-    { name: "Soccer", keys: soccer },
-  ];
-
-  // Rotate starting sport based on day of month (4-day cycle)
-  const dayOfMonth = new Date(dayIso).getDate();
-  const rotationIndex = (dayOfMonth - 1) % 4; // 0-3 rotation
-
-  // Reorder tiers based on today's rotation
+  // Define sport tiers - HOCKEY → SOCCER → BASKETBALL → TENNIS → VOLLEYBALL → FOOTBALL
   const tiers = [
-    ...allSportTiers.slice(rotationIndex),
-    ...allSportTiers.slice(0, rotationIndex),
+    { name: "Ice Hockey", keys: hockey },
+    { name: "Soccer", keys: soccer },
+    { name: "Basketball", keys: basketball },
+    { name: "Tennis", keys: tennis },
+    { name: "Volleyball", keys: volleyball },
+    { name: "American Football", keys: football },
   ];
 
-  console.log(`[FIND_CANDIDATES] Starting ROTATING tiered search for ${dayIso}`);
-  console.log(`[ROTATION] Day ${dayOfMonth} of month → Starting with ${tiers[0].name}`);
-  console.log(`[ROTATION] Priority order today: ${tiers.map(t => t.name).join(" → ")}`);
-  console.log(`[TIER_INFO] Basketball: ${basketball.length} leagues`);
+  console.log(`[FIND_CANDIDATES] Starting HOCKEY-PRIORITY search for ${dayIso}`);
+  console.log(`[PRIORITY] Ice Hockey → Soccer → Basketball → Tennis → Volleyball → Football`);
   console.log(`[TIER_INFO] Ice Hockey: ${hockey.length} leagues`);
-  console.log(`[TIER_INFO] American Football: ${football.length} leagues`);
-  console.log(`[TIER_INFO] Soccer: ${soccer.length} leagues\n`);
+  console.log(`[TIER_INFO] Soccer: ${soccer.length} leagues`);
+  console.log(`[TIER_INFO] Basketball: ${basketball.length} leagues`);
+  console.log(`[TIER_INFO] Tennis: ${tennis.length} leagues`);
+  console.log(`[TIER_INFO] Volleyball: ${volleyball.length} leagues`);
+  console.log(`[TIER_INFO] American Football: ${football.length} leagues\n`);
 
   // Check each tier in rotated order until we find qualifying games
   for (let tierIdx = 0; tierIdx < tiers.length; tierIdx++) {
@@ -380,24 +375,21 @@ export async function findCandidates(apiKey: string, dayIso: string): Promise<Ca
       );
     });
 
-    // Filter by minimum confidence AND minimum win probability (50%+)
+    // Filter by minimum confidence ONLY (removed win probability filter)
     const qualified = todays
       .map((s) => s.candidate)
       .filter((c) => {
         const passesConfidence = c.confidence >= MIN_CONFIDENCE;
-        const passesWinProb = c.adjustedWinProb >= 0.5; // 50% minimum win rate
         
         if (!passesConfidence) {
           console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: confidence ${c.confidence}% < ${MIN_CONFIDENCE}%`);
-        } else if (!passesWinProb) {
-          console.log(`[FILTERED] ${c.sportTitle}: ${c.awayTeam} @ ${c.homeTeam} - Rejected: win probability ${(c.adjustedWinProb * 100).toFixed(1)}% < 50%`);
         }
         
-        return passesConfidence && passesWinProb;
+        return passesConfidence;
       })
       .sort((a, b) => b.confidence - a.confidence); // Sort by confidence (highest first)
 
-    console.log(`[TIER ${tierIdx + 1}] ${qualified.length} ${tier.name} picks qualify (>= ${MIN_CONFIDENCE}% confidence AND >= 50% win probability)`);
+    console.log(`[TIER ${tierIdx + 1}] ${qualified.length} ${tier.name} picks qualify (>= ${MIN_CONFIDENCE}% confidence)`);
 
     // If this tier has qualifying games, return them (stop searching other tiers)
     if (qualified.length > 0) {
@@ -422,8 +414,8 @@ export async function findCandidates(apiKey: string, dayIso: string): Promise<Ca
   }
 
   // All tiers exhausted with no qualifying picks
-  console.log(`[FIND_CANDIDATES] ❌ No picks qualify across all 4 sport tiers today`);
-  console.log(`[FIND_CANDIDATES] All games were below ${MIN_CONFIDENCE}% confidence OR below 50% win probability\n`);
+  console.log(`[FIND_CANDIDATES] ❌ No picks qualify across all sport tiers today`);
+  console.log(`[FIND_CANDIDATES] All games were below ${MIN_CONFIDENCE}% confidence\n`);
   
   return [];
 }

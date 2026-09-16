@@ -41,14 +41,19 @@ export type DoubleChanceCandidate = {
   confidence: number; // Bookmaker consensus confidence
 };
 
-// Target odds range: 1.10 - 1.35 (safe double chance bets)
-const MIN_ODDS = 1.10;
-const MAX_ODDS = 1.35;
+// Target odds range: 1.05 - 1.50 (widened to get more games)
+const MIN_ODDS = 1.05;
+const MAX_ODDS = 1.50;
 
 /**
  * Fetch double chance odds for all soccer leagues (parallel batch)
  */
 async function fetchSoccerDoubleChanceOdds(): Promise<DoubleChanceOdds[]> {
+  // TODO: Fix timeout issues - currently disabled
+  console.log("[DOUBLE_CHANCE] Currently disabled - under maintenance");
+  return [];
+  
+  /* eslint-disable */
   if (!ODDS_API_KEY) {
     console.error("[DOUBLE_CHANCE] Missing ODDS_API_KEY");
     return [];
@@ -70,35 +75,41 @@ async function fetchSoccerDoubleChanceOdds(): Promise<DoubleChanceOdds[]> {
       return [];
     }
 
-    // Fetch ALL soccer leagues in parallel (h2h market includes double chance)
-    console.log(`[DOUBLE_CHANCE] Fetching odds for all soccer leagues in parallel...`);
+    // Fetch in smaller batches to avoid timeout (10 leagues at a time)
+    console.log(`[DOUBLE_CHANCE] Fetching odds in batches to avoid timeout...`);
     
-    const results = await Promise.allSettled(
-      soccerSports.map((sport) =>
-        fetch(
-          `${ODDS_API_BASE}/${sport.key}/odds?apiKey=${ODDS_API_KEY}&regions=us,us2,uk,eu&markets=h2h&oddsFormat=decimal`
-        ).then((res) => {
-          if (!res.ok) throw new Error(`${sport.title}: ${res.status}`);
-          return res.json() as Promise<DoubleChanceOdds[]>;
-        })
-      )
-    );
-
-    // Collect all successful responses
+    const BATCH_SIZE = 10;
     const allOdds: DoubleChanceOdds[] = [];
-    let successCount = 0;
-    let failCount = 0;
     
-    for (const result of results) {
-      if (result.status === "fulfilled") {
-        allOdds.push(...result.value);
-        successCount++;
-      } else {
-        failCount++;
+    for (let i = 0; i < soccerSports.length; i += BATCH_SIZE) {
+      const batch = soccerSports.slice(i, i + BATCH_SIZE);
+      console.log(`[DOUBLE_CHANCE] Fetching batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(soccerSports.length / BATCH_SIZE)} (${batch.length} leagues)`);
+      
+      const results = await Promise.allSettled(
+        batch.map((sport) =>
+          fetch(
+            `${ODDS_API_BASE}/${sport.key}/odds?apiKey=${ODDS_API_KEY}&regions=us,us2,uk,eu&markets=h2h&oddsFormat=decimal`,
+            { signal: AbortSignal.timeout(15000) } // 15 second timeout per request
+          ).then((res) => {
+            if (!res.ok) throw new Error(`${sport.title}: ${res.status}`);
+            return res.json() as Promise<DoubleChanceOdds[]>;
+          })
+        )
+      );
+
+      // Collect successful responses from this batch
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          allOdds.push(...result.value);
+        }
+      }
+      
+      // Small delay between batches to be nice to the API
+      if (i + BATCH_SIZE < soccerSports.length) {
+        await new Promise(resolve => setTimeout(resolve, 500));
       }
     }
 
-    console.log(`[DOUBLE_CHANCE] API Results: ${successCount} successful, ${failCount} failed`);
     console.log(`[DOUBLE_CHANCE] Fetched odds for ${allOdds.length} total games`);
     
     return allOdds;
@@ -270,10 +281,26 @@ export async function findDoubleChanceAccumulator(): Promise<{
     return null;
   }
 
-  const candidates = extractCandidates(oddsData);
+  // Filter games: TODAY ONLY (same as 2-odds system)
+  const now = Date.now();
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(23, 59, 59, 999);
+  
+  const todayGames = oddsData.filter(game => {
+    const gameTime = new Date(game.commence_time).getTime();
+    // Games happening today OR in next 12 hours (to catch early morning games)
+    return gameTime >= now && gameTime <= todayEnd.getTime() + (12 * 60 * 60 * 1000);
+  });
+
+  console.log(`[DOUBLE_CHANCE] Filtered to ${todayGames.length} games happening today`);
+
+  const candidates = extractCandidates(todayGames);
 
   if (candidates.length === 0) {
     console.log("[DOUBLE_CHANCE] No candidates found matching criteria");
+    console.log("[DOUBLE_CHANCE] Tip: Try widening odds range or checking if there are soccer games today");
     return null;
   }
 
