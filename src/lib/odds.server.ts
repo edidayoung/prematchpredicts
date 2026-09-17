@@ -69,7 +69,7 @@ const SWEET_MIN = 2.0;
 const SWEET_MAX = 2.15;
 
 // Minimum confidence threshold - reject picks below this level
-export const MIN_CONFIDENCE = 75;
+export const MIN_CONFIDENCE = 85;
 
 
 async function getJson<T>(url: string): Promise<T> {
