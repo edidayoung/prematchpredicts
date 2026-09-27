@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getKellyTrackers, deleteKellyTracker, type KellyTracker } from "@/lib/kelly.functions";
-import { getHandicapBoard, settleHandicapAccumulator } from "@/lib/handicaps.functions";
+import { getTodayAcc } from "@/lib/acc.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,14 +25,14 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
-    // const handicapBoard = await getHandicapBoard(); // DISABLED - Not needed
-    return { board, kellyTrackers, handicapBoard: null };
+    const accData = await getTodayAcc();
+    return { board, kellyTrackers, accData };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers, handicapBoard } = Route.useLoaderData() as any;
+  const { board, kellyTrackers, accData } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -45,16 +45,14 @@ function AdminPage() {
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [userCount, setUserCount] = useState(0);
   
-  // Settlement state (Simplified - No final total needed)
+  // Settlement state
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [settling, setSettling] = useState(false);
+  const [finalTotal, setFinalTotal] = useState("");
 
-  // Double Chance settlement state
-  const [settlingDoubleChance, setSettlingDoubleChance] = useState(false);
-  const [pick1Result, setPick1Result] = useState("");
-  const [pick2Result, setPick2Result] = useState("");
-  const [pick1Score, setPick1Score] = useState("");
-  const [pick2Score, setPick2Score] = useState("");
+  // ACC settlement state
+  const [settlingAcc, setSettlingAcc] = useState(false);
+  const [accPickResults, setAccPickResults] = useState<Record<string, string>>({});
 
   // Delete confirmation state
   const [trackerToDelete, setTrackerToDelete] = useState<KellyTracker | null>(null);
@@ -114,6 +112,7 @@ function AdminPage() {
         body: JSON.stringify({
           pickId: selectedPick.id,
           status: status,
+          finalTotal: finalTotal ? parseFloat(finalTotal) : null,
         }),
       });
 
@@ -121,6 +120,7 @@ function AdminPage() {
 
       if (result.success) {
         setMessage(`Pick settled as ${status.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+        setFinalTotal(""); // Clear the input
         setTimeout(() => window.location.reload(), 1500);
       } else {
         setError(result.error || "Settlement failed");
@@ -130,47 +130,6 @@ function AdminPage() {
       setError(err.message || "Settlement failed");
     } finally {
       setSettling(false);
-    }
-  };
-
-  const handleDoubleChanceSettlement = async () => {
-    if (!handicapBoard || !pick1Result || !pick2Result) {
-      setError("Please select result for both picks");
-      return;
-    }
-
-    setSettlingDoubleChance(true);
-    setError(null);
-    setMessage(null);
-
-    try {
-      const picks = handicapBoard.picks;
-      const result = await settleHandicapAccumulator({
-        data: {
-          accumulatorId: handicapBoard.accumulator.id,
-          picks: [
-            {
-              pickId: picks[0].id,
-              status: pick1Result as "won" | "lost" | "void",
-              finalScore: pick1Score || undefined,
-            },
-            {
-              pickId: picks[1].id,
-              status: pick2Result as "won" | "lost" | "void",
-              finalScore: pick2Score || undefined,
-            },
-          ],
-        },
-      });
-
-      setMessage(
-        `Accumulator settled as ${result.status.toUpperCase()}! Profit: ₦${result.profit.toFixed(0)}`
-      );
-      setTimeout(() => window.location.reload(), 1500);
-    } catch (err: any) {
-      setError(err.message || "Double Chance settlement failed");
-    } finally {
-      setSettlingDoubleChance(false);
     }
   };
 
@@ -339,6 +298,25 @@ function AdminPage() {
                   </p>
                 </div>
 
+                {/* Final Total Input */}
+                <div>
+                  <Label htmlFor="finalTotal" className="text-sm font-medium text-foreground">
+                    Final Total (optional)
+                  </Label>
+                  <Input
+                    id="finalTotal"
+                    type="number"
+                    step="0.5"
+                    placeholder="e.g., 4.5"
+                    value={finalTotal}
+                    onChange={(e) => setFinalTotal(e.target.value)}
+                    className="mt-2"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Enter the final total for this game (for display purposes)
+                  </p>
+                </div>
+
                 {/* Settlement Buttons - Like daily-2-odds */}
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <button
@@ -388,94 +366,99 @@ function AdminPage() {
         )}
       </section>
 
-      {/* Double Chance Accumulator Settlement */}
-      {handicapBoard && handicapBoard.accumulator.status === "pending" && (
+      {/* ACC Slate Settlement */}
+      {accData && accData.status === "ok" && accData.slate && accData.slate.status === "pending" && (
         <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-          <h2 className="text-lg sm:text-xl font-bold text-foreground">Double Chance Accumulator Settlement</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-foreground">ACC Slate Settlement</h2>
           <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
-            Settle today's double chance accumulator (both picks must be settled)
+            Settle today's ACC slate (ALL picks must win for slate to win, 1 loss = slate lost)
           </p>
 
-          <div className="mt-6 space-y-6">
-            {/* Pick 1 */}
-            <div className="rounded-2xl border border-border bg-secondary/20 p-4">
-              <h3 className="font-semibold text-foreground mb-3">
-                Pick 1: {handicapBoard.picks[0].home_team} vs {handicapBoard.picks[0].away_team}
-              </h3>
-              <p className="text-sm text-muted-foreground mb-3">
-                Selection: {handicapBoard.picks[0].selection || "Double Chance"} @ {handicapBoard.picks[0].odds}
-              </p>
-              
-              <div className="space-y-3">
+          <div className="mt-6 space-y-4">
+            {/* ACC Picks */}
+            {accData.picks.map((pick: any, index: number) => (
+              <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4">
+                <h3 className="font-semibold text-foreground mb-3">
+                  Pick {index + 1}: {pick.home_team} vs {pick.away_team}
+                </h3>
+                <p className="text-sm text-muted-foreground mb-3">
+                  {pick.league} · {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                </p>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Confidence: {pick.confidence}%
+                </p>
+                
                 <div>
                   <Label>Result</Label>
-                  <Select value={pick1Result} onValueChange={setPick1Result}>
+                  <Select 
+                    value={accPickResults[pick.id] || ""} 
+                    onValueChange={(value) => setAccPickResults(prev => ({ ...prev, [pick.id]: value }))}
+                  >
                     <SelectTrigger className="mt-2">
                       <SelectValue placeholder="Select result..." />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="won">Won ✅</SelectItem>
                       <SelectItem value="lost">Lost ❌</SelectItem>
-                      <SelectItem value="void">Void ⚪</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                
-                <div>
-                  <Label>Final Score (optional)</Label>
-                  <Input
-                    placeholder="e.g., 2-1"
-                    value={pick1Score}
-                    onChange={(e) => setPick1Score(e.target.value)}
-                    className="mt-2"
-                  />
-                </div>
               </div>
-            </div>
-
-            {/* Pick 2 */}
-            <div className="rounded-2xl border border-border bg-secondary/20 p-4">
-              <h3 className="font-semibold text-foreground mb-3">
-                Pick 2: {handicapBoard.picks[1].home_team} vs {handicapBoard.picks[1].away_team}
-              </h3>
-              <p className="text-sm text-muted-foreground mb-3">
-                Selection: {handicapBoard.picks[1].selection || "Double Chance"} @ {handicapBoard.picks[1].odds}
-              </p>
-              
-              <div className="space-y-3">
-                <div>
-                  <Label>Result</Label>
-                  <Select value={pick2Result} onValueChange={setPick2Result}>
-                    <SelectTrigger className="mt-2">
-                      <SelectValue placeholder="Select result..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="won">Won ✅</SelectItem>
-                      <SelectItem value="lost">Lost ❌</SelectItem>
-                      <SelectItem value="void">Void ⚪</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div>
-                  <Label>Final Score (optional)</Label>
-                  <Input
-                    placeholder="e.g., 1-0"
-                    value={pick2Score}
-                    onChange={(e) => setPick2Score(e.target.value)}
-                    className="mt-2"
-                  />
-                </div>
-              </div>
-            </div>
+            ))}
 
             {/* Settle Button */}
             <button
-              onClick={handleDoubleChanceSettlement}
-              disabled={settlingDoubleChance || !pick1Result || !pick2Result}
+              onClick={async () => {
+                const allPicks = accData.picks;
+                const allSettled = allPicks.every((p: any) => accPickResults[p.id]);
+                
+                if (!allSettled) {
+                  setError("Please settle all picks before submitting");
+                  return;
+                }
+
+                setSettlingAcc(true);
+                setError(null);
+                setMessage(null);
+
+                try {
+                  // Check if ANY pick lost
+                  const anyLost = allPicks.some((p: any) => accPickResults[p.id] === "lost");
+                  const slateStatus = anyLost ? "lost" : "won";
+
+                  // Use REST API endpoint for ACC settlement
+                  const response = await fetch("/api/settle-acc", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      slateId: accData.slate.id,
+                      slateStatus,
+                      pickResults: allPicks.map((p: any) => ({
+                        pickId: p.id,
+                        status: accPickResults[p.id],
+                      })),
+                    }),
+                  });
+
+                  const result = await response.json();
+
+                  if (result.success) {
+                    setMessage(`ACC Slate settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                    setTimeout(() => window.location.reload(), 1500);
+                  } else {
+                    setError(result.error || "Settlement failed");
+                  }
+                } catch (err: any) {
+                  console.error("ACC settlement error:", err);
+                  setError(err.message || "Settlement failed");
+                } finally {
+                  setSettlingAcc(false);
+                }
+              }}
+              disabled={settlingAcc || !accData.picks.every((p: any) => accPickResults[p.id])}
               className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
             >
-              {settlingDoubleChance ? "Settling..." : "💾 Settle Accumulator"}
+              {settlingAcc ? "Settling..." : "💾 Settle ACC Slate"}
             </button>
           </div>
 

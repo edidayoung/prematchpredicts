@@ -67,7 +67,6 @@ function DashboardLayout() {
   const tabs = [
     { name: "Overview", path: "/dashboard", icon: LayoutDashboard },
     { name: "Predictions", path: "/dashboard/predictions", icon: TrendingUp },
-    { name: "Handicaps", path: "/dashboard/handicaps", icon: Shield },
     { name: "Kelly Criterion", path: "/dashboard/kelly", icon: Wallet },
     { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
     { name: "Hits", path: "/dashboard/hits", icon: Target },

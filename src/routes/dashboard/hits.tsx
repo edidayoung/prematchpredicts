@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
-import { getHandicapHistory } from "@/lib/handicaps.functions";
+import { getAccHistory } from "@/lib/acc.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -15,8 +15,15 @@ import { PageLoader } from "@/components/ui/page-loader";
 export const Route = createFileRoute("/dashboard/hits")({
   loader: async () => {
     const board = await getBoard();
-    // const handicapHistory = await getHandicapHistory(); // DISABLED - Not needed
-    return { board, handicapHistory: [] };
+    const accData = await getAccHistory();
+    
+    // Combine slates with their picks
+    const accHistory = (accData.slates || []).map((slate: any) => ({
+      ...slate,
+      acc_picks: (accData.picks || []).filter((p: any) => p.slate_id === slate.id),
+    }));
+    
+    return { board, accHistory };
   },
   component: HitsPage,
   pendingComponent: () => (
@@ -35,12 +42,12 @@ export const Route = createFileRoute("/dashboard/hits")({
 });
 
 function HitsPage() {
-  const { board, handicapHistory } = Route.useLoaderData();
+  const { board, accHistory } = Route.useLoaderData();
   const { today, history } = board;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  const [selectedAccumulator, setSelectedAccumulator] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "double">("2odds");
+  const [selectedAccSlate, setSelectedAccSlate] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<"2odds" | "acc">("2odds");
 
   useAutoRefresh(5);
 
@@ -150,14 +157,14 @@ function HitsPage() {
           2-Odds Hits
         </button>
         <button
-          onClick={() => setActiveTab("double")}
+          onClick={() => setActiveTab("acc")}
           className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
-            activeTab === "double"
+            activeTab === "acc"
               ? "bg-[#10B981] text-white shadow-md"
               : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
           }`}
         >
-          Double Chance Hits
+          ACC Hits
         </button>
       </div>
 
@@ -324,14 +331,14 @@ function HitsPage() {
         </>
       )}
 
-      {/* Double Chance Calendar */}
-      {activeTab === "double" && (
-        <DoubleChanceCalendar
-          handicapHistory={handicapHistory}
+      {/* ACC Calendar */}
+      {activeTab === "acc" && (
+        <AccCalendar
+          accHistory={accHistory}
           currentMonth={currentMonth}
           setCurrentMonth={setCurrentMonth}
-          selectedAccumulator={selectedAccumulator}
-          setSelectedAccumulator={setSelectedAccumulator}
+          selectedAccSlate={selectedAccSlate}
+          setSelectedAccSlate={setSelectedAccSlate}
         />
       )}
     </div>
@@ -434,23 +441,23 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
 }
 
 
-// Double Chance Calendar Component
-function DoubleChanceCalendar({
-  handicapHistory,
+// ACC Calendar Component
+function AccCalendar({
+  accHistory,
   currentMonth,
   setCurrentMonth,
-  selectedAccumulator,
-  setSelectedAccumulator,
+  selectedAccSlate,
+  setSelectedAccSlate,
 }: {
-  handicapHistory: any[];
+  accHistory: any[];
   currentMonth: Date;
   setCurrentMonth: (date: Date) => void;
-  selectedAccumulator: any;
-  setSelectedAccumulator: (acc: any) => void;
+  selectedAccSlate: any;
+  setSelectedAccSlate: (slate: any) => void;
 }) {
-  // Create a map of date -> accumulator
-  const accumulatorsByDate = handicapHistory.reduce((acc, accumulator) => {
-    acc[accumulator.pick_date] = accumulator;
+  // Create a map of date -> acc slate
+  const slatesByDate = accHistory.reduce((acc, slate) => {
+    acc[slate.slate_date] = slate;
     return acc;
   }, {} as Record<string, any>);
 
@@ -571,7 +578,7 @@ function DoubleChanceCalendar({
             }
 
             const dateKey = formatDateKey(year, month, day);
-            const accumulator = accumulatorsByDate[dateKey];
+            const slate = slatesByDate[dateKey];
             const isToday =
               day === new Date().getDate() &&
               month === new Date().getMonth() &&
@@ -580,10 +587,10 @@ function DoubleChanceCalendar({
             return (
               <div
                 key={day}
-                onClick={() => accumulator && setSelectedAccumulator(accumulator)}
-                className={`group relative aspect-square cursor-pointer rounded-lg border-2 transition-all hover:scale-105 hover:shadow-lg ${
-                  accumulator
-                    ? getStatusColor(accumulator.status)
+                onClick={() => slate && setSelectedAccSlate(slate)}
+                className={`group relative aspect-square rounded-lg border-2 transition-all ${
+                  slate
+                    ? `${getStatusColor(slate.status)} cursor-pointer hover:scale-105 hover:shadow-lg`
                     : "border-dashed border-border bg-secondary/10"
                 } ${isToday ? "ring-2 ring-[#10B981] ring-offset-2" : ""}`}
               >
@@ -593,40 +600,40 @@ function DoubleChanceCalendar({
                 </div>
 
                 {/* Status Icon */}
-                {accumulator && (
+                {slate && (
                   <div className="flex h-full items-center justify-center">
                     <span className={`text-3xl font-bold ${
-                      accumulator.status === "won"
+                      slate.status === "won"
                         ? "text-success"
-                        : accumulator.status === "lost"
+                        : slate.status === "lost"
                           ? "text-destructive"
                           : "text-[#10B981]"
                     }`}>
-                      {getStatusIcon(accumulator.status)}
+                      {getStatusIcon(slate.status)}
                     </span>
                   </div>
                 )}
 
                 {/* Hover Tooltip */}
-                {accumulator && (
+                {slate && (
                   <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
                     <p className="text-xs font-semibold text-foreground">
-                      Double Chance Accumulator
+                      ACC Slate - {slate.acc_picks?.length || 0} Picks
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Combined Odds: {accumulator.combined_odds.toFixed(2)}
+                      Total Odds: {Number(slate.total_odds).toFixed(2)}
                     </p>
-                    {accumulator.profit != null && (
+                    {slate.profit != null && (
                       <p
                         className={`mt-1 text-xs font-semibold ${
-                          Number(accumulator.profit) > 0
+                          Number(slate.profit) > 0
                             ? "text-success"
-                            : Number(accumulator.profit) < 0
+                            : Number(slate.profit) < 0
                               ? "text-destructive"
                               : "text-muted-foreground"
                         }`}
                       >
-                        {Number(accumulator.profit) > 0 ? "+" : ""}₦{Number(accumulator.profit).toFixed(0)}
+                        {Number(slate.profit) > 0 ? "+" : ""}₦{Number(slate.profit).toFixed(0)}
                       </p>
                     )}
                   </div>
@@ -659,13 +666,13 @@ function DoubleChanceCalendar({
         </div>
       </div>
 
-      {/* Accumulator Detail Modal */}
-      {selectedAccumulator && (
-        <Dialog open={!!selectedAccumulator} onOpenChange={() => setSelectedAccumulator(null)}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      {/* ACC Slate Detail Modal */}
+      {selectedAccSlate && (
+        <Dialog open={!!selectedAccSlate} onOpenChange={() => setSelectedAccSlate(null)}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-2xl">
-                Double Chance Accumulator
+                ACC Slate - {new Date(selectedAccSlate.slate_date).toLocaleDateString()}
               </DialogTitle>
             </DialogHeader>
             
@@ -673,35 +680,32 @@ function DoubleChanceCalendar({
               {/* Status */}
               <div className="flex items-center gap-3">
                 <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
-                  selectedAccumulator.status === "won" ? "bg-success/15 text-success border-success/30" :
-                  selectedAccumulator.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
+                  selectedAccSlate.status === "won" ? "bg-success/15 text-success border-success/30" :
+                  selectedAccSlate.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
                   "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
                 }`}>
-                  {selectedAccumulator.status.toUpperCase()}
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {new Date(selectedAccumulator.pick_date).toLocaleDateString()}
+                  {selectedAccSlate.status.toUpperCase()}
                 </span>
               </div>
 
-              {/* Accumulator Details */}
+              {/* Slate Details */}
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Combined Odds</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-success">{selectedAccumulator.combined_odds.toFixed(2)}</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Odds</p>
+                  <p className="mt-1 font-mono text-xl font-bold text-success">{Number(selectedAccSlate.total_odds).toFixed(2)}</p>
                 </div>
                 <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Stake</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-foreground">₦{selectedAccumulator.stake.toLocaleString()}</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Picks</p>
+                  <p className="mt-1 font-mono text-xl font-bold text-foreground">{selectedAccSlate.acc_picks?.length || 0}</p>
                 </div>
                 <div className="rounded-xl border border-border bg-secondary/40 p-4">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">Profit/Loss</p>
                   <p className={`mt-1 font-mono text-xl font-bold ${
-                    selectedAccumulator.profit && selectedAccumulator.profit > 0 ? "text-success" :
-                    selectedAccumulator.profit && selectedAccumulator.profit < 0 ? "text-destructive" :
+                    selectedAccSlate.profit && selectedAccSlate.profit > 0 ? "text-success" :
+                    selectedAccSlate.profit && selectedAccSlate.profit < 0 ? "text-destructive" :
                     "text-muted-foreground"
                   }`}>
-                    {selectedAccumulator.profit ? `${selectedAccumulator.profit > 0 ? '+' : ''}₦${selectedAccumulator.profit.toFixed(0)}` : '₦0'}
+                    {selectedAccSlate.profit ? `${selectedAccSlate.profit > 0 ? '+' : ''}₦${Number(selectedAccSlate.profit).toFixed(0)}` : '₦0'}
                   </p>
                 </div>
               </div>
@@ -709,23 +713,29 @@ function DoubleChanceCalendar({
               {/* Individual Picks */}
               <div className="space-y-3">
                 <h3 className="font-semibold text-foreground">Individual Picks</h3>
-                {selectedAccumulator.handicap_picks?.map((pick: any, index: number) => (
+                {selectedAccSlate.acc_picks?.map((pick: any, index: number) => (
                   <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
-                    <div className="flex items-start justify-between">
-                      <div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1">
                         <p className="font-semibold text-foreground">
                           Pick {index + 1}: {pick.home_team} vs {pick.away_team}
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {pick.selection} @ {pick.odds.toFixed(2)}
+                          {pick.league}
                         </p>
-                        {pick.final_score && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Score: {pick.final_score}
+                        <p className="mt-1 text-sm font-medium text-foreground">
+                          {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Confidence: {pick.confidence}%
+                        </p>
+                        {pick.reason && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {pick.reason}
                           </p>
                         )}
                       </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      <span className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
                         pick.status === "won" ? "bg-success/15 text-success" :
                         pick.status === "lost" ? "bg-destructive/15 text-destructive" :
                         "bg-muted text-muted-foreground"

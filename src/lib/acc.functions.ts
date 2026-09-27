@@ -1,0 +1,146 @@
+/**
+ * ACC System - Server Functions
+ * Handles accumulator generation and retrieval
+ */
+
+import { createServerFn } from "@tanstack/react-start";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { fetchTodaysAccOdds, buildTwoOddsCombo } from "./acc.server";
+
+function todayWAT(): string {
+  // West Africa Time (Lagos, UTC+1) calendar date, YYYY-MM-DD
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+}
+
+export const getTodayAcc = createServerFn({ method: "GET" }).handler(async () => {
+  const date = todayWAT();
+
+  console.log(`[GET_ACC] Checking for ACC on ${date}...`);
+
+  // 1) DB first — never spam the API
+  const { data: slate } = await supabaseAdmin
+    .from("acc_slates")
+    .select("*")
+    .eq("slate_date", date)
+    .maybeSingle();
+
+  if (slate) {
+    console.log(`[GET_ACC] Found existing slate in database`);
+    const { data: picks } = await supabaseAdmin
+      .from("acc_picks")
+      .select("*")
+      .eq("slate_id", slate.id)
+      .order("kickoff", { ascending: true });
+    const list = picks ?? [];
+    return {
+      status: list.length > 0 ? ("ok" as const) : ("no_games" as const),
+      source: "database" as const,
+      slate,
+      picks: list,
+    };
+  }
+
+  // 2) Nothing saved for today — the one allowed generation
+  const apiKey = process.env["API_FOOTBALL_KEY"];
+  if (!apiKey) {
+    console.log("[GET_ACC] ❌ API_FOOTBALL_KEY is missing");
+    return { status: "needs_api_key" as const, slate: null, picks: [] };
+  }
+
+  try {
+    console.log(`[GET_ACC] Generating new ACC for ${date}...`);
+    
+    const candidates = await fetchTodaysAccOdds(apiKey, date);
+    const combo = buildTwoOddsCombo(candidates);
+
+    const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
+
+    const { data: newSlate, error: slateErr } = await supabaseAdmin
+      .from("acc_slates")
+      .insert({ slate_date: date, total_odds: Math.round(totalOdds * 100) / 100, api_called: true })
+      .select()
+      .single();
+    if (slateErr || !newSlate) throw new Error(slateErr?.message ?? "Failed to save slate");
+
+    if (combo.length > 0) {
+      await supabaseAdmin.from("acc_picks").insert(
+        combo.map((c) => ({
+          slate_id: newSlate.id,
+          home_team: c.home,
+          away_team: c.away,
+          league: c.league,
+          kickoff: c.kickoff,
+          market: c.market,
+          selection: c.selection,
+          odds: c.odds,
+          reason: c.reason,
+          confidence: c.confidence,
+          bookmaker_count: c.bookmakerCount,
+          implied_probability: c.impliedProbability,
+          edge: c.edge,
+        })),
+      );
+    }
+
+    const { data: picks } = await supabaseAdmin
+      .from("acc_picks")
+      .select("*")
+      .eq("slate_id", newSlate.id)
+      .order("kickoff", { ascending: true });
+
+    console.log(`[GET_ACC] ✅ ACC created: ${combo.length} picks, ${totalOdds.toFixed(2)} total odds`);
+
+    return {
+      status: combo.length > 0 ? ("ok" as const) : ("no_games" as const),
+      source: "api" as const,
+      slate: newSlate,
+      picks: picks ?? [],
+    };
+  } catch (err) {
+    console.error("[GET_ACC] Error:", err);
+    return { status: "api_error" as const, slate: null, picks: [] };
+  }
+});
+
+export const getAccHistory = createServerFn({ method: "GET" }).handler(async () => {
+  const { data: slates } = await supabaseAdmin
+    .from("acc_slates")
+    .select("*")
+    .order("slate_date", { ascending: false })
+    .limit(60);
+
+  const slateIds = (slates ?? []).map((s) => s.id);
+  const { data: picks } = slateIds.length
+    ? await supabaseAdmin.from("acc_picks").select("*").in("slate_id", slateIds)
+    : { data: [] };
+
+  return { slates: slates ?? [], picks: picks ?? [] };
+});
+
+export const forceRefreshAcc = createServerFn({ method: "POST" }).handler(async () => {
+  const date = todayWAT();
+
+  console.log(`[FORCE_REFRESH_ACC] Checking slate for ${date}...`);
+
+  const { data: slate } = await supabaseAdmin
+    .from("acc_slates")
+    .select("id")
+    .eq("slate_date", date)
+    .maybeSingle();
+
+  if (slate) {
+    console.log(`[FORCE_REFRESH_ACC] Deleting existing slate...`);
+    
+    // Delete picks first (foreign key constraint)
+    await supabaseAdmin.from("acc_picks").delete().eq("slate_id", slate.id);
+
+    // Delete slate
+    await supabaseAdmin.from("acc_slates").delete().eq("id", slate.id);
+
+    console.log(`[FORCE_REFRESH_ACC] ✅ Slate deleted. Next page load will regenerate.`);
+  } else {
+    console.log(`[FORCE_REFRESH_ACC] ✅ No existing slate. Page reload will generate fresh picks.`);
+  }
+
+  return { success: true, message: slate ? "Slate deleted successfully" : "Ready to generate new picks" };
+});

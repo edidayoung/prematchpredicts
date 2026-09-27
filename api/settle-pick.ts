@@ -24,9 +24,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Get data from request body
-    const { pickId, status } = req.body;
+    const { pickId, status, finalTotal } = req.body;
 
-    console.log("[SETTLE_PICK_API] Received:", { pickId, status });
+    console.log("[SETTLE_PICK_API] Received:", { pickId, status, finalTotal });
 
     if (!pickId || !status) {
       return res.status(400).json({ error: "Missing pickId or status" });
@@ -60,6 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .update({
         status,
         profit,
+        final_total: finalTotal || null,
         settled_at: new Date().toISOString(),
       })
       .eq("id", pickId);

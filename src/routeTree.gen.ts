@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as DashboardAccumulatorsRouteImport } from './routes/dashboard/accumulators'
 import { Route as DashboardAdminRouteImport } from './routes/dashboard/admin'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
 import { Route as DashboardHandicapsRouteImport } from './routes/dashboard/handicaps'
@@ -39,6 +40,11 @@ const LoginRoute = LoginRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardAccumulatorsRoute = DashboardAccumulatorsRouteImport.update({
+  id: '/accumulators',
+  path: '/accumulators',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardAdminRoute = DashboardAdminRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
+  '/dashboard/accumulators': typeof DashboardAccumulatorsRoute
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/handicaps': typeof DashboardHandicapsRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/dashboard/accumulators': typeof DashboardAccumulatorsRoute
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/handicaps': typeof DashboardHandicapsRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/login': typeof LoginRoute
+  '/dashboard/accumulators': typeof DashboardAccumulatorsRoute
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/handicaps': typeof DashboardHandicapsRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/dashboard/accumulators'
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/handicaps'
@@ -134,6 +144,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/dashboard/accumulators'
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/handicaps'
@@ -147,6 +158,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/dashboard/accumulators'
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/handicaps'
@@ -191,6 +203,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/accumulators': {
+      id: '/dashboard/accumulators'
+      path: '/accumulators'
+      fullPath: '/dashboard/accumulators'
+      preLoaderRoute: typeof DashboardAccumulatorsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/admin': {
@@ -258,6 +277,7 @@ const DashboardKellyRouteWithChildren = DashboardKellyRoute._addFileChildren(
 )
 
 interface DashboardRouteChildren {
+  DashboardAccumulatorsRoute: typeof DashboardAccumulatorsRoute
   DashboardAdminRoute: typeof DashboardAdminRoute
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardHandicapsRoute: typeof DashboardHandicapsRoute
@@ -268,6 +288,7 @@ interface DashboardRouteChildren {
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
+  DashboardAccumulatorsRoute: DashboardAccumulatorsRoute,
   DashboardAdminRoute: DashboardAdminRoute,
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardHandicapsRoute: DashboardHandicapsRoute,

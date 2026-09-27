@@ -12,6 +12,88 @@ export type Database = {
   }
   public: {
     Tables: {
+      acc_slates: {
+        Row: {
+          id: string
+          slate_date: string
+          total_odds: number
+          api_called: boolean
+          status: string
+          profit: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          slate_date: string
+          total_odds?: number
+          api_called?: boolean
+          status?: string
+          profit?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          slate_date?: string
+          total_odds?: number
+          api_called?: boolean
+          status?: string
+          profit?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      acc_picks: {
+        Row: {
+          id: string
+          slate_id: string
+          home_team: string
+          away_team: string
+          league: string
+          kickoff: string | null
+          market: string
+          selection: string
+          odds: number
+          reason: string
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          slate_id: string
+          home_team: string
+          away_team: string
+          league: string
+          kickoff?: string | null
+          market: string
+          selection: string
+          odds: number
+          reason: string
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          slate_id?: string
+          home_team?: string
+          away_team?: string
+          league?: string
+          kickoff?: string | null
+          market?: string
+          selection?: string
+          odds?: number
+          reason?: string
+          status?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "acc_picks_slate_id_fkey"
+            columns: ["slate_id"]
+            referencedRelation: "acc_slates"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       kelly_trackers: {
         Row: {
           id: string
