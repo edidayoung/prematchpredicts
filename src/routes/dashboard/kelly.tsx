@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { getKellyTrackers, createKellyTracker, calculateKellyStake, type KellyTracker } from "@/lib/kelly.functions";
+import { getKellyTrackers, calculateKellyStake, type KellyTracker } from "@/lib/kelly.functions";
 import { getBoard } from "@/lib/picks.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,12 +63,22 @@ function CreateTrackerDialog({ onCreated }: { onCreated: () => void }) {
     setError("");
 
     try {
-      await createKellyTracker({
-        data: {
+      const response = await fetch("/api/create-kelly", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
           name: name.trim(),
           startingBankroll: bankrollNum,
-        },
+        }),
       });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to create tracker");
+      }
 
       setOpen(false);
       setName("");
