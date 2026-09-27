@@ -5,6 +5,7 @@
     { "source": "/assets/(.*)", "destination": "/assets/$1" },
     { "source": "/manifest.json", "destination": "/manifest.json" },
     { "source": "/(.*)\\.(png|jpg|jpeg|gif|svg|ico|json|html)", "destination": "/$1.$2" },
+    { "source": "/_server", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/api/index" }
   ]
 }
