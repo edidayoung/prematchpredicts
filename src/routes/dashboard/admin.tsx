@@ -106,8 +106,10 @@ function AdminPage() {
 
     try {
       const result = await settlePick({
-        pickId: selectedPick.id,
-        status: status,
+        data: {
+          pickId: selectedPick.id,
+          status: status,
+        }
       });
 
       if (result.success) {

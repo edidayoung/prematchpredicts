@@ -202,7 +202,16 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
 
 // Manual settlement function for admin
 export const settlePick = createServerFn({ method: "POST" })
-  .validator((data: { pickId: string; status: string }) => data)
+  .inputValidator((data) => {
+    // Simple validation - just return the data
+    if (!data || typeof data !== 'object') {
+      throw new Error('Invalid data');
+    }
+    if (!data.pickId || !data.status) {
+      throw new Error('Missing pickId or status');
+    }
+    return data as { pickId: string; status: string };
+  })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     
