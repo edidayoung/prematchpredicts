@@ -105,18 +105,28 @@ function AdminPage() {
     setMessage(null);
 
     try {
-      const result = await settlePick({
-        data: {
+      // Use REST API endpoint instead of server function
+      const response = await fetch("/api/settle-pick", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
           pickId: selectedPick.id,
           status: status,
-        }
+        }),
       });
+
+      const result = await response.json();
 
       if (result.success) {
         setMessage(`Pick settled as ${status.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
         setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError(result.error || "Settlement failed");
       }
     } catch (err: any) {
+      console.error("Settlement error:", err);
       setError(err.message || "Settlement failed");
     } finally {
       setSettling(false);
