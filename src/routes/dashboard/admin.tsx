@@ -45,10 +45,8 @@ function AdminPage() {
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [userCount, setUserCount] = useState(0);
   
-  // Settlement state (Over/Under)
+  // Settlement state (Simplified - No final total needed)
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  const [settlementStatus, setSettlementStatus] = useState("");
-  const [finalTotal, setFinalTotal] = useState("");
   const [settling, setSettling] = useState(false);
 
   // Double Chance settlement state
@@ -96,9 +94,9 @@ function AdminPage() {
     }
   };
 
-  const handleSettlement = async () => {
-    if (!selectedPick || !settlementStatus || finalTotal === "") {
-      setError("Please fill all fields");
+  const handleSettlement = async (status: string) => {
+    if (!selectedPick) {
+      setError("Please select a pick first");
       return;
     }
 
@@ -110,13 +108,12 @@ function AdminPage() {
       const result = await settlePick({
         data: {
           pickId: selectedPick.id,
-          status: settlementStatus,
-          finalTotal: Number(finalTotal),
+          status: status,
         }
       });
 
       if (result.success) {
-        setMessage(`Pick settled as ${settlementStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+        setMessage(`Pick settled as ${status.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
         setTimeout(() => window.location.reload(), 1500);
       }
     } catch (err: any) {
@@ -302,11 +299,7 @@ function AdminPage() {
                 {pendingPicks.map((pick: Pick) => (
                   <button
                     key={pick.id}
-                    onClick={() => {
-                      setSelectedPick(pick);
-                      setSettlementStatus("");
-                      setFinalTotal("");
-                    }}
+                    onClick={() => setSelectedPick(pick)}
                     className={`w-full rounded-xl border p-4 text-left transition-colors ${
                       selectedPick?.id === pick.id
                         ? "border-[#10B981] bg-[#10B981]/10"
@@ -324,53 +317,48 @@ function AdminPage() {
               </div>
             </div>
 
-            {/* Settlement Form */}
+            {/* Settlement Buttons */}
             {selectedPick && (
               <div className="space-y-4 rounded-2xl border border-border bg-secondary/20 p-6">
-                <h3 className="font-semibold text-foreground">
-                  Settle: {selectedPick.away_team} @ {selectedPick.home_team}
-                </h3>
-
-                {/* Status Selector */}
                 <div>
-                  <Label htmlFor="status">Result</Label>
-                  <Select value={settlementStatus} onValueChange={setSettlementStatus}>
-                    <SelectTrigger id="status" className="mt-2">
-                      <SelectValue placeholder="Select result..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="won">Won ✅</SelectItem>
-                      <SelectItem value="lost">Lost ❌</SelectItem>
-                      <SelectItem value="push">Push (Void) ⚪</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Final Total Input */}
-                <div>
-                  <Label htmlFor="finalTotal">Final Total Score</Label>
-                  <Input
-                    id="finalTotal"
-                    type="number"
-                    step="0.5"
-                    placeholder="e.g., 3"
-                    value={finalTotal}
-                    onChange={(e) => setFinalTotal(e.target.value)}
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Selection: {selectedPick.selection} {Number(selectedPick.line)}
+                  <h3 className="font-semibold text-foreground">
+                    Settle: {selectedPick.away_team} @ {selectedPick.home_team}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {selectedPick.selection} {Number(selectedPick.line)} @ {Number(selectedPick.odds).toFixed(2)}
                   </p>
                 </div>
 
-                {/* Settle Button */}
-                <button
-                  onClick={handleSettlement}
-                  disabled={settling || !settlementStatus || finalTotal === ""}
-                  className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
-                >
-                  {settling ? "Settling..." : "💾 Settle Game"}
-                </button>
+                {/* Settlement Buttons - Like daily-2-odds */}
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <button
+                    onClick={() => handleSettlement("won")}
+                    disabled={settling}
+                    className="flex-1 rounded-xl border-2 border-success bg-success/10 px-6 py-4 font-semibold text-success transition-all hover:bg-success/20 disabled:opacity-50"
+                  >
+                    ✅ Won
+                  </button>
+                  <button
+                    onClick={() => handleSettlement("lost")}
+                    disabled={settling}
+                    className="flex-1 rounded-xl border-2 border-destructive bg-destructive/10 px-6 py-4 font-semibold text-destructive transition-all hover:bg-destructive/20 disabled:opacity-50"
+                  >
+                    ❌ Lost
+                  </button>
+                  <button
+                    onClick={() => handleSettlement("void")}
+                    disabled={settling}
+                    className="flex-1 rounded-xl border-2 border-border bg-muted px-6 py-4 font-semibold text-muted-foreground transition-all hover:bg-muted/80 disabled:opacity-50"
+                  >
+                    ⚪ Void
+                  </button>
+                </div>
+
+                {settling && (
+                  <p className="text-center text-sm text-muted-foreground">
+                    Settling pick...
+                  </p>
+                )}
               </div>
             )}
           </div>

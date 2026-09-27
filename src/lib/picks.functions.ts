@@ -202,7 +202,7 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
 
 // Manual settlement function for admin
 export const settlePick = createServerFn({ method: "POST" })
-  .validator((data: { pickId: string; status: string; finalTotal: number }) => data)
+  .validator((data: { pickId: string; status: string }) => data)
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     
@@ -217,7 +217,7 @@ export const settlePick = createServerFn({ method: "POST" })
       throw new Error("Pick not found");
     }
 
-    // Calculate profit
+    // Calculate profit based on status
     let profit = 0;
     if (data.status === "won") {
       profit = Number(pick.stake) * (Number(pick.odds) - 1);
@@ -227,12 +227,11 @@ export const settlePick = createServerFn({ method: "POST" })
       profit = 0;
     }
 
-    // Update the pick
+    // Update the pick - no final_total needed
     const { error: updateError } = await supabaseAdmin
       .from("daily_picks")
       .update({
         status: data.status,
-        final_total: data.finalTotal,
         profit,
         settled_at: new Date().toISOString(),
       })
