@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { getBoard, settlePick, type Pick } from "@/lib/picks.functions";
+import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getKellyTrackers, deleteKellyTracker, type KellyTracker } from "@/lib/kelly.functions";
 import { getHandicapBoard, settleHandicapAccumulator } from "@/lib/handicaps.functions";
 import { Label } from "@/components/ui/label";
