@@ -1,6 +1,5 @@
 /**
  * API Endpoint: Generate Daily Pick
- * Manual endpoint to generate today's pick
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";

@@ -15,8 +15,8 @@ import { PageLoader } from "@/components/ui/page-loader";
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
     const board = await getBoard();
-    const handicapBoard = await getHandicapBoard();
-    return { board, handicapBoard };
+    // const handicapBoard = await getHandicapBoard(); // DISABLED - Not needed
+    return { board, handicapBoard: null };
   },
   component: PredictionsPage,
   pendingComponent: () => (

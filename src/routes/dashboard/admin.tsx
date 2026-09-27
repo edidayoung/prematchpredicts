@@ -25,8 +25,8 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
-    const handicapBoard = await getHandicapBoard();
-    return { board, kellyTrackers, handicapBoard };
+    // const handicapBoard = await getHandicapBoard(); // DISABLED - Not needed
+    return { board, kellyTrackers, handicapBoard: null };
   },
   component: AdminPage,
 });

@@ -45,7 +45,15 @@ const STARTING_BANKROLL = 1000; // NGN 1,000 starting bankroll
 const STAKE = 100; // NGN 100 per bet
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Use local timezone instead of UTC
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const today = `${year}-${month}-${day}`;
+  
+  console.log(`[TODAY_ISO] Local date: ${today} | UTC: ${now.toISOString().slice(0, 10)} | Full time: ${now.toString()}`);
+  return today;
 }
 
 function buildStats(picks: Pick[]): BoardData["stats"] {
@@ -80,30 +88,45 @@ function buildStats(picks: Pick[]): BoardData["stats"] {
 }
 
 export const getBoard = createServerFn({ method: "GET" }).handler(async (): Promise<BoardData> => {
-  const oddsApiKey = process.env["ODDS_API_KEY"];
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { findCandidates } = await import("./odds.server");
-
-  let message: string | null = null;
   const day = todayIso();
+  let message: string | null = null;
+
+  // 1) CHECK DATABASE FIRST — never spam the API
+  console.log(`[GET_BOARD] Checking database for pick on ${day}...`);
   const { data: existingToday } = await supabaseAdmin
     .from("daily_picks")
     .select("*")
     .eq("pick_date", day)
     .maybeSingle();
 
+  // 2) If no pick exists for today, generate ONE pick (only once per day)
   if (!existingToday) {
+    const oddsApiKey = process.env["ODDS_API_KEY"];
+    
     if (!oddsApiKey) {
+      console.log("[GET_BOARD] ❌ ODDS_API_KEY is missing from environment");
       message = "The odds feed key is missing, so today's pick could not be generated.";
     } else {
+      console.log(`[GET_BOARD] ✅ No pick found for ${day}. Generating new pick...`);
+      
       try {
+        const { findCandidates } = await import("./odds.server");
         const candidates = await findCandidates(oddsApiKey, day);
+        console.log(`[GET_BOARD] findCandidates returned ${candidates.length} candidates`);
+        
         if (candidates.length === 0) {
+          console.log("[GET_BOARD] ❌ No candidates found - no games meet 85% confidence threshold");
           message = "No high-confidence pick available today. Our AI model only selects games with 80%+ confidence to protect your bankroll. Check back tomorrow!";
         } else {
+          // Pick the best candidate (already sorted by confidence)
           candidates.sort((a, b) => b.confidence - a.confidence);
           const best = candidates[0]!;
+          
+          console.log(`[GET_BOARD] ✅ Best pick selected: ${best.sportTitle} - ${best.awayTeam} @ ${best.homeTeam}`);
+          console.log(`[GET_BOARD]    ${best.selection} ${best.line} @ ${best.odds} (${best.confidence}% confidence)`);
 
+          // Save to database with today's date
           await supabaseAdmin.from("daily_picks").insert({
             pick_date: day,
             sport_key: best.sportKey,
@@ -119,20 +142,25 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
             confidence: best.confidence,
             reasoning: best.reasoning,
             stake: STAKE,
-            edge: best.edge,                      // Store edge for Kelly
-            adjusted_win_prob: best.adjustedWinProb, // Store win prob for Kelly
-            line_edge: best.lineEdge,             // Store line edge for analytics
-            bookmaker_spread: best.bookmakerSpread, // Store spread for analytics
+            edge: best.edge,
+            adjusted_win_prob: best.adjustedWinProb,
+            line_edge: best.lineEdge,
+            bookmaker_spread: best.bookmakerSpread,
           });
+          
+          console.log(`[GET_BOARD] ✅ Pick saved to database with date ${day}`);
         }
       } catch (error) {
-        console.error("pick generation failed", error);
+        console.error("[GET_BOARD] ❌ CRITICAL ERROR during pick generation:");
+        console.error(error);
         message = "The odds feed could not be reached just now. Try refreshing in a moment.";
       }
     }
+  } else {
+    console.log(`[GET_BOARD] ✅ Pick already exists for ${day}. Returning from database (no API call).`);
   }
 
-  // 3. Read everything back for the board.
+  // 3) Read all picks from database for display
   const { data: rows } = await supabaseAdmin
     .from("daily_picks")
     .select("*")
@@ -141,7 +169,7 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
 
   const picks = (rows ?? []) as unknown as Pick[];
   
-  // Separate today's pick from history based on 4-hour rule
+  // Separate today's pick from history based on 2-hour rule
   const now = Date.now();
   let today: Pick | null = null;
   const history: Pick[] = [];
@@ -150,7 +178,7 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
     if (pick.pick_date === day) {
       // Check if game started more than 2 hours ago
       const gameStartTime = new Date(pick.commence_time).getTime();
-      const twoHoursAfterStart = gameStartTime + (2 * 60 * 60 * 1000); // 2 hours in milliseconds
+      const twoHoursAfterStart = gameStartTime + (2 * 60 * 60 * 1000);
       
       if (now < twoHoursAfterStart) {
         // Game started less than 2 hours ago - still "today's pick"

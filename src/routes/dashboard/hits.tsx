@@ -15,8 +15,8 @@ import { PageLoader } from "@/components/ui/page-loader";
 export const Route = createFileRoute("/dashboard/hits")({
   loader: async () => {
     const board = await getBoard();
-    const handicapHistory = await getHandicapHistory();
-    return { board, handicapHistory };
+    // const handicapHistory = await getHandicapHistory(); // DISABLED - Not needed
+    return { board, handicapHistory: [] };
   },
   component: HitsPage,
   pendingComponent: () => (
