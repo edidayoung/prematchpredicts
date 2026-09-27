@@ -377,17 +377,37 @@ function AdminPage() {
           <div className="mt-6 space-y-4">
             {/* ACC Picks */}
             {accData.picks.map((pick: any, index: number) => (
-              <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4">
-                <h3 className="font-semibold text-foreground mb-3">
-                  Pick {index + 1}: {pick.home_team} vs {pick.away_team}
+              <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5">
+                {/* Pick Number */}
+                <div className="mb-3">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Pick {index + 1}
+                  </span>
+                </div>
+
+                {/* Team Names - Bigger & Bolder */}
+                <h3 className="text-lg sm:text-xl font-bold text-foreground mb-3">
+                  {pick.home_team} vs {pick.away_team}
                 </h3>
-                <p className="text-sm text-muted-foreground mb-3">
-                  {pick.league} · {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
-                </p>
+
+                {/* League */}
                 <p className="text-xs text-muted-foreground mb-3">
+                  {pick.league}
+                </p>
+
+                {/* Prediction - Bright Green, Stands Out */}
+                <div className="mb-3 rounded-xl bg-[#10B981]/20 border-2 border-[#10B981] p-3">
+                  <p className="text-sm font-bold text-[#10B981]">
+                    {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                  </p>
+                </div>
+
+                {/* Confidence */}
+                <p className="text-xs text-muted-foreground mb-4">
                   Confidence: {pick.confidence}%
                 </p>
                 
+                {/* Result Dropdown */}
                 <div>
                   <Label>Result</Label>
                   <Select 

@@ -56,17 +56,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ error: "No picks found for this slate" });
     }
 
-    // 3. Get active Kelly tracker (bankroll)
-    const { data: tracker } = await supabase
+    // 3. Get all active Kelly trackers (same as settle-pick)
+    const { data: trackers } = await supabase
       .from("kelly_trackers")
       .select("*")
-      .eq("is_active", true)
-      .single();
+      .eq("is_active", true);
 
-    if (!tracker) {
-      console.error("[SETTLE_ACC_API] No active tracker found");
+    if (!trackers || trackers.length === 0) {
+      console.error("[SETTLE_ACC_API] No active trackers found");
       return res.status(404).json({ error: "No active Kelly tracker found" });
     }
+
+    // Use first active tracker for main profit calculation
+    const tracker = trackers[0];
 
     // 4. Calculate profit based on Kelly Criterion
     let profit = 0;
@@ -108,27 +110,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
       .eq("id", slateId);
 
-    // 7. Update Kelly tracker bankroll
-    const newBankroll = bankroll + profit;
-    const wins = slateStatus === "won" ? tracker.wins + 1 : tracker.wins;
-    const losses = slateStatus === "lost" ? tracker.losses + 1 : tracker.losses;
+    // 7. Update ALL active Kelly trackers (same as settle-pick)
+    for (const t of trackers) {
+      const trackerBankroll = Number(t.current_bankroll);
+      const trackerKellyFraction = Number(t.kelly_fraction);
+      
+      // Calculate Kelly bet for this tracker
+      const trackerKellyPercent = Math.max(0, (b * winProbability - q) / b);
+      const trackerStake = trackerBankroll * trackerKellyPercent * trackerKellyFraction;
+      
+      let trackerProfit = 0;
+      if (slateStatus === "won") {
+        trackerProfit = trackerStake * (totalOdds - 1);
+      } else if (slateStatus === "lost") {
+        trackerProfit = -trackerStake;
+      }
+      
+      const newBankroll = trackerBankroll + trackerProfit;
+      const wins = slateStatus === "won" ? t.wins + 1 : t.wins;
+      const losses = slateStatus === "lost" ? t.losses + 1 : t.losses;
 
-    await supabase
-      .from("kelly_trackers")
-      .update({
-        current_bankroll: Math.round(newBankroll * 100) / 100,
-        total_bets: tracker.total_bets + 1,
-        wins,
-        losses,
-      })
-      .eq("id", tracker.id);
+      await supabase
+        .from("kelly_trackers")
+        .update({
+          current_bankroll: Math.round(newBankroll * 100) / 100,
+          total_bets: t.total_bets + 1,
+          wins,
+          losses,
+        })
+        .eq("id", t.id);
+    }
 
-    console.log("[SETTLE_ACC_API] ✅ Success:", { slateStatus, profit, newBankroll });
+    console.log("[SETTLE_ACC_API] ✅ Success:", { slateStatus, profit });
 
     return res.status(200).json({
       success: true,
       profit: Math.round(profit * 100) / 100,
-      newBankroll: Math.round(newBankroll * 100) / 100,
       status: slateStatus,
     });
   } catch (error: any) {
