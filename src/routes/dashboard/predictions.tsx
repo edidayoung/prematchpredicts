@@ -17,11 +17,19 @@ import { format } from "date-fns";
 
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
+    // Call API endpoints to trigger generation if needed
+    const [pickGenResponse, accGenResponse] = await Promise.all([
+      fetch("/api/picks/generate", { method: "GET" }).catch(() => null),
+      fetch("/api/acc/generate", { method: "GET" }).catch(() => null),
+    ]);
+
+    // Now fetch the actual data
     const [board, accData, accHistory] = await Promise.all([
       getBoard(),
       getTodayAcc(),
       getAccHistory(),
     ]);
+    
     return { board, accData, accHistory };
   },
   component: PredictionsPage,

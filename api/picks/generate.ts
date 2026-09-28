@@ -1,34 +1,61 @@
 /**
- * API Endpoint: Generate Daily Pick
+ * API Endpoint: Generate Daily Pick (2-Odds)
+ * Called automatically by loader or manually for testing
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createClient } from "@supabase/supabase-js";
+
+const STAKE = 100;
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST") {
+  // Allow both GET and POST for flexibility
+  if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
   try {
-    // Import server functions (only works on server-side)
-    const { createClient } = await import("@supabase/supabase-js");
-    
-    const supabaseUrl = process.env.SUPABASE_URL!;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-    const oddsApiKey = process.env.ODDS_API_KEY!;
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const oddsApiKey = process.env.ODDS_API_KEY;
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Missing Supabase credentials");
+      return res.status(500).json({ error: "Server configuration error" });
+    }
 
-    const today = new Date().toISOString().slice(0, 10);
+    if (!oddsApiKey) {
+      console.log("[GENERATE_PICK] ❌ ODDS_API_KEY is missing");
+      return res.status(200).json({
+        success: false,
+        message: "The odds feed key is missing, so today's pick could not be generated.",
+        pick: null,
+      });
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+
+    const day = todayIso();
 
     // Check if today already has a pick
+    console.log(`[GENERATE_PICK] Checking database for pick on ${day}...`);
     const { data: existing } = await supabase
       .from("daily_picks")
       .select("*")
-      .eq("pick_date", today)
+      .eq("pick_date", day)
       .maybeSingle();
 
     if (existing) {
+      console.log(`[GENERATE_PICK] ✅ Pick already exists for ${day}`);
       return res.status(200).json({
         success: true,
         message: "Pick already exists for today",
@@ -36,25 +63,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Generate new pick (import odds functions)
+    // Generate new pick
+    console.log(`[GENERATE_PICK] ✅ No pick found for ${day}. Generating new pick...`);
+    
     const { findCandidates } = await import("../../src/lib/odds.server");
-
-    const candidates = await findCandidates(oddsApiKey, today);
+    const candidates = await findCandidates(oddsApiKey, day);
+    
+    console.log(`[GENERATE_PICK] findCandidates returned ${candidates.length} candidates`);
 
     if (candidates.length === 0) {
+      console.log("[GENERATE_PICK] ❌ No candidates found");
       return res.status(200).json({
         success: true,
-        message: "No qualifying games today",
+        message: "No high-confidence pick available today. Our AI model only selects games with 80%+ confidence.",
         pick: null,
       });
     }
 
-    // Pick the best candidate
+    // Pick the best candidate (already sorted by confidence)
+    candidates.sort((a, b) => b.confidence - a.confidence);
     const best = candidates[0]!;
+
+    console.log(`[GENERATE_PICK] ✅ Best pick: ${best.sportTitle} - ${best.awayTeam} @ ${best.homeTeam}`);
+    console.log(`[GENERATE_PICK]    ${best.selection} ${best.line} @ ${best.odds} (${best.confidence}% confidence)`);
 
     // Insert pick
     const { data: newPick, error } = await supabase.from("daily_picks").insert({
-      pick_date: today,
+      pick_date: day,
       sport_key: best.sportKey,
       sport_title: best.sportTitle,
       event_id: best.eventId,
@@ -67,10 +102,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       bookmaker: best.bookmaker,
       confidence: best.confidence,
       reasoning: best.reasoning,
-      stake: 100,
+      stake: STAKE,
+      edge: best.edge,
+      adjusted_win_prob: best.adjustedWinProb,
+      line_edge: best.lineEdge,
+      bookmaker_spread: best.bookmakerSpread,
     }).select().single();
 
-    if (error) throw error;
+    if (error) {
+      console.error("[GENERATE_PICK] ❌ Database error:", error);
+      throw error;
+    }
+
+    console.log(`[GENERATE_PICK] ✅ Pick saved to database with date ${day}`);
 
     return res.status(200).json({
       success: true,
@@ -78,10 +122,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       pick: newPick,
     });
   } catch (error: any) {
-    console.error("Generate pick error:", error);
+    console.error("[GENERATE_PICK] ❌ CRITICAL ERROR:", error);
     return res.status(500).json({
       success: false,
-      error: error.message,
+      error: error.message || "Internal server error",
     });
   }
 }
