@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getKellyTrackers, deleteKellyTracker, type KellyTracker } from "@/lib/kelly.functions";
-import { getTodayAcc } from "@/lib/acc.functions";
+import { getPendingAccSlates } from "@/lib/acc.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,14 +25,14 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
-    const accData = await getTodayAcc();
-    return { board, kellyTrackers, accData };
+    const pendingAccSlates = await getPendingAccSlates();
+    return { board, kellyTrackers, pendingAccSlates };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers, accData } = Route.useLoaderData() as any;
+  const { board, kellyTrackers, pendingAccSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -366,10 +366,12 @@ function AdminPage() {
         )}
       </section>
 
-      {/* ACC Slate Settlement */}
-      {accData && accData.status === "ok" && accData.slate && accData.slate.status === "pending" && (
-        <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-          <h2 className="text-lg sm:text-xl font-bold text-foreground">ACC Slate Settlement</h2>
+      {/* ACC Slate Settlement - ALL PENDING SLATES */}
+      {pendingAccSlates && pendingAccSlates.length > 0 && pendingAccSlates.map((accData: any) => (
+        <section key={accData.slate.id} className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground">
+            ACC Slate Settlement - {new Date(accData.slate.slate_date).toLocaleDateString()}
+          </h2>
           <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
             Settle today's ACC slate (ALL picks must win for slate to win, 1 loss = slate lost)
           </p>
@@ -495,7 +497,7 @@ function AdminPage() {
             </div>
           )}
         </section>
-      )}
+      ))}
 
       {/* Kelly Tracker Management */}
       <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">

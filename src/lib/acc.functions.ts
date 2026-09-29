@@ -144,3 +144,35 @@ export const forceRefreshAcc = createServerFn({ method: "POST" }).handler(async 
 
   return { success: true, message: slate ? "Slate deleted successfully" : "Ready to generate new picks" };
 });
+
+/**
+ * Get ALL pending ACC slates (for admin settlement page)
+ */
+export const getPendingAccSlates = createServerFn({ method: "GET" }).handler(async () => {
+  console.log(`[GET_PENDING_ACC] Fetching all pending slates...`);
+
+  const { data: slates } = await supabaseAdmin
+    .from("acc_slates")
+    .select("*")
+    .eq("status", "pending")
+    .order("slate_date", { ascending: true });
+
+  if (!slates || slates.length === 0) {
+    console.log(`[GET_PENDING_ACC] No pending slates found`);
+    return [];
+  }
+
+  const slateIds = slates.map((s) => s.id);
+  const { data: picks } = await supabaseAdmin
+    .from("acc_picks")
+    .select("*")
+    .in("slate_id", slateIds)
+    .order("kickoff", { ascending: true });
+
+  console.log(`[GET_PENDING_ACC] ✅ Found ${slates.length} pending slates`);
+
+  return slates.map((slate) => ({
+    slate,
+    picks: (picks ?? []).filter((p) => p.slate_id === slate.id),
+  }));
+});
