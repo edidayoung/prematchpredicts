@@ -14,16 +14,48 @@ import { PageLoader } from "@/components/ui/page-loader";
 
 export const Route = createFileRoute("/dashboard/hits")({
   loader: async () => {
-    const board = await getBoard();
-    const accData = await getAccHistory();
-    
-    // Combine slates with their picks
-    const accHistory = (accData.slates || []).map((slate: any) => ({
-      ...slate,
-      acc_picks: (accData.picks || []).filter((p: any) => p.slate_id === slate.id),
-    }));
-    
-    return { board, accHistory };
+    try {
+      const board = await getBoard();
+      const accData = await getAccHistory();
+      
+      // Safely handle accData - ensure it has the expected structure
+      const slates = Array.isArray(accData?.slates) ? accData.slates : [];
+      const picks = Array.isArray(accData?.picks) ? accData.picks : [];
+      
+      // Combine slates with their picks
+      const accHistory = slates.map((slate: any) => ({
+        ...slate,
+        acc_picks: picks.filter((p: any) => p.slate_id === slate.id),
+      }));
+      
+      return { board, accHistory, error: null };
+    } catch (error) {
+      console.error("[HITS_LOADER] Error loading data:", error);
+      const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
+      
+      // Return safe defaults on error with error details
+      return {
+        board: {
+          today: null,
+          history: [],
+          stats: {
+            settled: 0,
+            wins: 0,
+            losses: 0,
+            pushes: 0,
+            winRate: 0,
+            profit: 0,
+            staked: 0,
+            roi: 0,
+            bankroll: 1000,
+            streak: 0,
+          },
+          message: null,
+        },
+        accHistory: [],
+        error: `Failed to load hits data: ${errorMessage}. Please check your internet connection or try again later.`,
+      };
+    }
   },
   component: HitsPage,
   pendingComponent: () => (
@@ -42,7 +74,7 @@ export const Route = createFileRoute("/dashboard/hits")({
 });
 
 function HitsPage() {
-  const { board, accHistory } = Route.useLoaderData();
+  const { board, accHistory, error } = Route.useLoaderData();
   const { today, history } = board;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
@@ -50,6 +82,33 @@ function HitsPage() {
   const [activeTab, setActiveTab] = useState<"2odds" | "acc">("2odds");
 
   useAutoRefresh(5);
+
+  // Show error alert if data failed to load
+  if (error) {
+    return (
+      <div className="min-h-screen p-8">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-foreground">Hits Calendar</h1>
+          <p className="mt-2 text-muted-foreground">
+            Visual history of all your predictions
+          </p>
+        </div>
+
+        {/* Error Alert */}
+        <div className="rounded-xl border-2 border-destructive bg-destructive/10 p-6">
+          <h2 className="text-xl font-bold text-destructive mb-2">Failed to Load Data</h2>
+          <p className="text-muted-foreground">{error}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded-lg bg-destructive px-4 py-2 font-semibold text-white transition-colors hover:bg-destructive/90"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Combine today and history for calendar display
   const allPicks = today ? [today, ...history] : history;
@@ -143,6 +202,15 @@ function HitsPage() {
           Visual history of all your predictions
         </p>
       </div>
+
+      {/* Show board message if it exists (database/network errors) */}
+      {board.message && (
+        <div className="mb-6 rounded-xl border-2 border-orange-500 bg-orange-500/10 p-4">
+          <p className="text-sm font-medium text-orange-600 dark:text-orange-400">
+            {board.message}
+          </p>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="mb-6 flex gap-2">

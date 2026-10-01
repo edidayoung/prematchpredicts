@@ -103,18 +103,33 @@ export const getTodayAcc = createServerFn({ method: "GET" }).handler(async () =>
 });
 
 export const getAccHistory = createServerFn({ method: "GET" }).handler(async () => {
-  const { data: slates } = await supabaseAdmin
-    .from("acc_slates")
-    .select("*")
-    .order("slate_date", { ascending: false })
-    .limit(60);
+  try {
+    const { data: slates, error: slatesError } = await supabaseAdmin
+      .from("acc_slates")
+      .select("*")
+      .order("slate_date", { ascending: false })
+      .limit(60);
 
-  const slateIds = (slates ?? []).map((s) => s.id);
-  const { data: picks } = slateIds.length
-    ? await supabaseAdmin.from("acc_picks").select("*").in("slate_id", slateIds)
-    : { data: [] };
+    if (slatesError) {
+      console.error("[GET_ACC_HISTORY] Error fetching slates:", slatesError);
+      return { slates: [], picks: [] };
+    }
 
-  return { slates: slates ?? [], picks: picks ?? [] };
+    const slateIds = (slates ?? []).map((s) => s.id);
+    const { data: picks, error: picksError } = slateIds.length
+      ? await supabaseAdmin.from("acc_picks").select("*").in("slate_id", slateIds)
+      : { data: [], error: null };
+
+    if (picksError) {
+      console.error("[GET_ACC_HISTORY] Error fetching picks:", picksError);
+      return { slates: slates ?? [], picks: [] };
+    }
+
+    return { slates: slates ?? [], picks: picks ?? [] };
+  } catch (error) {
+    console.error("[GET_ACC_HISTORY] Unexpected error:", error);
+    return { slates: [], picks: [] };
+  }
 });
 
 export const forceRefreshAcc = createServerFn({ method: "POST" }).handler(async () => {
