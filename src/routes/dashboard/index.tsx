@@ -173,7 +173,7 @@ function OverviewPage() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid gap-4 sm:gap-5 lg:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:gap-5 lg:gap-6 grid-cols-2 lg:grid-cols-3">
         {/* Today's Prediction */}
         <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
           <div className="flex items-center gap-3">

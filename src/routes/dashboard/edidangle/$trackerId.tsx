@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Info, TrendingUp, TrendingDown } from "lucide-react";
+import { Info, TrendingUp, TrendingDown, ArrowLeft } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 
@@ -76,6 +77,7 @@ export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
 
 function EdidangleDetailPage() {
   const { tracker, bets } = Route.useLoaderData();
+  const navigate = useNavigate();
 
   const levels = [1, 3, 7, 15, 31, 63].map((mult, idx) => ({
     level: idx + 1,
@@ -110,26 +112,29 @@ function EdidangleDetailPage() {
 
   return (
     <div className="container mx-auto py-8 space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">{tracker.name}</h1>
-        <p className="text-muted-foreground">
-          Created {format(new Date(tracker.created_at), "PPP")}
-        </p>
+      <div className="flex items-center gap-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate({ to: "/dashboard/edidangle" })}
+          className="gap-2"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back
+        </Button>
+        <div className="flex-1">
+          <h1 className="text-3xl font-bold">{tracker.name}</h1>
+          <p className="text-muted-foreground">
+            Created {format(new Date(tracker.created_at), "PPP")}
+          </p>
+        </div>
       </div>
 
-      <Alert>
-        <Info className="w-4 h-4" />
-        <AlertDescription>
-          <strong>Our system guarantees you NEVER lose more than 5 times in a row!</strong> Edidangle automatically
-          applies stakes to all 2.0 odds daily picks.
-        </AlertDescription>
-      </Alert>
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Current Bankroll</CardDescription>
-            <CardTitle className="text-2xl">{formatCurrency(tracker.current_bankroll)}</CardTitle>
+            <CardDescription className="text-xs">Current Bankroll</CardDescription>
+            <CardTitle className="text-xl md:text-2xl">{formatCurrency(tracker.current_bankroll)}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -140,29 +145,33 @@ function EdidangleDetailPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Total Profit</CardDescription>
-            <CardTitle className={`text-2xl ${
-              tracker.total_profit > 0 ? "text-green-600" : tracker.total_profit < 0 ? "text-red-600" : ""
-            }`}>
-              {tracker.total_profit > 0 ? "+" : ""}{formatCurrency(tracker.total_profit)}
-            </CardTitle>
+            <CardDescription className="text-xs">Total Profit</CardDescription>
+            <div className="flex items-center gap-2">
+              {tracker.total_profit >= 0 ? (
+                <TrendingUp className="w-4 h-4 md:w-5 md:h-5 text-green-600" />
+              ) : (
+                <TrendingDown className="w-4 h-4 md:w-5 md:h-5 text-red-600" />
+              )}
+              <CardTitle className={`text-xl md:text-2xl ${
+                tracker.total_profit >= 0 ? "text-green-600" : "text-red-600"
+              }`}>
+                {tracker.total_profit > 0 ? "+" : ""}{formatCurrency(tracker.total_profit)}
+              </CardTitle>
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center gap-2">
-              {tracker.total_profit > 0 ? (
-                <TrendingUp className="w-4 h-4 text-green-600" />
-              ) : tracker.total_profit < 0 ? (
-                <TrendingDown className="w-4 h-4 text-red-600" />
-              ) : null}
-              <p className="text-xs text-muted-foreground">ROI: {getROI()}</p>
-            </div>
+            <p className={`text-xs ${
+              tracker.total_profit >= 0 ? "text-green-600/70" : "text-red-600/70"
+            }`}>
+              ROI: {getROI()}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Current Level</CardDescription>
-            <CardTitle className="text-2xl">Level {tracker.current_level}</CardTitle>
+            <CardDescription className="text-xs">Current Level</CardDescription>
+            <CardTitle className="text-xl md:text-2xl">Level {tracker.current_level}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -173,14 +182,14 @@ function EdidangleDetailPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Win Rate</CardDescription>
-            <CardTitle className="text-2xl">{getWinRate()}</CardTitle>
+            <CardDescription className="text-xs">Win Rate</CardDescription>
+            <CardTitle className="text-xl md:text-2xl">{getWinRate()}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex gap-2 text-xs">
-              <Badge variant="outline" className="bg-green-50">{tracker.wins}W</Badge>
-              <Badge variant="outline" className="bg-red-50">{tracker.losses}L</Badge>
-              <Badge variant="outline" className="bg-gray-50">{tracker.voids}V</Badge>
+              <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">{tracker.wins}W</Badge>
+              <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">{tracker.losses}L</Badge>
+              <Badge variant="outline" className="bg-gray-100 text-gray-700 border-gray-300">{tracker.voids}V</Badge>
             </div>
           </CardContent>
         </Card>

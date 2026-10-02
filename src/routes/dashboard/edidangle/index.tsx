@@ -221,15 +221,6 @@ function EdidanglePage() {
         </Dialog>
       </div>
 
-      <Alert>
-        <Info className="w-4 h-4" />
-        <AlertDescription>
-          Edidangle uses progressive doubling stakes across 6 levels. The system automatically calculates your optimal base
-          stake to ensure you can handle 5 consecutive losses and win on the 6th attempt. All 2.0 odds picks are
-          automatically tracked.
-        </AlertDescription>
-      </Alert>
-
       {trackers.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
@@ -294,13 +285,13 @@ function EdidanglePage() {
                 </div>
 
                 <div className="flex gap-2 text-xs">
-                  <Badge variant="outline" className="bg-green-50">
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
                     {tracker.wins}W
                   </Badge>
-                  <Badge variant="outline" className="bg-red-50">
+                  <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
                     {tracker.losses}L
                   </Badge>
-                  <Badge variant="outline" className="bg-gray-50">
+                  <Badge variant="outline" className="bg-gray-100 text-gray-700 border-gray-300">
                     {tracker.voids}V
                   </Badge>
                 </div>
