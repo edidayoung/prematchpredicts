@@ -94,6 +94,103 @@ export type Database = {
           }
         ]
       }
+      ten_odds_slates: {
+        Row: {
+          id: string
+          slate_date: string
+          total_odds: number
+          api_called: boolean
+          status: string
+          profit: number | null
+          created_at: string
+          settled_at: string | null
+        }
+        Insert: {
+          id?: string
+          slate_date: string
+          total_odds?: number
+          api_called?: boolean
+          status?: string
+          profit?: number | null
+          created_at?: string
+          settled_at?: string | null
+        }
+        Update: {
+          id?: string
+          slate_date?: string
+          total_odds?: number
+          api_called?: boolean
+          status?: string
+          profit?: number | null
+          created_at?: string
+          settled_at?: string | null
+        }
+        Relationships: []
+      }
+      ten_odds_picks: {
+        Row: {
+          id: string
+          slate_id: string
+          home_team: string
+          away_team: string
+          league: string
+          kickoff: string
+          market: string
+          selection: string
+          odds: number
+          reason: string | null
+          confidence: number | null
+          bookmaker_count: number | null
+          implied_probability: number | null
+          edge: number | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          slate_id: string
+          home_team: string
+          away_team: string
+          league: string
+          kickoff: string
+          market: string
+          selection: string
+          odds: number
+          reason?: string | null
+          confidence?: number | null
+          bookmaker_count?: number | null
+          implied_probability?: number | null
+          edge?: number | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          slate_id?: string
+          home_team?: string
+          away_team?: string
+          league?: string
+          kickoff?: string
+          market?: string
+          selection?: string
+          odds?: number
+          reason?: string | null
+          confidence?: number | null
+          bookmaker_count?: number | null
+          implied_probability?: number | null
+          edge?: number | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ten_odds_picks_slate_id_fkey"
+            columns: ["slate_id"]
+            referencedRelation: "ten_odds_slates"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       kelly_trackers: {
         Row: {
           id: string

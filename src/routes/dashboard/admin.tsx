@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
-import { getKellyTrackers, deleteKellyTracker, type KellyTracker } from "@/lib/kelly.functions";
+import { getKellyTrackers, type KellyTracker } from "@/lib/kelly.functions";
 import { getPendingAccSlates } from "@/lib/acc.functions";
+import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,13 +27,14 @@ export const Route = createFileRoute("/dashboard/admin")({
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
     const pendingAccSlates = await getPendingAccSlates();
-    return { board, kellyTrackers, pendingAccSlates };
+    const pendingTenOddsSlates = await getPendingTenOddsSlates();
+    return { board, kellyTrackers, pendingAccSlates, pendingTenOddsSlates };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers, pendingAccSlates } = Route.useLoaderData() as any;
+  const { board, kellyTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -53,6 +55,10 @@ function AdminPage() {
   // ACC settlement state
   const [settlingAcc, setSettlingAcc] = useState(false);
   const [accPickResults, setAccPickResults] = useState<Record<string, string>>({});
+
+  // 10-Odds settlement state
+  const [settlingTenOdds, setSettlingTenOdds] = useState(false);
+  const [tenOddsPickResults, setTenOddsPickResults] = useState<Record<string, string>>({});
 
   // Delete confirmation state
   const [trackerToDelete, setTrackerToDelete] = useState<KellyTracker | null>(null);
@@ -148,13 +154,26 @@ function AdminPage() {
     setError(null);
 
     try {
-      await deleteKellyTracker({ data: { trackerId: trackerToDelete.id } });
-      setMessage(`Tracker "${trackerToDelete.name}" deleted successfully`);
-      setTrackerToDelete(null);
-      setDeleteConfirmation("");
-      setTimeout(() => window.location.reload(), 1500);
-    } catch (err) {
-      setError("Failed to delete tracker");
+      // Use API route for production compatibility
+      const response = await fetch("/api/delete-kelly", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trackerId: trackerToDelete.id }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setMessage(`Tracker "${trackerToDelete.name}" deleted successfully`);
+        setTrackerToDelete(null);
+        setDeleteConfirmation("");
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError(result.error || "Failed to delete tracker");
+      }
+    } catch (err: any) {
+      console.error("Delete tracker error:", err);
+      setError(err.message || "Failed to delete tracker");
     } finally {
       setDeleting(false);
     }
@@ -481,6 +500,136 @@ function AdminPage() {
               className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
             >
               {settlingAcc ? "Settling..." : "💾 Settle ACC Slate"}
+            </button>
+          </div>
+
+          {/* Messages */}
+          {message && (
+            <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+              ✅ {message}
+            </div>
+          )}
+
+          {error && (
+            <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+              ❌ {error}
+            </div>
+          )}
+        </section>
+      ))}
+
+      {/* 10-Odds Slate Settlement - ALL PENDING SLATES */}
+      {pendingTenOddsSlates && pendingTenOddsSlates.length > 0 && pendingTenOddsSlates.map((tenOddsData: any) => (
+        <section key={tenOddsData.slate.id} className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-purple-500/50 bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground">
+            10-Odds Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
+          </h2>
+          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+            {tenOddsData.picks.length} picks • {Number(tenOddsData.slate.total_odds).toFixed(2)} total odds
+          </p>
+
+          {/* Individual Picks */}
+          <div className="mt-4 sm:mt-6 space-y-3 sm:space-y-4">
+            {tenOddsData.picks.map((pick: any, index: number) => (
+              <div
+                key={pick.id}
+                className="overflow-hidden rounded-xl border border-border bg-secondary/20 p-3 sm:p-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Pick {index + 1}
+                    </p>
+                    <p className="mt-1 font-semibold text-foreground text-sm sm:text-base">
+                      {pick.home_team} vs {pick.away_team}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">{pick.league}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                      <span className="rounded-full border border-border bg-secondary px-2 py-0.5 sm:px-3 sm:py-1">
+                        {pick.market}: {pick.selection}
+                      </span>
+                      <span className="font-mono font-semibold text-purple-600">
+                        {Number(pick.odds).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0">
+                    <Label className="block text-xs font-semibold text-muted-foreground mb-1 sm:mb-2 whitespace-nowrap">
+                      Result
+                    </Label>
+                    <Select
+                      value={tenOddsPickResults[pick.id] || ""}
+                      onValueChange={(value) =>
+                        setTenOddsPickResults((prev) => ({ ...prev, [pick.id]: value }))
+                      }
+                    >
+                      <SelectTrigger className="w-full sm:w-32 text-xs sm:text-sm h-8 sm:h-10">
+                        <SelectValue placeholder="Choose" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="won">✓ Won</SelectItem>
+                        <SelectItem value="lost">✗ Lost</SelectItem>
+                        <SelectItem value="void">⊘ Void</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Settle Button */}
+          <div className="mt-4 sm:mt-6">
+            <button
+              onClick={async () => {
+                setSettlingTenOdds(true);
+                setMessage(null);
+                setError(null);
+
+                const allPicks = tenOddsData.picks;
+
+                try {
+                  // Check if ANY pick lost or void
+                  const anyLost = allPicks.some((p: any) => tenOddsPickResults[p.id] === "lost");
+                  const anyVoid = allPicks.some((p: any) => tenOddsPickResults[p.id] === "void");
+                  
+                  // If any pick lost or void, whole slate is lost
+                  const slateStatus = (anyLost || anyVoid) ? "lost" : "won";
+
+                  // Create settle API endpoint
+                  const response = await fetch("/api/settle-ten-odds", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      slateId: tenOddsData.slate.id,
+                      slateStatus,
+                      pickResults: allPicks.map((p: any) => ({
+                        pickId: p.id,
+                        status: tenOddsPickResults[p.id],
+                      })),
+                    }),
+                  });
+
+                  const result = await response.json();
+
+                  if (result.success) {
+                    setMessage(`10-Odds Slate settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                    setTimeout(() => window.location.reload(), 1500);
+                  } else {
+                    setError(result.error || "Settlement failed");
+                  }
+                } catch (err: any) {
+                  console.error("10-Odds settlement error:", err);
+                  setError(err.message || "Settlement failed");
+                } finally {
+                  setSettlingTenOdds(false);
+                }
+              }}
+              disabled={settlingTenOdds || !tenOddsData.picks.every((p: any) => tenOddsPickResults[p.id])}
+              className="w-full rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-600/90 disabled:opacity-50"
+            >
+              {settlingTenOdds ? "Settling..." : "💾 Settle 10-Odds Slate"}
             </button>
           </div>
 

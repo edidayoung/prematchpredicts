@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getTodayAcc, getAccHistory } from "@/lib/acc.functions";
+import { getTodayTenOdds, getTenOddsHistory } from "@/lib/ten-odds.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useState, useEffect } from "react";
 import {
@@ -18,19 +19,22 @@ import { format } from "date-fns";
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
     // Call API endpoints to trigger generation if needed
-    const [pickGenResponse, accGenResponse] = await Promise.all([
+    const [pickGenResponse, accGenResponse, tenOddsGenResponse] = await Promise.all([
       fetch("/api/picks/generate", { method: "GET" }).catch(() => null),
       fetch("/api/acc/generate", { method: "GET" }).catch(() => null),
+      fetch("/api/ten-odds/generate", { method: "GET" }).catch(() => null),
     ]);
 
     // Now fetch the actual data
-    const [board, accData, accHistory] = await Promise.all([
+    const [board, accData, accHistory, tenOddsData, tenOddsHistory] = await Promise.all([
       getBoard(),
       getTodayAcc(),
       getAccHistory(),
+      getTodayTenOdds(),
+      getTenOddsHistory(),
     ]);
     
-    return { board, accData, accHistory };
+    return { board, accData, accHistory, tenOddsData, tenOddsHistory };
   },
   component: PredictionsPage,
   pendingComponent: () => (
@@ -419,11 +423,12 @@ function CountdownToMidnight() {
 }
 
 function PredictionsPage() {
-  const { board, accData, accHistory } = Route.useLoaderData();
+  const { board, accData, accHistory, tenOddsData, tenOddsHistory } = Route.useLoaderData();
   const { today, history, message } = board;
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [selectedAccSlate, setSelectedAccSlate] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "acc">("2odds");
+  const [selectedTenOddsSlate, setSelectedTenOddsSlate] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<"2odds" | "acc" | "10odds">("2odds");
   
   // Auto-refresh every 5 minutes
   useAutoRefresh(5);
@@ -454,11 +459,21 @@ function PredictionsPage() {
           onClick={() => setActiveTab("acc")}
           className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
             activeTab === "acc"
-              ? "bg-[#10B981] text-white shadow-md"
-              : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
+              ? "bg-green-600 text-white shadow-md"
+              : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
           ACC
+        </button>
+        <button
+          onClick={() => setActiveTab("10odds")}
+          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+            activeTab === "10odds"
+              ? "bg-purple-600 text-white shadow-md"
+              : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
+          }`}
+        >
+          10-Odds
         </button>
       </div>
 
@@ -718,6 +733,169 @@ function PredictionsPage() {
         </>
       )}
 
+      {/* 10-Odds Content */}
+      {activeTab === "10odds" && (
+        <>
+          {tenOddsData.status === "ok" && tenOddsData.slate && tenOddsData.slate.status === "pending" && tenOddsData.picks.length > 0 ? (
+            <div className="space-y-6">
+              {/* Today's 10-Odds Accumulator */}
+              <Card className="border-2 border-primary shadow-xl">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-sm font-semibold text-[#10B981] uppercase tracking-wide">
+                        Today's 10-Odds Combo
+                      </span>
+                      <CardTitle className="text-2xl mt-1">
+                        {tenOddsData.picks.length}-Pick Accumulator
+                      </CardTitle>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {Number(tenOddsData.slate.total_odds) >= 10 
+                          ? "🎯 Target Reached!" 
+                          : `${Number(tenOddsData.slate.total_odds).toFixed(2)} Total Odds (Best Available)`}
+                      </p>
+                    </div>
+                    <Badge className="bg-purple-600 text-white">Active</Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  {/* Accumulator Stats */}
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <div className="bg-secondary/40 rounded-xl p-4">
+                      <p className="text-xs text-muted-foreground mb-1">Total Picks</p>
+                      <p className="text-2xl font-bold text-foreground">{tenOddsData.picks.length}</p>
+                    </div>
+                    <div className="bg-secondary/40 rounded-xl p-4">
+                      <p className="text-xs text-muted-foreground mb-1">Combined Odds</p>
+                      <p className="text-2xl font-bold text-purple-600">{Number(tenOddsData.slate.total_odds).toFixed(2)}</p>
+                    </div>
+                    <div className="bg-secondary/40 rounded-xl p-4">
+                      <p className="text-xs text-muted-foreground mb-1">Avg Confidence</p>
+                      <p className="text-2xl font-bold text-foreground">
+                        {Math.round(tenOddsData.picks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / tenOddsData.picks.length)}%
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Individual Picks */}
+                  <div className="space-y-4">
+                    {tenOddsData.picks.map((pick: any, index: number) => {
+                      const confidence = pick.confidence || 0;
+                      const confidenceColor = confidence >= 85 ? "text-purple-600" : confidence >= 75 ? "text-purple-500" : "text-purple-400";
+                      
+                      return (
+                        <Card key={pick.id} className="border-purple-600/20">
+                          <CardHeader>
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2 mb-2 flex-wrap">
+                                  <Badge variant="outline" className="border-purple-600/30 text-purple-600">Pick {index + 1}</Badge>
+                                  <Badge className="bg-purple-600/10 text-purple-600 border-purple-600/30">{pick.market}</Badge>
+                                  <Badge className={`${confidenceColor} bg-opacity-10 border-current`}>
+                                    {confidence}%
+                                  </Badge>
+                                </div>
+                                <CardTitle className="text-lg">
+                                  {pick.home_team} vs {pick.away_team}
+                                </CardTitle>
+                                <CardDescription className="text-sm mt-1">
+                                  <Calendar className="inline h-3 w-3 mr-1" />
+                                  {format(new Date(pick.kickoff), "MMM dd • h:mm a")} • {pick.league}
+                                </CardDescription>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-xs text-muted-foreground">Odds</p>
+                                <p className="text-2xl font-bold text-purple-600">{Number(pick.odds).toFixed(2)}</p>
+                              </div>
+                            </div>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="bg-purple-600/5 rounded-lg p-4 border border-purple-600/10">
+                              <p className="text-sm text-muted-foreground mb-1">Selection</p>
+                              <p className="text-lg font-bold text-purple-600">{pick.selection}</p>
+                            </div>
+                            {pick.reason && (
+                              <div className="bg-purple-600/5 rounded-lg p-4 mt-4 border border-purple-600/10">
+                                <p className="text-sm text-muted-foreground">
+                                  {pick.reason.replace(/✅/g, '').trim()}
+                                </p>
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+
+            </div>
+          ) : (
+            <CountdownToMidnight />
+          )}
+
+          {/* Past 10-Odds Accumulators - ALWAYS SHOW */}
+          {tenOddsHistory.slates.length > 0 && (
+            <div className="mt-10">
+              <h2 className="text-xl font-bold mb-4">Past 10-Odds Combos</h2>
+              <div className="max-h-[600px] overflow-y-auto pr-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {tenOddsHistory.slates.slice(0, 20).map((slate: any) => {
+                    const slatePicks = tenOddsHistory.picks.filter((p: any) => p.slate_id === slate.id);
+                    const avgConfidence = slatePicks.length > 0 
+                      ? Math.round(slatePicks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / slatePicks.length)
+                      : 0;
+                    
+                    return (
+                      <button
+                        key={slate.id}
+                        onClick={() => setSelectedTenOddsSlate({ slate, picks: slatePicks })}
+                        className="group rounded-xl border border-border bg-card p-4 text-left transition-all hover:border-purple-500/50 hover:shadow-md cursor-pointer"
+                      >
+                        {/* Date */}
+                        <p className="text-xs text-muted-foreground mb-3">
+                          {format(new Date(slate.slate_date), "MMM dd, yyyy")}
+                        </p>
+
+                        {/* Picks Count & Odds */}
+                        <div className="space-y-2 mb-3">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">Picks</span>
+                            <span className="font-semibold text-foreground">{slatePicks.length}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">Odds</span>
+                            <span className="font-mono font-semibold text-purple-600">
+                              {Number(slate.total_odds).toFixed(2)}
+                            </span>
+                          </div>
+                          {avgConfidence > 0 && (
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-muted-foreground">Confidence</span>
+                              <span className="font-semibold text-foreground">{avgConfidence}%</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Status Badge */}
+                        <div className="pt-3 border-t border-border">
+                          <Badge 
+                            variant={slate.status === "won" ? "default" : slate.status === "lost" ? "destructive" : "secondary"}
+                            className="w-full justify-center"
+                          >
+                            {slate.status === "won" ? "Won ✓" : slate.status === "lost" ? "Lost ✗" : "Pending"}
+                          </Badge>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
       {/* Modals */}
       {selectedPick && (
         <PickDetailModal 
@@ -733,6 +911,15 @@ function PredictionsPage() {
           picks={selectedAccSlate.picks}
           open={!!selectedAccSlate} 
           onClose={() => setSelectedAccSlate(null)} 
+        />
+      )}
+
+      {selectedTenOddsSlate && (
+        <AccSlateModal 
+          slate={selectedTenOddsSlate.slate}
+          picks={selectedTenOddsSlate.picks}
+          open={!!selectedTenOddsSlate} 
+          onClose={() => setSelectedTenOddsSlate(null)} 
         />
       )}
     </div>

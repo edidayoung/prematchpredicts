@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getAccHistory } from "@/lib/acc.functions";
+import { getTenOddsHistory } from "@/lib/ten-odds.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/dashboard/hits")({
     try {
       const board = await getBoard();
       const accData = await getAccHistory();
+      const tenOddsData = await getTenOddsHistory();
       
       // Safely handle accData - ensure it has the expected structure
       const slates = Array.isArray(accData?.slates) ? accData.slates : [];
@@ -27,8 +29,18 @@ export const Route = createFileRoute("/dashboard/hits")({
         ...slate,
         acc_picks: picks.filter((p: any) => p.slate_id === slate.id),
       }));
+
+      // Safely handle tenOddsData
+      const tenOddsSlates = Array.isArray(tenOddsData?.slates) ? tenOddsData.slates : [];
+      const tenOddsPicks = Array.isArray(tenOddsData?.picks) ? tenOddsData.picks : [];
       
-      return { board, accHistory, error: null };
+      // Combine 10-odds slates with their picks
+      const tenOddsHistory = tenOddsSlates.map((slate: any) => ({
+        ...slate,
+        ten_odds_picks: tenOddsPicks.filter((p: any) => p.slate_id === slate.id),
+      }));
+      
+      return { board, accHistory, tenOddsHistory, error: null };
     } catch (error) {
       console.error("[HITS_LOADER] Error loading data:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
@@ -53,6 +65,7 @@ export const Route = createFileRoute("/dashboard/hits")({
           message: null,
         },
         accHistory: [],
+        tenOddsHistory: [],
         error: `Failed to load hits data: ${errorMessage}. Please check your internet connection or try again later.`,
       };
     }
@@ -74,12 +87,13 @@ export const Route = createFileRoute("/dashboard/hits")({
 });
 
 function HitsPage() {
-  const { board, accHistory, error } = Route.useLoaderData();
+  const { board, accHistory, tenOddsHistory, error } = Route.useLoaderData();
   const { today, history } = board;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [selectedAccSlate, setSelectedAccSlate] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "acc">("2odds");
+  const [selectedTenOddsSlate, setSelectedTenOddsSlate] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<"2odds" | "acc" | "10odds">("2odds");
 
   useAutoRefresh(5);
 
@@ -228,11 +242,21 @@ function HitsPage() {
           onClick={() => setActiveTab("acc")}
           className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
             activeTab === "acc"
-              ? "bg-[#10B981] text-white shadow-md"
-              : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
+              ? "bg-green-600 text-white shadow-md"
+              : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
           ACC Hits
+        </button>
+        <button
+          onClick={() => setActiveTab("10odds")}
+          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+            activeTab === "10odds"
+              ? "bg-purple-600 text-white shadow-md"
+              : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
+          }`}
+        >
+          10-Odds Hits
         </button>
       </div>
 
@@ -407,6 +431,17 @@ function HitsPage() {
           setCurrentMonth={setCurrentMonth}
           selectedAccSlate={selectedAccSlate}
           setSelectedAccSlate={setSelectedAccSlate}
+        />
+      )}
+
+      {/* 10-Odds Calendar */}
+      {activeTab === "10odds" && (
+        <TenOddsCalendar
+          tenOddsHistory={tenOddsHistory}
+          currentMonth={currentMonth}
+          setCurrentMonth={setCurrentMonth}
+          selectedTenOddsSlate={selectedTenOddsSlate}
+          setSelectedTenOddsSlate={setSelectedTenOddsSlate}
         />
       )}
     </div>
@@ -782,6 +817,320 @@ function AccCalendar({
               <div className="space-y-3">
                 <h3 className="font-semibold text-foreground">Individual Picks</h3>
                 {selectedAccSlate.acc_picks?.map((pick: any, index: number) => (
+                  <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1">
+                        <p className="font-semibold text-foreground">
+                          Pick {index + 1}: {pick.home_team} vs {pick.away_team}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {pick.league}
+                        </p>
+                        <p className="mt-1 text-sm font-medium text-foreground">
+                          {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Confidence: {pick.confidence}%
+                        </p>
+                        {pick.reason && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {pick.reason}
+                          </p>
+                        )}
+                      </div>
+                      <span className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                        pick.status === "won" ? "bg-success/15 text-success" :
+                        pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+                        "bg-muted text-muted-foreground"
+                      }`}>
+                        {pick.status.toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+
+// 10-Odds Calendar Component (Exact copy of ACC Calendar but for 10-Odds)
+function TenOddsCalendar({
+  tenOddsHistory,
+  currentMonth,
+  setCurrentMonth,
+  selectedTenOddsSlate,
+  setSelectedTenOddsSlate,
+}: {
+  tenOddsHistory: any[];
+  currentMonth: Date;
+  setCurrentMonth: (date: Date) => void;
+  selectedTenOddsSlate: any;
+  setSelectedTenOddsSlate: (slate: any) => void;
+}) {
+  // Create a map of date -> 10-odds slate
+  const slatesByDate = tenOddsHistory.reduce((acc, slate) => {
+    acc[slate.slate_date] = slate;
+    return acc;
+  }, {} as Record<string, any>);
+
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const daysInMonth = lastDay.getDate();
+  const startingDayOfWeek = firstDay.getDay();
+
+  const calendarDays: (number | null)[] = [];
+  for (let i = 0; i < startingDayOfWeek; i++) {
+    calendarDays.push(null);
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    calendarDays.push(day);
+  }
+
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  const goToPreviousMonth = () => {
+    setCurrentMonth(new Date(year, month - 1, 1));
+  };
+
+  const goToNextMonth = () => {
+    setCurrentMonth(new Date(year, month + 1, 1));
+  };
+
+  const goToToday = () => {
+    setCurrentMonth(new Date());
+  };
+
+  const formatDateKey = (year: number, month: number, day: number) => {
+    return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "won":
+        return "✓";
+      case "lost":
+        return "✗";
+      case "pending":
+        return "⋯";
+      default:
+        return "";
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "won":
+        return "bg-success/20 border-success text-success";
+      case "lost":
+        return "bg-destructive/20 border-destructive text-destructive";
+      case "pending":
+        return "bg-purple-600/20 border-purple-600 text-purple-600";
+      default:
+        return "bg-secondary/40 border-border text-muted-foreground";
+    }
+  };
+
+  return (
+    <>
+      {/* Calendar Navigation */}
+      <div className="mb-6 flex items-center justify-between">
+        <button
+          onClick={goToPreviousMonth}
+          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center gap-4">
+          <h2 className="text-xl font-bold text-foreground">
+            {monthNames[month]} {year}
+          </h2>
+          <button
+            onClick={goToToday}
+            className="rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
+          >
+            Today
+          </button>
+        </div>
+
+        <button
+          onClick={goToNextMonth}
+          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Calendar Grid */}
+      <div className="rounded-2xl border border-border bg-card p-6">
+        {/* Day Names Header */}
+        <div className="mb-4 grid grid-cols-7 gap-2">
+          {dayNames.map((day) => (
+            <div
+              key={day}
+              className="text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Calendar Days */}
+        <div className="grid grid-cols-7 gap-2">
+          {calendarDays.map((day, index) => {
+            if (day === null) {
+              return <div key={`empty-${index}`} className="aspect-square" />;
+            }
+
+            const dateKey = formatDateKey(year, month, day);
+            const slate = slatesByDate[dateKey];
+            const isToday =
+              day === new Date().getDate() &&
+              month === new Date().getMonth() &&
+              year === new Date().getFullYear();
+
+            return (
+              <div
+                key={day}
+                onClick={() => slate && setSelectedTenOddsSlate(slate)}
+                className={`group relative aspect-square rounded-lg border-2 transition-all ${
+                  slate
+                    ? `${getStatusColor(slate.status)} cursor-pointer hover:scale-105 hover:shadow-lg`
+                    : "border-dashed border-border bg-secondary/10"
+                } ${isToday ? "ring-2 ring-purple-600 ring-offset-2" : ""}`}
+              >
+                {/* Day Number */}
+                <div className="absolute left-2 top-2 text-xs font-semibold text-foreground opacity-60">
+                  {day}
+                </div>
+
+                {/* Status Icon */}
+                {slate && (
+                  <div className="flex h-full items-center justify-center">
+                    <span className={`text-3xl font-bold ${
+                      slate.status === "won"
+                        ? "text-success"
+                        : slate.status === "lost"
+                          ? "text-destructive"
+                          : "text-purple-600"
+                    }`}>
+                      {getStatusIcon(slate.status)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Hover Tooltip */}
+                {slate && (
+                  <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
+                    <p className="text-xs font-semibold text-foreground">
+                      10-Odds Slate - {slate.ten_odds_picks?.length || 0} Picks
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Total Odds: {Number(slate.total_odds).toFixed(2)}
+                    </p>
+                    {slate.profit != null && (
+                      <p
+                        className={`mt-1 text-xs font-semibold ${
+                          Number(slate.profit) > 0
+                            ? "text-success"
+                            : Number(slate.profit) < 0
+                              ? "text-destructive"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        {Number(slate.profit) > 0 ? "+" : ""}₦{Number(slate.profit).toFixed(0)}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-4 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-success bg-success/20">
+            <span className="text-lg font-bold text-success">✓</span>
+          </div>
+          <span className="text-sm font-medium text-foreground">Won</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-destructive bg-destructive/20">
+            <span className="text-lg font-bold text-destructive">✗</span>
+          </div>
+          <span className="text-sm font-medium text-foreground">Lost</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-purple-600 bg-purple-600/20">
+            <span className="text-lg font-bold text-purple-600">⋯</span>
+          </div>
+          <span className="text-sm font-medium text-foreground">Pending</span>
+        </div>
+      </div>
+
+      {/* 10-Odds Slate Detail Modal */}
+      {selectedTenOddsSlate && (
+        <Dialog open={!!selectedTenOddsSlate} onOpenChange={() => setSelectedTenOddsSlate(null)}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-2xl">
+                10-Odds Slate - {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString()}
+              </DialogTitle>
+            </DialogHeader>
+            
+            <div className="space-y-6">
+              {/* Status */}
+              <div className="flex items-center gap-3">
+                <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
+                  selectedTenOddsSlate.status === "won" ? "bg-success/15 text-success border-success/30" :
+                  selectedTenOddsSlate.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
+                  "bg-purple-600/15 text-purple-600 border-purple-600/30"
+                }`}>
+                  {selectedTenOddsSlate.status.toUpperCase()}
+                </span>
+              </div>
+
+              {/* Slate Details */}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Odds</p>
+                  <p className="mt-1 font-mono text-xl font-bold text-purple-600">{Number(selectedTenOddsSlate.total_odds).toFixed(2)}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Picks</p>
+                  <p className="mt-1 font-mono text-xl font-bold text-foreground">{selectedTenOddsSlate.ten_odds_picks?.length || 0}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Profit/Loss</p>
+                  <p className={`mt-1 font-mono text-xl font-bold ${
+                    selectedTenOddsSlate.profit && selectedTenOddsSlate.profit > 0 ? "text-success" :
+                    selectedTenOddsSlate.profit && selectedTenOddsSlate.profit < 0 ? "text-destructive" :
+                    "text-muted-foreground"
+                  }`}>
+                    {selectedTenOddsSlate.profit ? `${selectedTenOddsSlate.profit > 0 ? '+' : ''}₦${Number(selectedTenOddsSlate.profit).toFixed(0)}` : '₦0'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Individual Picks */}
+              <div className="space-y-3">
+                <h3 className="font-semibold text-foreground">Individual Picks</h3>
+                {selectedTenOddsSlate.ten_odds_picks?.map((pick: any, index: number) => (
                   <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1">
