@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getKellyTrackers, type KellyTracker } from "@/lib/kelly.functions";
+import { getEdidangleTrackers, type EdidangleTracker } from "@/lib/edidangle.functions";
 import { getPendingAccSlates } from "@/lib/acc.functions";
 import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
 import { Label } from "@/components/ui/label";
@@ -26,15 +27,16 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const kellyTrackers = await getKellyTrackers();
+    const edidangleTrackers = await getEdidangleTrackers();
     const pendingAccSlates = await getPendingAccSlates();
     const pendingTenOddsSlates = await getPendingTenOddsSlates();
-    return { board, kellyTrackers, pendingAccSlates, pendingTenOddsSlates };
+    return { board, kellyTrackers, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
+  const { board, kellyTrackers, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -64,6 +66,11 @@ function AdminPage() {
   const [trackerToDelete, setTrackerToDelete] = useState<KellyTracker | null>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
+
+  // Edidangle delete state
+  const [edidangleTrackerToDelete, setEdidangleTrackerToDelete] = useState<EdidangleTracker | null>(null);
+  const [edidangleDeleteConfirmation, setEdidangleDeleteConfirmation] = useState("");
+  const [deletingEdidangle, setDeletingEdidangle] = useState(false);
 
   const pendingPicks = board.history.filter((p: Pick) => p.status === "pending");
 
@@ -176,6 +183,44 @@ function AdminPage() {
       setError(err.message || "Failed to delete tracker");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleDeleteEdidangleTracker = async () => {
+    if (!edidangleTrackerToDelete) return;
+    
+    if (edidangleDeleteConfirmation !== edidangleTrackerToDelete.name) {
+      setError("Tracker name doesn't match. Deletion cancelled.");
+      setEdidangleTrackerToDelete(null);
+      setEdidangleDeleteConfirmation("");
+      return;
+    }
+
+    setDeletingEdidangle(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/delete-edidangle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trackerId: edidangleTrackerToDelete.id }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setMessage(`Edidangle tracker "${edidangleTrackerToDelete.name}" deleted successfully`);
+        setEdidangleTrackerToDelete(null);
+        setEdidangleDeleteConfirmation("");
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError(result.error || "Failed to delete Edidangle tracker");
+      }
+    } catch (err: any) {
+      console.error("Delete Edidangle tracker error:", err);
+      setError(err.message || "Failed to delete Edidangle tracker");
+    } finally {
+      setDeletingEdidangle(false);
     }
   };
 
@@ -695,8 +740,57 @@ function AdminPage() {
           </div>
         )}
       </section>
+
+      {/* Edidangle Tracker Management */}
+      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <h2 className="text-base sm:text-lg font-bold text-foreground">Edidangle Trackers</h2>
+        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+          Manage all Edidangle progressive stake trackers
+        </p>
+
+        {edidangleTrackers.length === 0 ? (
+          <div className="mt-4 sm:mt-6 rounded-lg border border-dashed border-border p-6 sm:p-8 text-center">
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              No Edidangle trackers created yet
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 sm:mt-6 space-y-3">
+            {edidangleTrackers.map((tracker: EdidangleTracker) => {
+              const profitLoss = Number(tracker.total_profit);
+              const isProfit = profitLoss >= 0;
+              
+              return (
+                <div
+                  key={tracker.id}
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
+                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
+                        {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
+                      </span>
+                      <span className="whitespace-nowrap">Level {tracker.current_level}</span>
+                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
+                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setEdidangleTrackerToDelete(tracker)}
+                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                  >
+                    Delete
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
       
-      {/* Delete Tracker Confirmation Dialog */}
+      {/* Delete Kelly Tracker Confirmation Dialog */}
       <AlertDialog open={!!trackerToDelete} onOpenChange={(open) => {
         if (!open) {
           setTrackerToDelete(null);
@@ -739,6 +833,54 @@ function AdminPage() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleting ? "Deleting..." : "Delete Permanently"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete Edidangle Tracker Confirmation Dialog */}
+      <AlertDialog open={!!edidangleTrackerToDelete} onOpenChange={(open) => {
+        if (!open) {
+          setEdidangleTrackerToDelete(null);
+          setEdidangleDeleteConfirmation("");
+        }
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>⚠️ Delete Edidangle Tracker?</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-3">
+              <p>
+                You are about to permanently delete the tracker <strong>"{edidangleTrackerToDelete?.name}"</strong>.
+              </p>
+              <p className="text-destructive font-semibold">
+                This action cannot be undone. All bet history will be lost.
+              </p>
+              <div className="mt-4">
+                <Label htmlFor="edidangle-delete-confirmation" className="text-foreground">
+                  Type the tracker name to confirm:
+                </Label>
+                <Input
+                  id="edidangle-delete-confirmation"
+                  value={edidangleDeleteConfirmation}
+                  onChange={(e) => setEdidangleDeleteConfirmation(e.target.value)}
+                  placeholder={edidangleTrackerToDelete?.name || ""}
+                  className="mt-2"
+                  disabled={deletingEdidangle}
+                />
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingEdidangle}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleDeleteEdidangleTracker();
+              }}
+              disabled={deletingEdidangle || edidangleDeleteConfirmation !== edidangleTrackerToDelete?.name}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingEdidangle ? "Deleting..." : "Delete Permanently"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

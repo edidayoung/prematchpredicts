@@ -20,6 +20,8 @@ import { Route as DashboardHandicapsRouteImport } from './routes/dashboard/handi
 import { Route as DashboardHitsRouteImport } from './routes/dashboard/hits'
 import { Route as DashboardKellyRouteImport } from './routes/dashboard/kelly'
 import { Route as DashboardPredictionsRouteImport } from './routes/dashboard/predictions'
+import { Route as DashboardEdidangleIndexRouteImport } from './routes/dashboard/edidangle/index'
+import { Route as DashboardEdidangleTrackerIdRouteImport } from './routes/dashboard/edidangle/$trackerId'
 import { Route as DashboardKellyTrackerIdRouteImport } from './routes/dashboard/kelly/$trackerId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,6 +79,17 @@ const DashboardPredictionsRoute = DashboardPredictionsRouteImport.update({
   path: '/predictions',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardEdidangleIndexRoute = DashboardEdidangleIndexRouteImport.update({
+  id: '/edidangle/',
+  path: '/edidangle/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardEdidangleTrackerIdRoute =
+  DashboardEdidangleTrackerIdRouteImport.update({
+    id: '/edidangle/$trackerId',
+    path: '/edidangle/$trackerId',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardKellyTrackerIdRoute = DashboardKellyTrackerIdRouteImport.update({
   id: '/$trackerId',
   path: '/$trackerId',
@@ -95,7 +108,9 @@ export interface FileRoutesByFullPath {
   '/dashboard/kelly': typeof DashboardKellyRouteWithChildren
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/kelly/$trackerId': typeof DashboardKellyTrackerIdRoute
+  '/dashboard/edidangle/': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -108,7 +123,9 @@ export interface FileRoutesByTo {
   '/dashboard/kelly': typeof DashboardKellyRouteWithChildren
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/kelly/$trackerId': typeof DashboardKellyTrackerIdRoute
+  '/dashboard/edidangle': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -123,7 +140,9 @@ export interface FileRoutesById {
   '/dashboard/kelly': typeof DashboardKellyRouteWithChildren
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/kelly/$trackerId': typeof DashboardKellyTrackerIdRoute
+  '/dashboard/edidangle/': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -139,7 +158,9 @@ export interface FileRouteTypes {
     | '/dashboard/kelly'
     | '/dashboard/predictions'
     | '/dashboard/'
+    | '/dashboard/edidangle/$trackerId'
     | '/dashboard/kelly/$trackerId'
+    | '/dashboard/edidangle/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,7 +173,9 @@ export interface FileRouteTypes {
     | '/dashboard/kelly'
     | '/dashboard/predictions'
     | '/dashboard'
+    | '/dashboard/edidangle/$trackerId'
     | '/dashboard/kelly/$trackerId'
+    | '/dashboard/edidangle'
   id:
     | '__root__'
     | '/'
@@ -166,7 +189,9 @@ export interface FileRouteTypes {
     | '/dashboard/kelly'
     | '/dashboard/predictions'
     | '/dashboard/'
+    | '/dashboard/edidangle/$trackerId'
     | '/dashboard/kelly/$trackerId'
+    | '/dashboard/edidangle/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -254,6 +279,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardPredictionsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/edidangle/': {
+      id: '/dashboard/edidangle/'
+      path: '/edidangle'
+      fullPath: '/dashboard/edidangle/'
+      preLoaderRoute: typeof DashboardEdidangleIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/edidangle/$trackerId': {
+      id: '/dashboard/edidangle/$trackerId'
+      path: '/edidangle/$trackerId'
+      fullPath: '/dashboard/edidangle/$trackerId'
+      preLoaderRoute: typeof DashboardEdidangleTrackerIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/kelly/$trackerId': {
       id: '/dashboard/kelly/$trackerId'
       path: '/$trackerId'
@@ -285,6 +324,8 @@ interface DashboardRouteChildren {
   DashboardKellyRoute: typeof DashboardKellyRouteWithChildren
   DashboardPredictionsRoute: typeof DashboardPredictionsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardEdidangleTrackerIdRoute: typeof DashboardEdidangleTrackerIdRoute
+  DashboardEdidangleIndexRoute: typeof DashboardEdidangleIndexRoute
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
@@ -296,6 +337,8 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardKellyRoute: DashboardKellyRouteWithChildren,
   DashboardPredictionsRoute: DashboardPredictionsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardEdidangleTrackerIdRoute: DashboardEdidangleTrackerIdRoute,
+  DashboardEdidangleIndexRoute: DashboardEdidangleIndexRoute,
 }
 
 const DashboardRouteWithChildren = DashboardRoute._addFileChildren(

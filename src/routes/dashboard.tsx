@@ -68,6 +68,7 @@ function DashboardLayout() {
     { name: "Overview", path: "/dashboard", icon: LayoutDashboard },
     { name: "Predictions", path: "/dashboard/predictions", icon: TrendingUp },
     { name: "Kelly Criterion", path: "/dashboard/kelly", icon: Wallet },
+    { name: "Edidangle", path: "/dashboard/edidangle", icon: Shield },
     { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
     { name: "Hits", path: "/dashboard/hits", icon: Target },
     { name: "Admin", path: "/dashboard/admin", icon: Settings },

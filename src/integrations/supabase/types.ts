@@ -303,6 +303,112 @@ export type Database = {
           }
         ]
       }
+      edidangle_trackers: {
+        Row: {
+          id: string
+          name: string
+          starting_bankroll: number
+          current_bankroll: number
+          base_stake: number
+          current_level: number
+          total_bets: number
+          wins: number
+          losses: number
+          voids: number
+          total_profit: number
+          is_active: boolean
+          created_at: string
+          locked_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          starting_bankroll: number
+          current_bankroll: number
+          base_stake: number
+          current_level?: number
+          total_bets?: number
+          wins?: number
+          losses?: number
+          voids?: number
+          total_profit?: number
+          is_active?: boolean
+          created_at?: string
+          locked_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          starting_bankroll?: number
+          current_bankroll?: number
+          base_stake?: number
+          current_level?: number
+          total_bets?: number
+          wins?: number
+          losses?: number
+          voids?: number
+          total_profit?: number
+          is_active?: boolean
+          created_at?: string
+          locked_at?: string
+        }
+        Relationships: []
+      }
+      edidangle_bets: {
+        Row: {
+          id: string
+          tracker_id: string
+          pick_id: string
+          level: number
+          stake: number
+          result: string
+          profit: number
+          bankroll_before: number
+          bankroll_after: number
+          created_at: string
+          settled_at: string | null
+        }
+        Insert: {
+          id?: string
+          tracker_id: string
+          pick_id: string
+          level: number
+          stake: number
+          result: string
+          profit: number
+          bankroll_before: number
+          bankroll_after: number
+          created_at?: string
+          settled_at?: string | null
+        }
+        Update: {
+          id?: string
+          tracker_id?: string
+          pick_id?: string
+          level?: number
+          stake?: number
+          result?: string
+          profit?: number
+          bankroll_before?: number
+          bankroll_after?: number
+          created_at?: string
+          settled_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edidangle_bets_tracker_id_fkey"
+            columns: ["tracker_id"]
+            referencedRelation: "edidangle_trackers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edidangle_bets_pick_id_fkey"
+            columns: ["pick_id"]
+            referencedRelation: "daily_picks"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       handicap_accumulators: {
         Row: {
           id: string
