@@ -78,10 +78,11 @@ function EdidanglePage() {
 
     setIsCreating(true);
     try {
-      const response = await fetch("/api/create-edidangle", {
+      const response = await fetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          action: "create",
           name: name.trim(),
           startingBankroll: bankrollNum,
         }),

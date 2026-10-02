@@ -200,10 +200,13 @@ function AdminPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/delete-edidangle", {
+      const response = await fetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trackerId: edidangleTrackerToDelete.id }),
+        body: JSON.stringify({ 
+          action: "delete",
+          trackerId: edidangleTrackerToDelete.id 
+        }),
       });
 
       const result = await response.json();
