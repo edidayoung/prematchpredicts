@@ -116,11 +116,11 @@ function EdidanglePage() {
   };
 
   return (
-    <div className="container mx-auto py-8 space-y-6">
+    <div className="container mx-auto py-4 px-4 sm:py-6 sm:px-6 lg:py-8 lg:px-8 space-y-6">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Edidangle Trackers</h1>
-          <p className="text-muted-foreground">Progressive doubling stake strategy for 2.0 odds</p>
+          <p className="text-muted-foreground">Progressive doubling stake strategy for daily picks</p>
         </div>
 
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -134,7 +134,7 @@ function EdidanglePage() {
             <DialogHeader>
               <DialogTitle>Create Edidangle Tracker</DialogTitle>
               <DialogDescription>
-                Progressive stake system targeting 2.0 odds picks. Doubles down on losses, resets on wins.
+                Progressive stake system for daily picks. Doubles down on losses, resets on wins.
               </DialogDescription>
             </DialogHeader>
 
@@ -142,9 +142,9 @@ function EdidanglePage() {
               <Alert>
                 <Info className="w-4 h-4" />
                 <AlertDescription>
-                  <strong>Our system guarantees you NEVER lose more than 5 times in a row!</strong>
+                  <strong>Progressive Doubling Strategy</strong>
                   <br />
-                  We carefully select high-confidence 2.0 odds picks to ensure maximum safety.
+                  Applies to EVERY daily pick (Today's Pick only). Win = Reset to Level 1. Lose = Move to next level.
                 </AlertDescription>
               </Alert>
 

@@ -136,92 +136,91 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error("[SETTLE_PICK_API] Kelly error (non-fatal):", kellyError);
     }
 
-    // Apply Edidangle bets for 2.0 odds picks
-    const pickOdds = Number(pick.odds);
-    if (pickOdds >= 1.95 && pickOdds <= 2.05) {
-      try {
-        const { createClient: createAdminClient } = await import("@supabase/supabase-js");
-        const adminSupabase = createAdminClient(supabaseUrl, supabaseKey);
-        
-        // Get all active Edidangle trackers
-        const { data: edidangleTrackers } = await adminSupabase
-          .from("edidangle_trackers")
-          .select("*")
-          .eq("is_active", true);
+    // Apply Edidangle bets for ALL daily picks (Today's Pick only)
+    try {
+      const { createClient: createAdminClient } = await import("@supabase/supabase-js");
+      const adminSupabase = createAdminClient(supabaseUrl, supabaseKey);
+      
+      // Get all active Edidangle trackers
+      const { data: edidangleTrackers } = await adminSupabase
+        .from("edidangle_trackers")
+        .select("*")
+        .eq("is_active", true);
 
-        if (edidangleTrackers && edidangleTrackers.length > 0) {
-          console.log(`[EDIDANGLE] Applying to ${edidangleTrackers.length} trackers for pick ${pickId}`);
+      if (edidangleTrackers && edidangleTrackers.length > 0) {
+        console.log(`[EDIDANGLE] Applying to ${edidangleTrackers.length} trackers for pick ${pickId}`);
 
-          for (const tracker of edidangleTrackers) {
-            const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63];
-            const currentLevel = Number(tracker.current_level);
-            const baseStake = Number(tracker.base_stake);
-            const currentBankroll = Number(tracker.current_bankroll);
-            
-            // Calculate stake for current level
-            const stake = Math.round(baseStake * LEVEL_MULTIPLIERS[currentLevel - 1]);
-            
-            // Calculate profit/loss
-            let betProfit = 0;
-            if (status === "won") {
-              betProfit = stake; // 2.0 odds = stake back as profit
-            } else if (status === "lost") {
-              betProfit = -stake;
-            } else if (status === "void" || status === "push") {
-              betProfit = 0; // Money returned
-            }
+        const pickOdds = Number(pick.odds);
 
-            const bankrollBefore = currentBankroll;
-            const bankrollAfter = currentBankroll + betProfit;
-
-            // Insert bet record
-            await adminSupabase.from("edidangle_bets").insert({
-              tracker_id: tracker.id,
-              pick_id: pickId,
-              level: currentLevel,
-              stake: stake,
-              result: status,
-              profit: betProfit,
-              bankroll_before: bankrollBefore,
-              bankroll_after: bankrollAfter,
-              settled_at: new Date().toISOString(),
-            });
-
-            // Determine next level
-            let nextLevel = currentLevel;
-            if (status === "won") {
-              nextLevel = 1; // Reset to level 1
-            } else if (status === "lost") {
-              nextLevel = Math.min(currentLevel + 1, 6); // Advance (max 6)
-            } else if (status === "void" || status === "push") {
-              nextLevel = currentLevel; // Stay at same level
-            }
-
-            // Update tracker
-            const wins = status === "won" ? tracker.wins + 1 : tracker.wins;
-            const losses = status === "lost" ? tracker.losses + 1 : tracker.losses;
-            const voids = (status === "void" || status === "push") ? tracker.voids + 1 : tracker.voids;
-            const totalProfit = Number(tracker.total_profit) + betProfit;
-
-            await adminSupabase
-              .from("edidangle_trackers")
-              .update({
-                current_bankroll: bankrollAfter,
-                current_level: nextLevel,
-                total_bets: tracker.total_bets + 1,
-                wins,
-                losses,
-                voids,
-                total_profit: totalProfit,
-              })
-              .eq("id", tracker.id);
-
-            console.log(`[EDIDANGLE] ✅ Tracker ${tracker.name}: L${currentLevel} ₦${stake} → ${status} → L${nextLevel}`);
+        for (const tracker of edidangleTrackers) {
+          const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63];
+          const currentLevel = Number(tracker.current_level);
+          const baseStake = Number(tracker.base_stake);
+          const currentBankroll = Number(tracker.current_bankroll);
+          
+          // Calculate stake for current level
+          const stake = Math.round(baseStake * LEVEL_MULTIPLIERS[currentLevel - 1]);
+          
+          // Calculate profit/loss based on actual odds
+          let betProfit = 0;
+          if (status === "won") {
+            betProfit = stake * (pickOdds - 1); // Actual profit from odds
+          } else if (status === "lost") {
+            betProfit = -stake;
+          } else if (status === "void" || status === "push") {
+            betProfit = 0; // Money returned
           }
+
+          const bankrollBefore = currentBankroll;
+          const bankrollAfter = currentBankroll + betProfit;
+
+          // Insert bet record
+          await adminSupabase.from("edidangle_bets").insert({
+            tracker_id: tracker.id,
+            pick_id: pickId,
+            level: currentLevel,
+            stake: stake,
+            result: status,
+            profit: betProfit,
+            bankroll_before: bankrollBefore,
+            bankroll_after: bankrollAfter,
+            settled_at: new Date().toISOString(),
+          });
+
+          // Determine next level
+          let nextLevel = currentLevel;
+          if (status === "won") {
+            nextLevel = 1; // Reset to level 1
+          } else if (status === "lost") {
+            nextLevel = Math.min(currentLevel + 1, 6); // Advance (max 6)
+          } else if (status === "void" || status === "push") {
+            nextLevel = currentLevel; // Stay at same level
+          }
+
+          // Update tracker
+          const wins = status === "won" ? tracker.wins + 1 : tracker.wins;
+          const losses = status === "lost" ? tracker.losses + 1 : tracker.losses;
+          const voids = (status === "void" || status === "push") ? tracker.voids + 1 : tracker.voids;
+          const totalProfit = Number(tracker.total_profit) + betProfit;
+
+          await adminSupabase
+            .from("edidangle_trackers")
+            .update({
+              current_bankroll: bankrollAfter,
+              current_level: nextLevel,
+              total_bets: tracker.total_bets + 1,
+              wins,
+              losses,
+              voids,
+              total_profit: totalProfit,
+            })
+            .eq("id", tracker.id);
+
+          console.log(`[EDIDANGLE] ✅ Tracker ${tracker.name}: L${currentLevel} ₦${stake} @ ${pickOdds.toFixed(2)} → ${status} → L${nextLevel}`);
         }
-      } catch (edidangleError) {
-        console.error("[SETTLE_PICK_API] Edidangle error (non-fatal):", edidangleError);
       }
+    } catch (edidangleError) {
+      console.error("[SETTLE_PICK_API] Edidangle error (non-fatal):", edidangleError);
     }
 
     return res.status(200).json({
