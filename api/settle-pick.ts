@@ -46,12 +46,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Calculate profit
     let profit = 0;
+    console.log("[SETTLE_PICK_API] Status received:", status, "Type:", typeof status);
+    
     if (status === "won") {
       profit = Number(pick.stake) * (Number(pick.odds) - 1);
+      console.log("[SETTLE_PICK_API] Won: profit =", profit);
     } else if (status === "lost") {
       profit = -Number(pick.stake);
+      console.log("[SETTLE_PICK_API] Lost: profit =", profit);
     } else if (status === "push" || status === "void") {
       profit = 0;
+      console.log("[SETTLE_PICK_API] Void/Push: profit = 0");
+    } else {
+      console.error("[SETTLE_PICK_API] UNKNOWN STATUS:", status);
     }
 
     // Update the pick
@@ -67,7 +74,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (updateError) {
       console.error("[SETTLE_PICK_API] Update error:", updateError);
-      return res.status(500).json({ error: "Failed to update pick" });
+      console.error("[SETTLE_PICK_API] Failed values:", { status, profit, finalTotal, pickId });
+      return res.status(500).json({ error: "Failed to update pick", details: updateError.message });
     }
 
     console.log("[SETTLE_PICK_API] ✅ Success:", { pickId, status, profit });
