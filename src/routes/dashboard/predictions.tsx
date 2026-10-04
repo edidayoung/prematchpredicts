@@ -56,7 +56,7 @@ function StatusTag({ status }: { status: string }) {
       ? "bg-success/15 text-success border-success/30"
       : status === "lost"
         ? "bg-destructive/15 text-destructive border-destructive/30"
-        : status === "push"
+        : status === "push" || status === "void"
           ? "bg-muted text-muted-foreground border-border"
           : "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30";
   const label = status === "pending" ? "Awaiting result" : status.toUpperCase();

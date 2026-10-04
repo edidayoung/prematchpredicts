@@ -1,269 +1,254 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { Pick } from "./picks.functions";
 
-export type LineEdgeStats = {
-  range: string;
-  rangeLabel: string;
-  picks: number;
+export type TimeRange = "7d" | "30d" | "all";
+
+export type OverviewStats = {
+  totalPicks: number;
   wins: number;
   losses: number;
-  pushes: number;
+  voids: number;
   winRate: number;
-  avgEdge: number;
+  totalProfit: number;
+  totalStaked: number;
+  roi: number;
+  currentStreak: number; // positive = wins, negative = losses
+  longestWinStreak: number;
+  longestLossStreak: number;
 };
 
-export type SpreadStats = {
-  range: string;
-  rangeLabel: string;
-  picks: number;
-  wins: number;
-  losses: number;
-  pushes: number;
+export type DailyPickDataPoint = {
+  date: string;
+  cumulativeProfit: number;
   winRate: number;
-  avgSpread: number;
+  pick: Pick;
 };
 
-export type SportSpreadStats = {
-  sport: string;
-  stats: SpreadStats[];
+export type AccStats = {
+  totalSlates: number;
+  won: number;
+  lost: number;
+  pending: number;
+  winRate: number;
+  avgOdds: number;
 };
 
-export type Pattern = {
-  type: "winning" | "losing";
-  name: string;
-  conditions: {
-    lineEdgeMin?: number;
-    lineEdgeMax?: number;
-    spreadMin?: number;
-    spreadMax?: number;
-    confidenceMin?: number;
-    sports?: string[];
-  };
-  picks: number;
-  wins: number;
+export type AccDataPoint = {
+  date: string;
+  cumulativeWins: number;
+  cumulativeLosses: number;
   winRate: number;
-  sampleSize: "too_small" | "small" | "medium" | "large";
 };
 
 export type AnalyticsData = {
-  lineEdgeStats: LineEdgeStats[];
-  spreadStats: SpreadStats[];
-  sportSpreadStats: SportSpreadStats[];
-  winningPatterns: Pattern[];
-  losingPatterns: Pattern[];
-  totalPicks: number;
-  picksWithData: number;
+  overview: OverviewStats;
+  dailyPicksChart: DailyPickDataPoint[];
+  accStats: AccStats;
+  accChart: AccDataPoint[];
 };
 
-function categorizePicks(picks: Pick[]): AnalyticsData {
-  // Filter picks that have the analytics data
-  const picksWithData = picks.filter(
-    (p) => p.line_edge !== null && p.bookmaker_spread !== null && p.status !== "pending"
-  );
+function calculateStreak(picks: Pick[]): number {
+  let streak = 0;
+  for (const p of picks) {
+    if (p.status === "push" || p.status === "void") continue;
+    if (p.status === "won" && streak >= 0) streak += 1;
+    else if (p.status === "lost" && streak <= 0) streak -= 1;
+    else break;
+  }
+  return streak;
+}
 
-  // Line Edge Categories
-  const lineEdgeRanges = [
-    { min: 0, max: Infinity, label: "≥ 0.0 (Advantage)", key: "positive" },
-    { min: -0.25, max: -0.01, label: "-0.25 to 0.0", key: "slight_neg" },
-    { min: -0.5, max: -0.26, label: "-0.5 to -0.26", key: "moderate_neg" },
-    { min: -Infinity, max: -0.51, label: "< -0.5 (High Risk)", key: "high_neg" },
-  ];
+function calculateLongestStreaks(picks: Pick[]): { wins: number; losses: number } {
+  let longestWin = 0;
+  let longestLoss = 0;
+  let currentWin = 0;
+  let currentLoss = 0;
 
-  const lineEdgeStats: LineEdgeStats[] = lineEdgeRanges.map((range) => {
-    const inRange = picksWithData.filter(
-      (p) => p.line_edge! >= range.min && p.line_edge! < range.max
-    );
-    const wins = inRange.filter((p) => p.status === "won").length;
-    const losses = inRange.filter((p) => p.status === "lost").length;
-    const pushes = inRange.filter((p) => p.status === "push").length;
-    const decided = wins + losses;
-
-    return {
-      range: range.key,
-      rangeLabel: range.label,
-      picks: inRange.length,
-      wins,
-      losses,
-      pushes,
-      winRate: decided > 0 ? (wins / decided) * 100 : 0,
-      avgEdge: inRange.length > 0
-        ? inRange.reduce((sum, p) => sum + (p.line_edge || 0), 0) / inRange.length
-        : 0,
-    };
-  });
-
-  // Bookmaker Spread Categories
-  const spreadRanges = [
-    { min: 0, max: 0.5, label: "0 - 0.5 (Strong)", key: "strong" },
-    { min: 0.5, max: 1.0, label: "0.5 - 1.0 (Good)", key: "good" },
-    { min: 1.0, max: 2.0, label: "1.0 - 2.0 (Fair)", key: "fair" },
-    { min: 2.0, max: Infinity, label: "> 2.0 (Weak)", key: "weak" },
-  ];
-
-  const spreadStats: SpreadStats[] = spreadRanges.map((range) => {
-    const inRange = picksWithData.filter(
-      (p) => p.bookmaker_spread! >= range.min && p.bookmaker_spread! < range.max
-    );
-    const wins = inRange.filter((p) => p.status === "won").length;
-    const losses = inRange.filter((p) => p.status === "lost").length;
-    const pushes = inRange.filter((p) => p.status === "push").length;
-    const decided = wins + losses;
-
-    return {
-      range: range.key,
-      rangeLabel: range.label,
-      picks: inRange.length,
-      wins,
-      losses,
-      pushes,
-      winRate: decided > 0 ? (wins / decided) * 100 : 0,
-      avgSpread: inRange.length > 0
-        ? inRange.reduce((sum, p) => sum + (p.bookmaker_spread || 0), 0) / inRange.length
-        : 0,
-    };
-  });
-
-  // Sport-specific spread analysis
-  const sports = [...new Set(picksWithData.map((p) => p.sport_title))];
-  const sportSpreadStats: SportSpreadStats[] = sports.map((sport) => {
-    const sportPicks = picksWithData.filter((p) => p.sport_title === sport);
-    const stats: SpreadStats[] = spreadRanges.map((range) => {
-      const inRange = sportPicks.filter(
-        (p) => p.bookmaker_spread! >= range.min && p.bookmaker_spread! < range.max
-      );
-      const wins = inRange.filter((p) => p.status === "won").length;
-      const losses = inRange.filter((p) => p.status === "lost").length;
-      const pushes = inRange.filter((p) => p.status === "push").length;
-      const decided = wins + losses;
-
-      return {
-        range: range.key,
-        rangeLabel: range.label,
-        picks: inRange.length,
-        wins,
-        losses,
-        pushes,
-        winRate: decided > 0 ? (wins / decided) * 100 : 0,
-        avgSpread: inRange.length > 0
-          ? inRange.reduce((sum, p) => sum + (p.bookmaker_spread || 0), 0) / inRange.length
-          : 0,
-      };
-    });
-
-    return { sport, stats };
-  });
-
-  // Pattern Detection
-  const winningPatterns: Pattern[] = [];
-  const losingPatterns: Pattern[] = [];
-
-  // Pattern 1: Sweet Spot (Good line edge + low spread + high confidence)
-  const sweetSpot = picksWithData.filter(
-    (p) => p.line_edge! >= -0.25 && p.bookmaker_spread! <= 0.5 && p.confidence >= 95
-  );
-  const sweetWins = sweetSpot.filter((p) => p.status === "won").length;
-  const sweetLosses = sweetSpot.filter((p) => p.status === "lost").length;
-  const sweetDecided = sweetWins + sweetLosses;
-  if (sweetDecided > 0) {
-    const winRate = (sweetWins / sweetDecided) * 100;
-    const pattern: Pattern = {
-      type: winRate >= 75 ? "winning" : "losing",
-      name: "The Sweet Spot",
-      conditions: {
-        lineEdgeMin: -0.25,
-        spreadMax: 0.5,
-        confidenceMin: 95,
-      },
-      picks: sweetSpot.length,
-      wins: sweetWins,
-      winRate,
-      sampleSize: sweetDecided < 5 ? "too_small" : sweetDecided < 10 ? "small" : sweetDecided < 20 ? "medium" : "large",
-    };
-    if (winRate >= 75) {
-      winningPatterns.push(pattern);
-    } else if (winRate <= 50) {
-      losingPatterns.push(pattern);
+  for (const p of picks) {
+    if (p.status === "push" || p.status === "void") continue;
+    
+    if (p.status === "won") {
+      currentWin++;
+      currentLoss = 0;
+      longestWin = Math.max(longestWin, currentWin);
+    } else if (p.status === "lost") {
+      currentLoss++;
+      currentWin = 0;
+      longestLoss = Math.max(longestLoss, currentLoss);
     }
   }
 
-  // Pattern 2: Danger Zone (Bad line edge + high spread)
-  const dangerZone = picksWithData.filter(
-    (p) => p.line_edge! < -0.5 && p.bookmaker_spread! > 1.5
-  );
-  const dangerWins = dangerZone.filter((p) => p.status === "won").length;
-  const dangerLosses = dangerZone.filter((p) => p.status === "lost").length;
-  const dangerDecided = dangerWins + dangerLosses;
-  if (dangerDecided > 0) {
-    const winRate = (dangerWins / dangerDecided) * 100;
-    const pattern: Pattern = {
-      type: winRate <= 50 ? "losing" : "winning",
-      name: "The Danger Zone",
-      conditions: {
-        lineEdgeMax: -0.5,
-        spreadMin: 1.5,
-      },
-      picks: dangerZone.length,
-      wins: dangerWins,
-      winRate,
-      sampleSize: dangerDecided < 5 ? "too_small" : dangerDecided < 10 ? "small" : dangerDecided < 20 ? "medium" : "large",
-    };
-    if (winRate <= 50) {
-      losingPatterns.push(pattern);
-    } else if (winRate >= 75) {
-      winningPatterns.push(pattern);
-    }
+  return { wins: longestWin, losses: longestLoss };
+}
+
+function filterByTimeRange(picks: Pick[], range: TimeRange): Pick[] {
+  if (range === "all") return picks;
+
+  const now = new Date();
+  const cutoff = new Date();
+  
+  if (range === "7d") {
+    cutoff.setDate(now.getDate() - 7);
+  } else if (range === "30d") {
+    cutoff.setDate(now.getDate() - 30);
   }
 
-  // Pattern 3: High Confidence Edge (Minimal line edge but very high confidence)
-  const highConfEdge = picksWithData.filter(
-    (p) => p.line_edge! >= -0.25 && p.line_edge! <= 0 && p.confidence >= 97
-  );
-  const hceWins = highConfEdge.filter((p) => p.status === "won").length;
-  const hceLosses = highConfEdge.filter((p) => p.status === "lost").length;
-  const hceDecided = hceWins + hceLosses;
-  if (hceDecided > 0) {
-    const winRate = (hceWins / hceDecided) * 100;
-    const pattern: Pattern = {
-      type: winRate >= 75 ? "winning" : "losing",
-      name: "High Confidence Play",
-      conditions: {
-        lineEdgeMin: -0.25,
-        lineEdgeMax: 0,
-        confidenceMin: 97,
-      },
-      picks: highConfEdge.length,
-      wins: hceWins,
-      winRate,
-      sampleSize: hceDecided < 5 ? "too_small" : hceDecided < 10 ? "small" : hceDecided < 20 ? "medium" : "large",
-    };
-    if (winRate >= 75) {
-      winningPatterns.push(pattern);
-    } else if (winRate <= 50) {
-      losingPatterns.push(pattern);
-    }
-  }
+  return picks.filter(p => new Date(p.pick_date) >= cutoff);
+}
+
+function buildOverviewStats(picks: Pick[]): OverviewStats {
+  const settled = picks.filter(p => p.status !== "pending");
+  const wins = settled.filter(p => p.status === "won").length;
+  const losses = settled.filter(p => p.status === "lost").length;
+  const voids = settled.filter(p => p.status === "void" || p.status === "push").length;
+  const decided = wins + losses;
+
+  const totalProfit = settled.reduce((sum, p) => sum + Number(p.profit ?? 0), 0);
+  const totalStaked = settled.reduce((sum, p) => sum + Number(p.stake ?? 0), 0);
+  const roi = totalStaked > 0 ? (totalProfit / totalStaked) * 100 : 0;
+
+  const currentStreak = calculateStreak(settled);
+  const { wins: longestWinStreak, losses: longestLossStreak } = calculateLongestStreaks(settled);
 
   return {
-    lineEdgeStats,
-    spreadStats,
-    sportSpreadStats,
-    winningPatterns,
-    losingPatterns,
-    totalPicks: picks.length,
-    picksWithData: picksWithData.length,
+    totalPicks: settled.length,
+    wins,
+    losses,
+    voids,
+    winRate: decided > 0 ? (wins / decided) * 100 : 0,
+    totalProfit,
+    totalStaked,
+    roi,
+    currentStreak,
+    longestWinStreak,
+    longestLossStreak,
   };
 }
 
-export const getAnalytics = createServerFn({ method: "GET" }).handler(async (): Promise<AnalyticsData> => {
+function buildDailyPicksChart(picks: Pick[]): DailyPickDataPoint[] {
+  const settled = picks
+    .filter(p => p.status !== "pending")
+    .sort((a, b) => new Date(a.pick_date).getTime() - new Date(b.pick_date).getTime()); // Sort oldest to newest
+  
+  let cumulativeProfit = 0;
+  let totalDecided = 0;
+  let totalWins = 0;
+
+  return settled.map(pick => {
+    cumulativeProfit += Number(pick.profit ?? 0);
+    
+    if (pick.status === "won") {
+      totalWins++;
+      totalDecided++;
+    } else if (pick.status === "lost") {
+      totalDecided++;
+    }
+
+    const winRate = totalDecided > 0 ? (totalWins / totalDecided) * 100 : 0;
+
+    return {
+      date: pick.pick_date,
+      cumulativeProfit,
+      winRate,
+      pick,
+    };
+  });
+}
+
+async function buildAccStats(): Promise<{ stats: AccStats; chart: AccDataPoint[] }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  // Fetch all picks
-  const { data: rows } = await supabaseAdmin
-    .from("daily_picks")
+  const { data: slates } = await supabaseAdmin
+    .from("acc_slates")
     .select("*")
-    .order("pick_date", { ascending: false });
+    .order("created_at", { ascending: true }); // Oldest to newest for chart
 
-  const picks = (rows ?? []) as unknown as Pick[];
+  if (!slates || slates.length === 0) {
+    return {
+      stats: {
+        totalSlates: 0,
+        won: 0,
+        lost: 0,
+        pending: 0,
+        winRate: 0,
+        avgOdds: 0,
+      },
+      chart: [],
+    };
+  }
 
-  return categorizePicks(picks);
-});
+  const won = slates.filter(s => s.status === "won").length;
+  const lost = slates.filter(s => s.status === "lost").length;
+  const pending = slates.filter(s => s.status === "pending").length;
+  const decided = won + lost;
+
+  const avgOdds = decided > 0
+    ? slates
+        .filter(s => s.status !== "pending")
+        .reduce((sum, s) => sum + Number(s.total_odds ?? 0), 0) / decided
+    : 0;
+
+  // Build chart data
+  let cumulativeWins = 0;
+  let cumulativeLosses = 0;
+  
+  const chart: AccDataPoint[] = slates
+    .filter(s => s.status !== "pending")
+    .map(slate => {
+      if (slate.status === "won") {
+        cumulativeWins++;
+      } else if (slate.status === "lost") {
+        cumulativeLosses++;
+      }
+
+      const totalDecided = cumulativeWins + cumulativeLosses;
+      const winRate = totalDecided > 0 ? (cumulativeWins / totalDecided) * 100 : 0;
+
+      return {
+        date: new Date(slate.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        cumulativeWins,
+        cumulativeLosses,
+        winRate,
+      };
+    });
+
+  return {
+    stats: {
+      totalSlates: slates.length,
+      won,
+      lost,
+      pending,
+      winRate: decided > 0 ? (won / decided) * 100 : 0,
+      avgOdds,
+    },
+    chart,
+  };
+}
+
+export const getAnalytics = createServerFn({ method: "GET" })
+  .validator((data: { range?: TimeRange }) => data)
+  .handler(async ({ data }): Promise<AnalyticsData> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const range = data?.range || "all";
+
+    // Fetch all daily picks
+    const { data: rows } = await supabaseAdmin
+      .from("daily_picks")
+      .select("*")
+      .order("pick_date", { ascending: false });
+
+    const allPicks = (rows ?? []) as unknown as Pick[];
+    const filteredPicks = filterByTimeRange(allPicks, range);
+
+    const overview = buildOverviewStats(filteredPicks);
+    const dailyPicksChart = buildDailyPicksChart(filteredPicks);
+    const { stats: accStats, chart: accChart } = await buildAccStats();
+
+    return {
+      overview,
+      dailyPicksChart,
+      accStats,
+      accChart,
+    };
+  });

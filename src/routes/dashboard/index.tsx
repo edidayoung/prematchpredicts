@@ -56,7 +56,7 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
             <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
               pick.status === "won" ? "bg-success/15 text-success border-success/30" :
               pick.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
-              pick.status === "push" ? "bg-muted text-muted-foreground border-border" :
+              pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground border-border" :
               "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
             }`}>
               {pick.status.toUpperCase()}

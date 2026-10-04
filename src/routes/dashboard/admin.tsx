@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
-import { getKellyTrackers, type KellyTracker } from "@/lib/kelly.functions";
 import { getEdidangleTrackers, type EdidangleTracker } from "@/lib/edidangle.functions";
 import { getPendingAccSlates } from "@/lib/acc.functions";
 import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
@@ -26,17 +25,16 @@ import {
 export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
-    const kellyTrackers = await getKellyTrackers();
     const edidangleTrackers = await getEdidangleTrackers();
     const pendingAccSlates = await getPendingAccSlates();
     const pendingTenOddsSlates = await getPendingTenOddsSlates();
-    return { board, kellyTrackers, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates };
+    return { board, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, kellyTrackers, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
+  const { board, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -61,11 +59,6 @@ function AdminPage() {
   // 10-Odds settlement state
   const [settlingTenOdds, setSettlingTenOdds] = useState(false);
   const [tenOddsPickResults, setTenOddsPickResults] = useState<Record<string, string>>({});
-
-  // Delete confirmation state
-  const [trackerToDelete, setTrackerToDelete] = useState<KellyTracker | null>(null);
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
-  const [deleting, setDeleting] = useState(false);
 
   // Edidangle delete state
   const [edidangleTrackerToDelete, setEdidangleTrackerToDelete] = useState<EdidangleTracker | null>(null);
@@ -143,46 +136,6 @@ function AdminPage() {
       setError(err.message || "Settlement failed");
     } finally {
       setSettling(false);
-    }
-  };
-
-  const handleDeleteTracker = async () => {
-    if (!trackerToDelete) return;
-    
-    // Check if user typed the tracker name correctly
-    if (deleteConfirmation !== trackerToDelete.name) {
-      setError("Tracker name doesn't match. Deletion cancelled.");
-      setTrackerToDelete(null);
-      setDeleteConfirmation("");
-      return;
-    }
-
-    setDeleting(true);
-    setError(null);
-
-    try {
-      // Use API route for production compatibility
-      const response = await fetch("/api/delete-kelly", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trackerId: trackerToDelete.id }),
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        setMessage(`Tracker "${trackerToDelete.name}" deleted successfully`);
-        setTrackerToDelete(null);
-        setDeleteConfirmation("");
-        setTimeout(() => window.location.reload(), 1500);
-      } else {
-        setError(result.error || "Failed to delete tracker");
-      }
-    } catch (err: any) {
-      console.error("Delete tracker error:", err);
-      setError(err.message || "Failed to delete tracker");
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -696,54 +649,6 @@ function AdminPage() {
         </section>
       ))}
 
-      {/* Kelly Tracker Management */}
-      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <h2 className="text-base sm:text-lg font-bold text-foreground">Kelly Criterion Trackers</h2>
-        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-          Manage all Kelly Criterion bankroll trackers
-        </p>
-
-        {kellyTrackers.length === 0 ? (
-          <div className="mt-4 sm:mt-6 rounded-lg border border-dashed border-border p-6 sm:p-8 text-center">
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              No Kelly trackers created yet
-            </p>
-          </div>
-        ) : (
-          <div className="mt-4 sm:mt-6 space-y-3">
-            {kellyTrackers.map((tracker: KellyTracker) => {
-              const profitLoss = Number(tracker.current_bankroll) - Number(tracker.starting_bankroll);
-              const isProfit = profitLoss >= 0;
-              
-              return (
-                <div
-                  key={tracker.id}
-                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
-                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
-                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
-                        {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
-                      </span>
-                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
-                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setTrackerToDelete(tracker)}
-                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
-                  >
-                    Delete
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {/* Edidangle Tracker Management */}
       <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
         <h2 className="text-base sm:text-lg font-bold text-foreground">Edidangle Trackers</h2>
@@ -792,54 +697,6 @@ function AdminPage() {
           </div>
         )}
       </section>
-      
-      {/* Delete Kelly Tracker Confirmation Dialog */}
-      <AlertDialog open={!!trackerToDelete} onOpenChange={(open) => {
-        if (!open) {
-          setTrackerToDelete(null);
-          setDeleteConfirmation("");
-        }
-      }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>⚠️ Delete Kelly Tracker?</AlertDialogTitle>
-            <AlertDialogDescription className="space-y-3">
-              <p>
-                You are about to permanently delete the tracker <strong>"{trackerToDelete?.name}"</strong>.
-              </p>
-              <p className="text-destructive font-semibold">
-                This action cannot be undone. All bet history will be lost.
-              </p>
-              <div className="mt-4">
-                <Label htmlFor="delete-confirmation" className="text-foreground">
-                  Type the tracker name to confirm:
-                </Label>
-                <Input
-                  id="delete-confirmation"
-                  value={deleteConfirmation}
-                  onChange={(e) => setDeleteConfirmation(e.target.value)}
-                  placeholder={trackerToDelete?.name || ""}
-                  className="mt-2"
-                  disabled={deleting}
-                />
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                handleDeleteTracker();
-              }}
-              disabled={deleting || deleteConfirmation !== trackerToDelete?.name}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {deleting ? "Deleting..." : "Delete Permanently"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {/* Delete Edidangle Tracker Confirmation Dialog */}
       <AlertDialog open={!!edidangleTrackerToDelete} onOpenChange={(open) => {

@@ -57,17 +57,19 @@ function todayIso(): string {
 }
 
 function buildStats(picks: Pick[]): BoardData["stats"] {
-  const settled = picks.filter((p) => p.status === "won" || p.status === "lost" || p.status === "push");
+  const settled = picks.filter((p) => p.status === "won" || p.status === "lost" || p.status === "push" || p.status === "void");
   const wins = settled.filter((p) => p.status === "won").length;
   const losses = settled.filter((p) => p.status === "lost").length;
-  const pushes = settled.filter((p) => p.status === "push").length;
+  const pushes = settled.filter((p) => p.status === "push" || p.status === "void").length;
   const decided = wins + losses;
   const profit = settled.reduce((sum, p) => sum + Number(p.profit ?? 0), 0);
   const staked = settled.reduce((sum, p) => sum + Number(p.stake ?? 0), 0);
 
   // Current run of wins (positive) or losses (negative), newest first.
+
   let streak = 0;
   for (const p of settled) {
+    if (p.status === "push" || p.status === "void") continue; 
     if (p.status === "won" && streak >= 0) streak += 1;
     else if (p.status === "lost" && streak <= 0) streak -= 1;
     else break;
@@ -289,13 +291,6 @@ export const settlePick = createServerFn({ method: "POST" })
 
     if (updateError) {
       throw new Error("Failed to update pick");
-    }
-
-    try {
-      const { applyKellyBetToAllTrackers } = await import("@/lib/kelly.functions");
-      await applyKellyBetToAllTrackers(data.pickId);
-    } catch (kellyError) {
-      console.error("[SETTLE_PICK] Error applying Kelly bets:", kellyError);
     }
 
     return { success: true, profit };

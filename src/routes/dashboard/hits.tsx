@@ -184,6 +184,7 @@ function HitsPage() {
       case "lost":
         return "✗";
       case "push":
+      case "void":
         return "−";
       case "pending":
         return "⋯";
@@ -199,6 +200,7 @@ function HitsPage() {
       case "lost":
         return "bg-destructive/20 border-destructive text-destructive";
       case "push":
+      case "void":
         return "bg-muted border-border text-muted-foreground";
       case "pending":
         return "bg-[#10B981]/20 border-[#10B981] text-[#10B981]";
@@ -346,7 +348,7 @@ function HitsPage() {
                     <span className={`text-2xl font-bold ${
                       pick.status === "won" ? "text-success" :
                       pick.status === "lost" ? "text-destructive" :
-                      pick.status === "push" ? "text-muted-foreground" :
+                      pick.status === "push" || pick.status === "void" ? "text-muted-foreground" :
                       "text-[#10B981]"
                     }`}>
                       {getStatusIcon(pick.status)}
@@ -467,7 +469,7 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
             <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
               pick.status === "won" ? "bg-success/15 text-success border-success/30" :
               pick.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
-              pick.status === "push" ? "bg-muted text-muted-foreground border-border" :
+              pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground border-border" :
               "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
             }`}>
               {pick.status.toUpperCase()}

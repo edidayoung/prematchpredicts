@@ -2,7 +2,7 @@
 inclusion: always
 ---
 
-# AstroServices Project - AI Agent Steering Rules
+# PrematchPredict Project - AI Agent Steering Rules
 
 ## Core Workflow Rules
 
@@ -12,6 +12,7 @@ inclusion: always
 - Wait for my explicit approval before execution
 - Format: Show the command clearly, explain what it does, then ask for permission
 - Example: "I need to run: `npm install package-name` - This will install X. Should I proceed?"
+- Also never every write or create documentation files
 
 ### 2. Debugging Workflow
 When encountering bugs, follow this exact sequence:
@@ -31,10 +32,6 @@ When encountering bugs, follow this exact sequence:
    - Explain what the fix does
    - Show the exact code changes
    - No partial fixes or "try this" suggestions
-
-4. **Update Changes Log**
-   - Add entry to changes.md with status "Fixed"
-   - Include all modified files
 
 ## Project Context
 
