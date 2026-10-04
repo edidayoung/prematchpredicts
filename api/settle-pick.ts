@@ -104,6 +104,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             betProfit = betSize * (odds - 1);
           } else if (status === "lost") {
             betProfit = -betSize;
+          } else if (status === "void" || status === "push") {
+            betProfit = 0; // No profit/loss on void
           }
 
           // Insert Kelly bet record
@@ -120,6 +122,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const newBankroll = currentBankroll + betProfit;
           const wins = status === "won" ? tracker.wins + 1 : tracker.wins;
           const losses = status === "lost" ? tracker.losses + 1 : tracker.losses;
+          const pushes = (status === "void" || status === "push") ? tracker.pushes + 1 : tracker.pushes;
 
           await adminSupabase
             .from("kelly_trackers")
@@ -128,6 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               total_bets: tracker.total_bets + 1,
               wins,
               losses,
+              pushes,
             })
             .eq("id", tracker.id);
         }
