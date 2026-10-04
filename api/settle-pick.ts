@@ -105,7 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           } else if (status === "lost") {
             betProfit = -betSize;
           } else if (status === "void" || status === "push") {
-            betProfit = 0; // No profit/loss on void
+            betProfit = 0; // No 
           }
 
           // Insert Kelly bet record
