@@ -447,17 +447,18 @@ function PredictionsPage() {
       <div className="mb-6 flex gap-2">
         <button
           onClick={() => setActiveTab("2odds")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "2odds"
               ? "bg-[#10B981] text-white shadow-md"
               : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
           }`}
         >
-          Today's Pick
+          <span className="hidden sm:inline">Today's Pick</span>
+          <span className="sm:hidden">Today</span>
         </button>
         <button
           onClick={() => setActiveTab("acc")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "acc"
               ? "bg-green-600 text-white shadow-md"
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
@@ -467,7 +468,7 @@ function PredictionsPage() {
         </button>
         <button
           onClick={() => setActiveTab("10odds")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "10odds"
               ? "bg-purple-600 text-white shadow-md"
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"

@@ -232,33 +232,36 @@ function HitsPage() {
       <div className="mb-6 flex gap-2">
         <button
           onClick={() => setActiveTab("2odds")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "2odds"
               ? "bg-[#10B981] text-white shadow-md"
               : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
           }`}
         >
-          2-Odds Hits
+          <span className="hidden sm:inline">2-Odds Hits</span>
+          <span className="sm:hidden">2-Odds</span>
         </button>
         <button
           onClick={() => setActiveTab("acc")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "acc"
               ? "bg-green-600 text-white shadow-md"
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
-          ACC Hits
+          <span className="hidden sm:inline">ACC Hits</span>
+          <span className="sm:hidden">ACC</span>
         </button>
         <button
           onClick={() => setActiveTab("10odds")}
-          className={`rounded-lg px-6 py-2.5 font-semibold transition-all ${
+          className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "10odds"
               ? "bg-purple-600 text-white shadow-md"
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
           }`}
         >
-          10-Odds Hits
+          <span className="hidden sm:inline">10-Odds Hits</span>
+          <span className="sm:hidden">10-Odds</span>
         </button>
       </div>
 
@@ -266,21 +269,21 @@ function HitsPage() {
       {activeTab === "2odds" && (
         <>
           {/* Calendar Navigation */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-2">
         <button
           onClick={goToPreviousMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-3">
-          <h2 className="text-2xl font-bold text-foreground">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground whitespace-nowrap">
             {monthNames[month]} {year}
           </h2>
           <button
             onClick={goToToday}
-            className="rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
+            className="shrink-0 rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
           >
             Today
           </button>
@@ -288,7 +291,7 @@ function HitsPage() {
 
         <button
           onClick={goToNextMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -633,21 +636,21 @@ function AccCalendar({
   return (
     <>
       {/* Calendar Navigation */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-2">
         <button
           onClick={goToPreviousMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-4">
-          <h2 className="text-xl font-bold text-foreground">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground whitespace-nowrap">
             {monthNames[month]} {year}
           </h2>
           <button
             onClick={goToToday}
-            className="rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
+            className="shrink-0 rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
           >
             Today
           </button>
@@ -655,7 +658,7 @@ function AccCalendar({
 
         <button
           onClick={goToNextMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -947,21 +950,21 @@ function TenOddsCalendar({
   return (
     <>
       {/* Calendar Navigation */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-2">
         <button
           onClick={goToPreviousMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-4">
-          <h2 className="text-xl font-bold text-foreground">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-foreground whitespace-nowrap">
             {monthNames[month]} {year}
           </h2>
           <button
             onClick={goToToday}
-            className="rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
+            className="shrink-0 rounded-lg border border-border bg-card px-3 py-1 text-sm font-medium transition-colors hover:bg-secondary/40"
           >
             Today
           </button>
@@ -969,7 +972,7 @@ function TenOddsCalendar({
 
         <button
           onClick={goToNextMonth}
-          className="rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
+          className="shrink-0 rounded-lg border border-border bg-card p-2 transition-colors hover:bg-secondary/40"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
