@@ -41,11 +41,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      // Import the function that handles calculation
-      const { createRolloverTracker } = await import("../src/lib/rollover.functions.js");
-      const tracker = await createRolloverTracker(name, balance, target);
+      // Calculate estimated days and avg odds
+      const { data: picks } = await supabase
+        .from("acc_picks")
+        .select("slate_id, odds, created_at")
+        .in("status", ["won", "lost"])
+        .order("created_at", { ascending: true });
 
-      console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance}${target ? ` → ₦${target}` : ""})`);
+      let avgOdds = 1.15; // Default
+      if (picks && picks.length > 0) {
+        const slateMap = new Map<string, number>();
+        for (const pick of picks) {
+          if (!slateMap.has(pick.slate_id)) {
+            slateMap.set(pick.slate_id, Number(pick.odds));
+          }
+        }
+        const pick1Odds = Array.from(slateMap.values());
+        avgOdds = pick1Odds.reduce((sum, odds) => sum + odds, 0) / pick1Odds.length;
+      }
+
+      // Calculate estimated days
+      let tempBalance = balance;
+      let days = 0;
+      while (tempBalance < target && days < 365) {
+        tempBalance = tempBalance * avgOdds;
+        days++;
+      }
+
+      const { data: tracker, error } = await supabase
+        .from("rollover_trackers")
+        .insert({
+          name,
+          starting_balance: balance,
+          current_balance: balance,
+          target_amount: target,
+          estimated_days: days,
+          estimated_avg_odds: avgOdds,
+          is_active: true,
+          is_busted: false,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance} → ₦${target})`);
 
       return res.status(200).json({
         success: true,
@@ -86,3 +126,4 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   return res.status(400).json({ error: "Invalid action" });
 }
+
