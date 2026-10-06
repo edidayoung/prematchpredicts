@@ -30,7 +30,13 @@ export const Route = createFileRoute("/dashboard/admin")({
     const rolloverTrackers = await getRolloverTrackers();
     const pendingAccSlates = await getPendingAccSlates();
     const pendingTenOddsSlates = await getPendingTenOddsSlates();
-    return { board, edidangleTrackers, rolloverTrackers, pendingAccSlates, pendingTenOddsSlates };
+    return { 
+      board, 
+      edidangleTrackers, 
+      rolloverTrackers,
+      pendingAccSlates, 
+      pendingTenOddsSlates 
+    };
   },
   component: AdminPage,
 });
