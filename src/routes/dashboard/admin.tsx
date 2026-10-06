@@ -76,7 +76,11 @@ function AdminPage() {
 
   // Check if admin is already authenticated
   useEffect(() => {
-    setIsAuthorized(isAdminAuthenticated());
+    const checkAuth = async () => {
+      const authenticated = await isAdminAuthenticated();
+      setIsAuthorized(authenticated);
+    };
+    checkAuth();
   }, []);
 
   // Fetch active users every 10 seconds
@@ -95,8 +99,9 @@ function AdminPage() {
     return () => clearInterval(interval);
   }, [isAuthorized]);
 
-  const handlePinSubmit = () => {
-    if (verifyAdminPin(pin)) {
+  const handlePinSubmit = async () => {
+    const verified = await verifyAdminPin(pin);
+    if (verified) {
       setIsAuthorized(true);
       setPinError("");
     } else {
