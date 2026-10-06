@@ -20,18 +20,26 @@ function LoginPage() {
     setError("");
     setLoading(true);
 
-    // Simple password check
-    if (password === "123456789") {
-      // Store auth token with timestamp
-      login();
-      
-      // Show loading spinner briefly for smooth transition
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      // Redirect to dashboard
-      navigate({ to: "/dashboard" });
-    } else {
-      setError("Incorrect password");
+    try {
+      const response = await fetch("/api/login-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+        credentials: "include",
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        login();
+        await new Promise(resolve => setTimeout(resolve, 800));
+        navigate({ to: "/dashboard" });
+      } else {
+        setError("Incorrect password");
+        setLoading(false);
+      }
+    } catch (error) {
+      setError("Login failed. Please try again.");
       setLoading(false);
     }
   };

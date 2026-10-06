@@ -45,6 +45,10 @@ function AdminPage() {
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
   
+  // Session timer
+  const [timeRemaining, setTimeRemaining] = useState(300); // 5 minutes in seconds
+  const [showWarning, setShowWarning] = useState(false);
+  
   // Active users
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [userCount, setUserCount] = useState(0);
@@ -98,6 +102,53 @@ function AdminPage() {
     
     return () => clearInterval(interval);
   }, [isAuthorized]);
+
+  // Session countdown timer
+  useEffect(() => {
+    if (!isAuthorized) return;
+
+    const timer = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev <= 1) {
+          // Session expired
+          setIsAuthorized(false);
+          clearInterval(timer);
+          return 0;
+        }
+        
+        // Show warning at 1 minute remaining
+        if (prev === 60) {
+          setShowWarning(true);
+        }
+        
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isAuthorized]);
+
+  const handleExtendSession = async () => {
+    try {
+      const response = await fetch("/api/admin-auth", {
+        method: "PATCH",
+        credentials: "include",
+      });
+
+      if (response.ok) {
+        setTimeRemaining(120); // Reset to 2 minutes
+        setShowWarning(false);
+      }
+    } catch (error) {
+      console.error("Failed to extend session:", error);
+    }
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
 
   const handlePinSubmit = async () => {
     const verified = await verifyAdminPin(pin);
@@ -272,7 +323,7 @@ function AdminPage() {
                 <p className="mt-3 text-center text-sm text-destructive">{pinError}</p>
               )}
               <p className="mt-4 text-center text-xs text-muted-foreground">
-                Session expires after 30 minutes of inactivity
+                Session expires after 5 minutes of inactivity
               </p>
             </div>
           </div>
@@ -284,11 +335,46 @@ function AdminPage() {
   return (
     <div className="min-h-screen p-4 sm:p-6 lg:p-8">
       <header className="mb-6 sm:mb-9">
-        <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
-        <p className="text-sm sm:text-base text-muted-foreground">
-          Manage predictions, settle games, and view active users
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
+            <p className="text-sm sm:text-base text-muted-foreground">
+              Manage predictions, settle games, and view active users
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-muted-foreground">Session expires in</p>
+            <p className={`text-2xl font-bold ${timeRemaining <= 60 ? "text-destructive" : "text-[#10B981]"}`}>
+              {formatTime(timeRemaining)}
+            </p>
+          </div>
+        </div>
       </header>
+
+      {/* Session Warning */}
+      {showWarning && (
+        <div className="mb-6 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4 shadow-lg">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">⚠️</span>
+              <div>
+                <p className="font-semibold text-amber-600 dark:text-amber-500">
+                  Session Expiring Soon!
+                </p>
+                <p className="text-sm text-amber-600/80 dark:text-amber-500/80">
+                  Your session will expire in {formatTime(timeRemaining)}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleExtendSession}
+              className="rounded-lg border-2 border-amber-500 bg-amber-500/20 px-4 py-2 font-semibold text-amber-600 transition-colors hover:bg-amber-500/30 dark:text-amber-500"
+            >
+              Extend +2 min
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Active Users Box */}
       <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
@@ -767,9 +853,9 @@ function AdminPage() {
         ) : (
           <div className="mt-4 sm:mt-6 space-y-3">
             {rolloverTrackers.map((tracker: RolloverTracker) => {
-              const profitLoss = Number(tracker.total_profit);
+              const profitLoss = Number(tracker.current_balance) - Number(tracker.starting_balance);
               const isProfit = profitLoss >= 0;
-              const progress = (Number(tracker.current_bankroll) / Number(tracker.target_amount)) * 100;
+              const progress = (Number(tracker.current_balance) / Number(tracker.target_amount)) * 100;
               
               return (
                 <div
@@ -779,7 +865,7 @@ function AdminPage() {
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
-                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
+                      <span className="whitespace-nowrap">₦{Number(tracker.current_balance).toLocaleString()}</span>
                       <span className="whitespace-nowrap">Target: ₦{Number(tracker.target_amount).toLocaleString()}</span>
                       <span className="whitespace-nowrap">{progress.toFixed(0)}% complete</span>
                       <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
