@@ -19,7 +19,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Find pending picks that should be finished (>2 hours ago)
     const { data: pending } = await supabase
       .from("daily_picks")
       .select("*")
