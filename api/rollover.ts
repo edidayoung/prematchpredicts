@@ -1,96 +1,91 @@
-// Rollover API endpoint - create, fetch, delete trackers
-import type { APIRoute } from "@tanstack/start";
-import {
-  getRolloverTrackers,
-  getRolloverTracker,
-  createRolloverTracker,
-  deleteRolloverTracker,
-} from "@/lib/rollover.functions";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-export const POST: APIRoute = async ({ request }) => {
-  try {
-    const body = await request.json();
-    const { action } = body;
-
-    if (action === "create") {
-      const { name, startingBalance } = body;
-
-      if (!name || !startingBalance) {
-        return new Response(
-          JSON.stringify({ success: false, error: "Name and starting balance required" }),
-          { status: 400, headers: { "Content-Type": "application/json" } }
-        );
-      }
-
-      if (startingBalance < 1000) {
-        return new Response(
-          JSON.stringify({ success: false, error: "Minimum starting balance is ₦1,000" }),
-          { status: 400, headers: { "Content-Type": "application/json" } }
-        );
-      }
-
-      const tracker = await createRolloverTracker(name, startingBalance);
-
-      return new Response(
-        JSON.stringify({ success: true, tracker }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    if (action === "delete") {
-      const { trackerId } = body;
-
-      if (!trackerId) {
-        return new Response(
-          JSON.stringify({ success: false, error: "Tracker ID required" }),
-          { status: 400, headers: { "Content-Type": "application/json" } }
-        );
-      }
-
-      await deleteRolloverTracker(trackerId);
-
-      return new Response(
-        JSON.stringify({ success: true }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    if (action === "list") {
-      const trackers = await getRolloverTrackers();
-
-      return new Response(
-        JSON.stringify({ success: true, trackers }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    if (action === "get") {
-      const { trackerId } = body;
-
-      if (!trackerId) {
-        return new Response(
-          JSON.stringify({ success: false, error: "Tracker ID required" }),
-          { status: 400, headers: { "Content-Type": "application/json" } }
-        );
-      }
-
-      const data = await getRolloverTracker(trackerId);
-
-      return new Response(
-        JSON.stringify({ success: true, ...data }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    return new Response(
-      JSON.stringify({ success: false, error: "Invalid action" }),
-      { status: 400, headers: { "Content-Type": "application/json" } }
-    );
-  } catch (error: any) {
-    console.error("[ROLLOVER_API] Error:", error);
-    return new Response(
-      JSON.stringify({ success: false, error: error.message }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
   }
-};
+
+  const { createClient } = await import("@supabase/supabase-js");
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    return res.status(500).json({ error: "Missing environment variables" });
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  const { action, name, startingBalance, trackerId } = req.body;
+
+  if (action === "create") {
+    // CREATE ROLLOVER TRACKER
+    const MIN_BALANCE = 1000;
+
+    if (!name || !startingBalance) {
+      return res.status(400).json({ error: "Missing name or startingBalance" });
+    }
+
+    const balance = Number(startingBalance);
+
+    if (balance < MIN_BALANCE) {
+      return res.status(400).json({
+        error: `Minimum starting balance is ₦${MIN_BALANCE.toLocaleString()}`,
+      });
+    }
+
+    try {
+      const { data: tracker, error } = await supabase
+        .from("rollover_trackers")
+        .insert({
+          name,
+          starting_balance: balance,
+          current_balance: balance,
+          is_active: true,
+          is_busted: false,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance})`);
+
+      return res.status(200).json({
+        success: true,
+        tracker,
+      });
+    } catch (error: any) {
+      console.error("[ROLLOVER] Create error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to create tracker",
+      });
+    }
+  } else if (action === "delete") {
+    // DELETE ROLLOVER TRACKER
+    if (!trackerId) {
+      return res.status(400).json({ error: "Missing trackerId" });
+    }
+
+    try {
+      const { error } = await supabase
+        .from("rollover_trackers")
+        .delete()
+        .eq("id", trackerId);
+
+      if (error) throw error;
+
+      console.log(`[ROLLOVER] ✅ Deleted tracker: ${trackerId}`);
+
+      return res.status(200).json({ success: true });
+    } catch (error: any) {
+      console.error("[ROLLOVER] Delete error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to delete tracker",
+      });
+    }
+  }
+
+  return res.status(400).json({ error: "Invalid action" });
+}
