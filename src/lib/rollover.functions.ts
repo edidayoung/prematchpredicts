@@ -6,18 +6,18 @@ export type RolloverTracker = {
   name: string;
   starting_balance: number;
   current_balance: number;
+  target_amount: number;
+  estimated_days: number | null;
+  estimated_avg_odds: number | null;
   total_bets: number;
   wins: number;
   losses: number;
   voids: number;
   is_active: boolean;
   is_busted: boolean;
-  created_at: string;
-  busted_at: string | null;
-  target_amount: number | null;
-  estimated_days: number | null;
-  estimated_avg_odds: number | null;
   target_reached_at: string | null;
+  busted_at: string | null;
+  created_at: string;
 };
 
 export type RolloverBet = {

@@ -42,7 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       // Import the function that handles calculation
-      const { createRolloverTracker } = await import("../src/lib/rollover.functions");
+      const { createRolloverTracker } = await import("../src/lib/rollover.functions.js");
       const tracker = await createRolloverTracker(name, balance, target);
 
       console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance}${target ? ` → ₦${target}` : ""})`);
