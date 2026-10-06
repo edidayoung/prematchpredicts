@@ -14,6 +14,10 @@ export type RolloverTracker = {
   is_busted: boolean;
   created_at: string;
   busted_at: string | null;
+  target_amount: number | null;
+  estimated_days: number | null;
+  estimated_avg_odds: number | null;
+  target_reached_at: string | null;
 };
 
 export type RolloverBet = {
@@ -94,13 +98,82 @@ export const getRolloverTracker = createServerFn({ method: "GET" })
   );
 
 /**
+ * Calculate estimated days to reach goal
+ */
+export function calculateEstimatedDays(
+  startingBalance: number,
+  targetAmount: number,
+  avgOdds: number
+): number {
+  if (startingBalance >= targetAmount) return 0;
+  if (avgOdds <= 1) return 999;
+
+  let balance = startingBalance;
+  let days = 0;
+
+  while (balance < targetAmount && days < 365) {
+    balance = balance * avgOdds;
+    days++;
+  }
+
+  return days;
+}
+
+/**
+ * Get average ACC Pick 1 odds from historical data
+ */
+export async function getAvgAccPick1Odds(): Promise<number> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const { data: picks } = await supabaseAdmin
+    .from("acc_picks")
+    .select("odds")
+    .in("status", ["won", "lost"])
+    .order("created_at", { ascending: true });
+
+  if (!picks || picks.length === 0) {
+    return 1.15; // Default fallback
+  }
+
+  // Group by slate_id to get Pick 1 only (first pick of each slate)
+  const { data: slates } = await supabaseAdmin
+    .from("acc_picks")
+    .select("slate_id, odds, created_at")
+    .in("status", ["won", "lost"])
+    .order("created_at", { ascending: true });
+
+  if (!slates || slates.length === 0) {
+    return 1.15;
+  }
+
+  // Get first pick of each slate (Pick 1)
+  const slateMap = new Map<string, number>();
+  for (const pick of slates) {
+    if (!slateMap.has(pick.slate_id)) {
+      slateMap.set(pick.slate_id, Number(pick.odds));
+    }
+  }
+
+  const pick1Odds = Array.from(slateMap.values());
+  const avgOdds = pick1Odds.reduce((sum, odds) => sum + odds, 0) / pick1Odds.length;
+
+  console.log(`[AVG_PICK1_ODDS] Calculated from ${pick1Odds.length} picks: ${avgOdds.toFixed(3)}`);
+  return avgOdds;
+}
+
+/**
  * Create a new rollover tracker (called from API route)
  */
 export async function createRolloverTracker(
   name: string,
-  startingBalance: number
+  startingBalance: number,
+  targetAmount: number
 ): Promise<RolloverTracker> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  const estimatedAvgOdds = await getAvgAccPick1Odds();
+  const estimatedDays = calculateEstimatedDays(startingBalance, targetAmount, estimatedAvgOdds);
+  console.log(`[CREATE_ROLLOVER_TRACKER] Goal: ₦${startingBalance} → ₦${targetAmount} in ~${estimatedDays} days @ ${estimatedAvgOdds.toFixed(2)} avg odds`);
 
   const { data, error } = await supabaseAdmin
     .from("rollover_trackers")
@@ -110,6 +183,9 @@ export async function createRolloverTracker(
       current_balance: startingBalance,
       is_active: true,
       is_busted: false,
+      target_amount: targetAmount,
+      estimated_days: estimatedDays,
+      estimated_avg_odds: estimatedAvgOdds,
     })
     .select()
     .single();
@@ -173,12 +249,19 @@ export async function applyRolloverBet(
     let newLosses = tracker.losses;
     let newVoids = tracker.voids;
     let isBusted = false;
+    let goalReached = false;
 
     if (status === "won") {
       profit = stake * (odds - 1);
       balanceAfter = stake * odds;
       newWins += 1;
       console.log(`[ROLLOVER_WIN] ${tracker.name}: ₦${balanceBefore} × ${odds} = ₦${balanceAfter}`);
+      
+      // Check if goal reached
+      if (tracker.target_amount && balanceAfter >= tracker.target_amount && !tracker.target_reached_at) {
+        console.log(`[ROLLOVER_GOAL] 🎉 ${tracker.name} reached goal! ₦${balanceAfter} >= ₦${tracker.target_amount}`);
+        goalReached = true;
+      }
     } else if (status === "lost") {
       profit = -stake;
       balanceAfter = 0;
@@ -230,6 +313,10 @@ export async function applyRolloverBet(
       updateData.is_busted = true;
       updateData.is_active = false;
       updateData.busted_at = new Date().toISOString();
+    }
+
+    if (goalReached) {
+      updateData.target_reached_at = new Date().toISOString();
     }
 
     const { error: updateError } = await supabaseAdmin

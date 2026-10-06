@@ -38,7 +38,7 @@ function AnalyticsPage() {
     navigate({ search: { range } });
   };
 
-  const { overview, dailyPicksChart, accStats, accChart } = data;
+  const { overview, dailyPicksChart, accStats, accChart, accPickPositions } = data;
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -419,6 +419,100 @@ function AnalyticsPage() {
               <p className="text-lg sm:text-xl font-bold text-blue-500">{accStats.pending}</p>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Section 4: ACC Pick Position Analysis */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Target className="h-4 w-4" />
+            ACC Pick Position Performance
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Win rate by pick position • 🔥 badge shows current best
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {accPickPositions.length === 0 ? (
+            <div className="h-32 flex items-center justify-center text-sm text-muted-foreground border border-border rounded-lg">
+              No position data yet
+            </div>
+          ) : (
+            <>
+              {(() => {
+                // Find the highest win rate (but only among positions with at least 5 games)
+                const qualifiedPositions = accPickPositions.filter(p => p.total >= 5);
+                
+                if (qualifiedPositions.length === 0) {
+                  // No one has 5+ games yet, show all data but no badges
+                  const bestPositions: typeof accPickPositions = [];
+                } else {
+                  var maxWinRate = Math.max(...qualifiedPositions.map(p => p.winRate));
+                  // All qualified positions with max win rate get the badge
+                  var bestPositions = qualifiedPositions.filter(p => p.winRate === maxWinRate);
+                }
+
+                return (
+                  <div className="overflow-x-auto -mx-2 sm:mx-0">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th className="text-left py-2 px-2 font-semibold text-muted-foreground">Position</th>
+                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground">Win Rate</th>
+                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground">Record</th>
+                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground hidden sm:table-cell">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {accPickPositions.map((pos) => {
+                          const isBest = bestPositions.some(bp => bp.position === pos.position);
+                          return (
+                            <tr
+                              key={pos.position}
+                              className={`border-b border-border last:border-0 ${
+                                isBest ? "bg-[#10B981]/5" : ""
+                              }`}
+                            >
+                              <td className="py-3 px-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold">Pick {pos.position}</span>
+                                  {isBest && (
+                                    <Badge className="bg-[#10B981] text-white text-[10px] p-1">
+                                      <Flame className="h-3 w-3" />
+                                    </Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-2 text-right">
+                                <span
+                                  className={`font-bold ${
+                                    pos.winRate >= 70
+                                      ? "text-success"
+                                      : pos.winRate >= 50
+                                        ? "text-[#10B981]"
+                                        : "text-destructive"
+                                  }`}
+                                >
+                                  {pos.winRate.toFixed(1)}%
+                                </span>
+                              </td>
+                              <td className="py-3 px-2 text-right font-mono text-xs">
+                                {pos.wins}W-{pos.losses}L
+                              </td>
+                              <td className="py-3 px-2 text-right font-semibold hidden sm:table-cell">
+                                {pos.total}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getEdidangleTrackers, type EdidangleTracker } from "@/lib/edidangle.functions";
+import { getRolloverTrackers, type RolloverTracker } from "@/lib/rollover.functions";
 import { getPendingAccSlates } from "@/lib/acc.functions";
 import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
 import { Label } from "@/components/ui/label";
@@ -26,15 +27,16 @@ export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
     const board = await getBoard();
     const edidangleTrackers = await getEdidangleTrackers();
+    const rolloverTrackers = await getRolloverTrackers();
     const pendingAccSlates = await getPendingAccSlates();
     const pendingTenOddsSlates = await getPendingTenOddsSlates();
-    return { board, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates };
+    return { board, edidangleTrackers, rolloverTrackers, pendingAccSlates, pendingTenOddsSlates };
   },
   component: AdminPage,
 });
 
 function AdminPage() {
-  const { board, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
+  const { board, edidangleTrackers, rolloverTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -64,6 +66,11 @@ function AdminPage() {
   const [edidangleTrackerToDelete, setEdidangleTrackerToDelete] = useState<EdidangleTracker | null>(null);
   const [edidangleDeleteConfirmation, setEdidangleDeleteConfirmation] = useState("");
   const [deletingEdidangle, setDeletingEdidangle] = useState(false);
+
+  // Rollover delete state
+  const [rolloverTrackerToDelete, setRolloverTrackerToDelete] = useState<RolloverTracker | null>(null);
+  const [rolloverDeleteConfirmation, setRolloverDeleteConfirmation] = useState("");
+  const [deletingRollover, setDeletingRollover] = useState(false);
 
   const pendingPicks = board.history.filter((p: Pick) => p.status === "pending");
 
@@ -177,6 +184,47 @@ function AdminPage() {
       setError(err.message || "Failed to delete Edidangle tracker");
     } finally {
       setDeletingEdidangle(false);
+    }
+  };
+
+  const handleDeleteRolloverTracker = async () => {
+    if (!rolloverTrackerToDelete) return;
+    
+    if (rolloverDeleteConfirmation !== rolloverTrackerToDelete.name) {
+      setError("Tracker name doesn't match. Deletion cancelled.");
+      setRolloverTrackerToDelete(null);
+      setRolloverDeleteConfirmation("");
+      return;
+    }
+
+    setDeletingRollover(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/rollover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          action: "delete",
+          trackerId: rolloverTrackerToDelete.id 
+        }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setMessage(`Rollover tracker "${rolloverTrackerToDelete.name}" deleted successfully`);
+        setRolloverTrackerToDelete(null);
+        setRolloverDeleteConfirmation("");
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError(result.error || "Failed to delete Rollover tracker");
+      }
+    } catch (err: any) {
+      console.error("Delete Rollover tracker error:", err);
+      setError(err.message || "Failed to delete Rollover tracker");
+    } finally {
+      setDeletingRollover(false);
     }
   };
 
@@ -698,6 +746,57 @@ function AdminPage() {
         )}
       </section>
 
+      {/* Rollover Tracker Management */}
+      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <h2 className="text-base sm:text-lg font-bold text-foreground">Rollover Trackers</h2>
+        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+          Manage all Rollover bet trackers
+        </p>
+
+        {rolloverTrackers.length === 0 ? (
+          <div className="mt-4 sm:mt-6 rounded-lg border border-dashed border-border p-6 sm:p-8 text-center">
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              No Rollover trackers created yet
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 sm:mt-6 space-y-3">
+            {rolloverTrackers.map((tracker: RolloverTracker) => {
+              const profitLoss = Number(tracker.total_profit);
+              const isProfit = profitLoss >= 0;
+              const progress = (Number(tracker.current_bankroll) / Number(tracker.target_amount)) * 100;
+              
+              return (
+                <div
+                  key={tracker.id}
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
+                      <span className="whitespace-nowrap">Target: ₦{Number(tracker.target_amount).toLocaleString()}</span>
+                      <span className="whitespace-nowrap">{progress.toFixed(0)}% complete</span>
+                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
+                        {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
+                      </span>
+                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
+                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setRolloverTrackerToDelete(tracker)}
+                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                  >
+                    Delete
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* Delete Edidangle Tracker Confirmation Dialog */}
       <AlertDialog open={!!edidangleTrackerToDelete} onOpenChange={(open) => {
         if (!open) {
@@ -741,6 +840,54 @@ function AdminPage() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deletingEdidangle ? "Deleting..." : "Delete Permanently"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete Rollover Tracker Confirmation Dialog */}
+      <AlertDialog open={!!rolloverTrackerToDelete} onOpenChange={(open) => {
+        if (!open) {
+          setRolloverTrackerToDelete(null);
+          setRolloverDeleteConfirmation("");
+        }
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>⚠️ Delete Rollover Tracker?</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-3">
+              <p>
+                You are about to permanently delete the tracker <strong>"{rolloverTrackerToDelete?.name}"</strong>.
+              </p>
+              <p className="text-destructive font-semibold">
+                This action cannot be undone. All bet history will be lost.
+              </p>
+              <div className="mt-4">
+                <Label htmlFor="rollover-delete-confirmation" className="text-foreground">
+                  Type the tracker name to confirm:
+                </Label>
+                <Input
+                  id="rollover-delete-confirmation"
+                  value={rolloverDeleteConfirmation}
+                  onChange={(e) => setRolloverDeleteConfirmation(e.target.value)}
+                  placeholder={rolloverTrackerToDelete?.name || ""}
+                  className="mt-2"
+                  disabled={deletingRollover}
+                />
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingRollover}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleDeleteRolloverTracker();
+              }}
+              disabled={deletingRollover || rolloverDeleteConfirmation !== rolloverTrackerToDelete?.name}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingRollover ? "Deleting..." : "Delete Permanently"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

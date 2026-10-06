@@ -26,15 +26,37 @@ function RolloverPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [name, setName] = useState("");
   const [startingBalance, setStartingBalance] = useState("");
+  const [targetAmount, setTargetAmount] = useState("");
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
   const activeTrackers = trackers.filter((t) => t.is_active && !t.is_busted);
   const bustedTrackers = trackers.filter((t) => t.is_busted);
 
+  // Calculate estimated days for preview
+  const getEstimatedDays = () => {
+    const start = Number(startingBalance);
+    const target = Number(targetAmount);
+    if (!start || !target || target <= start) return null;
+
+    const avgOdds = 1.15; // Default for preview
+    let balance = start;
+    let days = 0;
+
+    while (balance < target && days < 365) {
+      balance = balance * avgOdds;
+      days++;
+    }
+
+    return days;
+  };
+
+  const estimatedDays = getEstimatedDays();
+
   const handleCreate = async () => {
     setError("");
     const balance = Number(startingBalance);
+    const target = Number(targetAmount);
 
     if (!name.trim()) {
       setError("Please enter a tracker name");
@@ -43,6 +65,11 @@ function RolloverPage() {
 
     if (!startingBalance || balance < 1000) {
       setError("Minimum starting balance is ₦1,000");
+      return;
+    }
+
+    if (!targetAmount || target <= balance) {
+      setError("Target must be greater than starting balance");
       return;
     }
 
@@ -56,6 +83,7 @@ function RolloverPage() {
           action: "create",
           name: name.trim(),
           startingBalance: balance,
+          targetAmount: target,
         }),
       });
 
@@ -65,6 +93,7 @@ function RolloverPage() {
         setIsDialogOpen(false);
         setName("");
         setStartingBalance("");
+        setTargetAmount("");
         window.location.reload();
       } else {
         setError(result.error || "Failed to create tracker");
@@ -120,6 +149,11 @@ function RolloverPage() {
               const profitLoss = tracker.current_balance - tracker.starting_balance;
               const isProfit = profitLoss >= 0;
               const roi = getROI(tracker);
+              const hasGoal = tracker.target_amount && tracker.target_amount > 0;
+              const progress = hasGoal 
+                ? Math.min((tracker.current_balance / tracker.target_amount!) * 100, 100)
+                : 0;
+              const isGoalReached = tracker.target_reached_at !== null;
 
               return (
                 <Link
@@ -134,16 +168,52 @@ function RolloverPage() {
                         Started {new Date(tracker.created_at).toLocaleDateString()}
                       </p>
                     </div>
-                    <div className={`rounded-full px-2 py-1 text-xs font-bold ${isProfit ? "bg-success/20 text-success" : "bg-muted text-muted-foreground"}`}>
-                      {roi}
-                    </div>
+                    {isGoalReached ? (
+                      <div className="rounded-full px-2 py-1 text-xs font-bold bg-[#10B981]/20 text-[#10B981] flex items-center gap-1">
+                        🎉 Goal!
+                      </div>
+                    ) : (
+                      <div className={`rounded-full px-2 py-1 text-xs font-bold ${isProfit ? "bg-success/20 text-success" : "bg-muted text-muted-foreground"}`}>
+                        {roi}
+                      </div>
+                    )}
                   </div>
+
+                  {/* Goal Progress Bar */}
+                  {hasGoal && !isGoalReached && (
+                    <div className="mb-3">
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-muted-foreground">
+                          {progress.toFixed(0)}% to goal
+                        </span>
+                        <span className="text-muted-foreground">
+                          {tracker.estimated_days && tracker.total_bets > 0 
+                            ? `Day ${tracker.total_bets}/${tracker.estimated_days}`
+                            : tracker.estimated_days 
+                              ? `~${tracker.estimated_days} days`
+                              : ""}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#10B981] to-[#10B981]/70 transition-all duration-500"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Current:</span>
                       <span className="font-bold text-[#10B981]">{formatCurrency(tracker.current_balance)}</span>
                     </div>
+                    {hasGoal && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Target:</span>
+                        <span className="font-semibold text-foreground">{formatCurrency(tracker.target_amount!)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Profit:</span>
                       <span className={`font-semibold ${isProfit ? "text-success" : "text-muted-foreground"}`}>
@@ -225,11 +295,11 @@ function RolloverPage() {
 
       {/* Create Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Create Rollover Tracker</DialogTitle>
             <DialogDescription>
-              Start a new compounding rollover with ACC Pick 1
+              Set your starting balance and optional goal target
             </DialogDescription>
           </DialogHeader>
 
@@ -238,7 +308,7 @@ function RolloverPage() {
               <Label htmlFor="name">Tracker Name</Label>
               <Input
                 id="name"
-                placeholder="e.g., October Challenge"
+                placeholder="e.g., 1k to 30k Challenge"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="mt-2"
@@ -252,15 +322,56 @@ function RolloverPage() {
                 type="number"
                 min="1000"
                 step="1000"
-                placeholder="Minimum ₦1,000"
+                placeholder="e.g., 1000"
                 value={startingBalance}
                 onChange={(e) => setStartingBalance(e.target.value)}
                 className="mt-2"
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                This amount will roll over daily with ACC Pick 1
+                Minimum ₦1,000
               </p>
             </div>
+
+            <div>
+              <Label htmlFor="target">Target Amount (₦)</Label>
+              <Input
+                id="target"
+                type="number"
+                min="2000"
+                step="1000"
+                placeholder="e.g., 30000"
+                value={targetAmount}
+                onChange={(e) => setTargetAmount(e.target.value)}
+                className="mt-2"
+                required
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Your goal - must be greater than starting balance
+              </p>
+            </div>
+
+            {/* Calculation Preview */}
+            {estimatedDays && (
+              <div className="rounded-lg border border-[#10B981]/30 bg-[#10B981]/5 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#10B981]">
+                  <TrendingUp className="h-4 w-4" />
+                  Projection
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <p className="text-muted-foreground">Estimated Days</p>
+                    <p className="font-bold text-foreground">~{estimatedDays} days</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Avg Odds Used</p>
+                    <p className="font-bold text-foreground">1.15x</p>
+                  </div>
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-2">
+                  * Based on current ACC Pick 1 performance. Actual may vary.
+                </p>
+              </div>
+            )}
 
             {error && (
               <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -275,7 +386,7 @@ function RolloverPage() {
             </Button>
             <Button
               onClick={handleCreate}
-              disabled={isCreating || !name.trim() || !startingBalance}
+              disabled={isCreating || !name.trim() || !startingBalance || !targetAmount}
               className="flex-1 bg-[#10B981] hover:bg-[#10B981]/90"
             >
               {isCreating ? "Creating..." : "Create Tracker"}

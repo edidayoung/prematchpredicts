@@ -34,6 +34,11 @@ function RolloverDetailPage() {
 
   const profitLoss = tracker.current_balance - tracker.starting_balance;
   const isProfit = profitLoss >= 0;
+  const hasGoal = tracker.target_amount && tracker.target_amount > 0;
+  const progress = hasGoal 
+    ? Math.min((tracker.current_balance / tracker.target_amount!) * 100, 100)
+    : 0;
+  const isGoalReached = tracker.target_reached_at !== null;
 
   return (
     <div className="min-h-screen p-4 sm:p-6 lg:p-8">
@@ -127,6 +132,90 @@ function RolloverDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Goal Progress Card */}
+      {hasGoal && !tracker.is_busted && (
+        <Card className="mb-8 border-[#10B981]/30 bg-gradient-to-br from-[#10B981]/5 to-transparent">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              {isGoalReached ? (
+                <>
+                  <span>🎉</span>
+                  <span>Goal Reached!</span>
+                </>
+              ) : (
+                <>
+                  <TrendingUp className="h-5 w-5 text-[#10B981]" />
+                  <span>Goal Progress</span>
+                </>
+              )}
+            </CardTitle>
+            <CardDescription>
+              {isGoalReached 
+                ? `Reached ${new Date(tracker.target_reached_at!).toLocaleDateString()}` 
+                : `Tracking progress to ₦${(tracker.target_amount! / 1000).toFixed(0)}k`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!isGoalReached && (
+              <>
+                <div className="mb-4">
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="font-semibold text-foreground">
+                      {formatCurrency(tracker.current_balance)} / {formatCurrency(tracker.target_amount!)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {progress.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="h-3 w-full rounded-full bg-secondary overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#10B981] to-[#10B981]/70 transition-all duration-500"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="text-muted-foreground mb-1">Days Elapsed</p>
+                    <p className="font-bold text-foreground">{tracker.total_bets} days</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground mb-1">Estimated Total</p>
+                    <p className="font-bold text-foreground">
+                      ~{tracker.estimated_days || "?"} days
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground mb-1">Remaining</p>
+                    <p className="font-bold text-foreground">
+                      ₦{((tracker.target_amount! - tracker.current_balance) / 1000).toFixed(1)}k
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground mb-1">Avg Odds</p>
+                    <p className="font-bold text-foreground">
+                      {tracker.estimated_avg_odds?.toFixed(2) || "1.15"}x
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {isGoalReached && (
+              <div className="text-center py-6">
+                <p className="text-lg font-bold text-[#10B981] mb-2">
+                  🏆 Congratulations!
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  You reached your goal of {formatCurrency(tracker.target_amount!)} in {tracker.total_bets} days
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Bet History */}
       <Card>

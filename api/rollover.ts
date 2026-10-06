@@ -15,17 +15,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const supabase = createClient(supabaseUrl, supabaseKey);
 
-  const { action, name, startingBalance, trackerId } = req.body;
+  const { action, name, startingBalance, targetAmount, trackerId } = req.body;
 
   if (action === "create") {
     // CREATE ROLLOVER TRACKER
     const MIN_BALANCE = 1000;
 
-    if (!name || !startingBalance) {
-      return res.status(400).json({ error: "Missing name or startingBalance" });
+    if (!name || !startingBalance || !targetAmount) {
+      return res.status(400).json({ error: "Missing required fields: name, startingBalance, or targetAmount" });
     }
 
     const balance = Number(startingBalance);
+    const target = Number(targetAmount);
 
     if (balance < MIN_BALANCE) {
       return res.status(400).json({
@@ -33,22 +34,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    if (target <= balance) {
+      return res.status(400).json({
+        error: "Target amount must be greater than starting balance",
+      });
+    }
+
     try {
-      const { data: tracker, error } = await supabase
-        .from("rollover_trackers")
-        .insert({
-          name,
-          starting_balance: balance,
-          current_balance: balance,
-          is_active: true,
-          is_busted: false,
-        })
-        .select()
-        .single();
+      // Import the function that handles calculation
+      const { createRolloverTracker } = await import("../src/lib/rollover.functions");
+      const tracker = await createRolloverTracker(name, balance, target);
 
-      if (error) throw error;
-
-      console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance})`);
+      console.log(`[ROLLOVER] ✅ Created tracker: ${name} (₦${balance}${target ? ` → ₦${target}` : ""})`);
 
       return res.status(200).json({
         success: true,
