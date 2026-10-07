@@ -7,6 +7,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TrendingUp, TrendingDown, Target, Flame, Snowflake } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { PageLoader } from "@/components/ui/page-loader";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/dashboard/analytics")({
   component: AnalyticsPage,
@@ -31,11 +38,21 @@ function AnalyticsPage() {
   const data = Route.useLoaderData();
   
   const [timeRange, setTimeRange] = useState<TimeRange>(currentRange || "all");
+  const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
+  const [positionGames, setPositionGames] = useState<any[]>([]);
 
   const handleRangeChange = (newRange: string) => {
     const range = newRange as TimeRange;
     setTimeRange(range);
     navigate({ search: { range } });
+  };
+
+  const handlePositionClick = (position: number) => {
+    const positionData = accPickPositions.find(p => p.position === position);
+    if (positionData) {
+      setSelectedPosition(position);
+      setPositionGames(positionData.games);
+    }
   };
 
   const { overview, dailyPicksChart, accStats, accChart, accPickPositions } = data;
@@ -470,7 +487,8 @@ function AnalyticsPage() {
                           return (
                             <tr
                               key={pos.position}
-                              className={`border-b border-border last:border-0 ${
+                              onClick={() => handlePositionClick(pos.position)}
+                              className={`border-b border-border last:border-0 cursor-pointer hover:bg-secondary/20 transition-colors ${
                                 isBest ? "bg-[#10B981]/5" : ""
                               }`}
                             >
@@ -515,6 +533,68 @@ function AnalyticsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Position Games Modal */}
+      <Dialog open={selectedPosition !== null} onOpenChange={() => setSelectedPosition(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Pick {selectedPosition} - Game Details</DialogTitle>
+            <DialogDescription>
+              All games for this pick position
+            </DialogDescription>
+          </DialogHeader>
+          
+          {positionGames.length === 0 ? (
+            <div className="py-8 text-center text-muted-foreground">
+              No games found for this position
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {positionGames.map((game: any) => (
+                <div 
+                  key={game.id} 
+                  className={`rounded-lg border p-4 ${
+                    game.status === 'won' ? 'border-success/30 bg-success/5' : 
+                    game.status === 'lost' ? 'border-destructive/30 bg-destructive/5' : 
+                    'border-border bg-secondary/20'
+                  }`}
+                >
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="flex-1">
+                      <p className="font-semibold text-sm">
+                        {game.home_team} vs {game.away_team}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">{game.league}</p>
+                    </div>
+                    <Badge variant={
+                      game.status === 'won' ? 'default' : 
+                      game.status === 'lost' ? 'destructive' : 
+                      'secondary'
+                    }>
+                      {game.status}
+                    </Badge>
+                  </div>
+                  
+                  <div className="flex items-center gap-4 text-xs mt-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">Prediction:</span>
+                      <span className="font-semibold">{game.market}: {game.selection}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">Odds:</span>
+                      <span className="font-semibold">{Number(game.odds).toFixed(2)}</span>
+                    </div>
+                  </div>
+                  
+                  <div className="text-xs text-muted-foreground mt-2">
+                    {new Date(game.slate_date).toLocaleDateString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

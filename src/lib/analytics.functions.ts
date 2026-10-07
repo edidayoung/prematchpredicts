@@ -46,6 +46,17 @@ export type AccPickPositionStats = {
   wins: number;
   losses: number;
   winRate: number;
+  games: Array<{
+    id: string;
+    home_team: string;
+    away_team: string;
+    league: string;
+    market: string;
+    selection: string;
+    odds: number;
+    status: string;
+    slate_date: string;
+  }>;
 };
 
 export type AnalyticsData = {
@@ -237,11 +248,10 @@ async function buildAccStats(): Promise<{ stats: AccStats; chart: AccDataPoint[]
 async function buildAccPickPositions(): Promise<AccPickPositionStats[]> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  // Get all settled ACC picks
+  // Get ALL ACC picks (including pending)
   const { data: picks } = await supabaseAdmin
     .from("acc_picks")
-    .select("*")
-    .in("status", ["won", "lost"])
+    .select("*, acc_slates!inner(slate_date)")
     .order("created_at", { ascending: true });
 
   if (!picks || picks.length === 0) {
@@ -258,8 +268,8 @@ async function buildAccPickPositions(): Promise<AccPickPositionStats[]> {
     slateGroups.get(pick.slate_id)!.push(pick);
   }
 
-  // Calculate stats for each position (1, 2, 3)
-  const positionStats = new Map<number, { wins: number; losses: number }>();
+  // Calculate stats and collect games for each position
+  const positionData = new Map<number, { wins: number; losses: number; games: any[] }>();
 
   for (const [slateId, slatePicks] of slateGroups) {
     // Sort picks by created_at to get position
@@ -268,32 +278,48 @@ async function buildAccPickPositions(): Promise<AccPickPositionStats[]> {
     slatePicks.forEach((pick, index) => {
       const position = index + 1; // 1-indexed
       
-      if (!positionStats.has(position)) {
-        positionStats.set(position, { wins: 0, losses: 0 });
+      if (!positionData.has(position)) {
+        positionData.set(position, { wins: 0, losses: 0, games: [] });
       }
 
-      const stats = positionStats.get(position)!;
+      const data = positionData.get(position)!;
+      
+      // Track stats (only for settled games)
       if (pick.status === "won") {
-        stats.wins++;
+        data.wins++;
       } else if (pick.status === "lost") {
-        stats.losses++;
+        data.losses++;
       }
+      
+      // Collect game details (all games including pending)
+      data.games.push({
+        id: pick.id,
+        home_team: pick.home_team,
+        away_team: pick.away_team,
+        league: pick.league,
+        market: pick.market,
+        selection: pick.selection,
+        odds: pick.odds,
+        status: pick.status,
+        slate_date: pick.acc_slates?.slate_date || pick.created_at,
+      });
     });
   }
 
   // Convert to array format
   const result: AccPickPositionStats[] = [];
   
-  for (const [position, stats] of positionStats) {
-    const total = stats.wins + stats.losses;
-    const winRate = total > 0 ? (stats.wins / total) * 100 : 0;
-
+  for (const [position, data] of positionData) {
+    const total = data.wins + data.losses;
+    const winRate = total > 0 ? (data.wins / total) * 100 : 0;
+    
     result.push({
       position,
       total,
-      wins: stats.wins,
-      losses: stats.losses,
+      wins: data.wins,
+      losses: data.losses,
       winRate,
+      games: data.games.sort((a, b) => new Date(b.slate_date).getTime() - new Date(a.slate_date).getTime()), // Most recent first
     });
   }
 
