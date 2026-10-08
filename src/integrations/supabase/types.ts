@@ -409,6 +409,139 @@ export type Database = {
           }
         ]
       }
+      rollover_trackers: {
+        Row: {
+          id: string
+          name: string
+          starting_balance: number
+          current_balance: number
+          target_amount: number
+          estimated_days: number | null
+          estimated_avg_odds: number | null
+          total_bets: number
+          wins: number
+          losses: number
+          voids: number
+          is_active: boolean
+          is_busted: boolean
+          target_reached_at: string | null
+          busted_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          starting_balance: number
+          current_balance: number
+          target_amount: number
+          estimated_days?: number | null
+          estimated_avg_odds?: number | null
+          total_bets?: number
+          wins?: number
+          losses?: number
+          voids?: number
+          is_active?: boolean
+          is_busted?: boolean
+          target_reached_at?: string | null
+          busted_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          starting_balance?: number
+          current_balance?: number
+          target_amount?: number
+          estimated_days?: number | null
+          estimated_avg_odds?: number | null
+          total_bets?: number
+          wins?: number
+          losses?: number
+          voids?: number
+          is_active?: boolean
+          is_busted?: boolean
+          target_reached_at?: string | null
+          busted_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      rollover_bets: {
+        Row: {
+          id: string
+          tracker_id: string
+          acc_pick_id: string
+          slate_date: string
+          stake: number
+          odds: number
+          result: string
+          profit: number | null
+          balance_before: number
+          balance_after: number | null
+          home_team: string
+          away_team: string
+          league: string
+          market: string
+          selection: string
+          confidence: number
+          created_at: string
+          settled_at: string | null
+        }
+        Insert: {
+          id?: string
+          tracker_id: string
+          acc_pick_id: string
+          slate_date: string
+          stake: number
+          odds: number
+          result: string
+          profit?: number | null
+          balance_before: number
+          balance_after?: number | null
+          home_team: string
+          away_team: string
+          league: string
+          market: string
+          selection: string
+          confidence?: number
+          created_at?: string
+          settled_at?: string | null
+        }
+        Update: {
+          id?: string
+          tracker_id?: string
+          acc_pick_id?: string
+          slate_date?: string
+          stake?: number
+          odds?: number
+          result?: string
+          profit?: number | null
+          balance_before?: number
+          balance_after?: number | null
+          home_team?: string
+          away_team?: string
+          league?: string
+          market?: string
+          selection?: string
+          confidence?: number
+          created_at?: string
+          settled_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rollover_bets_tracker_id_fkey"
+            columns: ["tracker_id"]
+            referencedRelation: "rollover_trackers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rollover_bets_acc_pick_id_fkey"
+            columns: ["acc_pick_id"]
+            referencedRelation: "acc_picks"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       handicap_accumulators: {
         Row: {
           id: string
