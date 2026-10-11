@@ -25,18 +25,30 @@ import {
 
 export const Route = createFileRoute("/dashboard/admin")({
   loader: async () => {
-    const board = await getBoard();
-    const edidangleTrackers = await getEdidangleTrackers();
-    const rolloverTrackers = await getRolloverTrackers();
-    const pendingAccSlates = await getPendingAccSlates();
-    const pendingTenOddsSlates = await getPendingTenOddsSlates();
-    return { 
-      board, 
-      edidangleTrackers, 
-      rolloverTrackers,
-      pendingAccSlates, 
-      pendingTenOddsSlates 
-    };
+    try {
+      const board = await getBoard();
+      const edidangleTrackers = await getEdidangleTrackers();
+      const rolloverTrackers = await getRolloverTrackers();
+      const pendingAccSlates = await getPendingAccSlates();
+      const pendingTenOddsSlates = await getPendingTenOddsSlates();
+      return { 
+        board, 
+        edidangleTrackers, 
+        rolloverTrackers,
+        pendingAccSlates, 
+        pendingTenOddsSlates 
+      };
+    } catch (error) {
+      console.error("[ADMIN_LOADER] Error:", error);
+      // Return empty data if there's an error
+      return {
+        board: { todaysPick: null, history: [] },
+        edidangleTrackers: [],
+        rolloverTrackers: [],
+        pendingAccSlates: [],
+        pendingTenOddsSlates: []
+      };
+    }
   },
   component: AdminPage,
 });
