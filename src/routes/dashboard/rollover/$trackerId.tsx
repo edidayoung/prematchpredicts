@@ -151,6 +151,44 @@ function RolloverDetailPage() {
               )}
             </CardTitle>
             <CardDescription>
+              {isGoalReached
+                ? `Reached ${new Date(tracker.target_reached_at!).toLocaleDateString()}`
+                : `${formatCurrency(tracker.current_balance)} / ${formatCurrency(tracker.target_amount!)}`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-4 w-full rounded-full bg-secondary overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#10B981] to-[#34D399] transition-all duration-500"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {progress.toFixed(1)}% complete
+              {!isGoalReached && tracker.estimated_days && (
+                <> • Est. {tracker.estimated_days} days @ {tracker.estimated_avg_odds?.toFixed(2)} avg odds</>
+              )}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Selected Pick Card (if no pick selected and active) */}
+      {!tracker.selected_pick_id && tracker.is_active && !tracker.is_busted && (
+        <Card className="mb-8 border-amber-500/30 bg-gradient-to-br from-amber-500/5 to-transparent">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+              <span>⚠️</span>
+              <span>No Pick Selected</span>
+            </CardTitle>
+            <CardDescription>
+              This tracker is inactive until you select a pick from the admin panel. Once selected, the entire balance will be bet when that pick settles.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+
+      {/* Bet History Table */}
               {isGoalReached 
                 ? `Reached ${new Date(tracker.target_reached_at!).toLocaleDateString()}` 
                 : `Tracking progress to ₦${(tracker.target_amount! / 1000).toFixed(0)}k`}

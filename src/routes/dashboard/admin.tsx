@@ -82,6 +82,10 @@ function AdminPage() {
   const [rolloverDeleteConfirmation, setRolloverDeleteConfirmation] = useState("");
   const [deletingRollover, setDeletingRollover] = useState(false);
 
+  // Rollover pick selection state
+  const [selectingPickForTracker, setSelectingPickForTracker] = useState<RolloverTracker | null>(null);
+  const [updatingRolloverPick, setUpdatingRolloverPick] = useState(false);
+
   const pendingPicks = board.history.filter((p: Pick) => p.status === "pending");
 
   // Check if admin is already authenticated
@@ -287,6 +291,39 @@ function AdminPage() {
       setError(err.message || "Failed to delete Rollover tracker");
     } finally {
       setDeletingRollover(false);
+    }
+  };
+
+  const handleUpdateRolloverPick = async (pickId: string) => {
+    if (!selectingPickForTracker) return;
+
+    setUpdatingRolloverPick(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/update-rollover-pick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          trackerId: selectingPickForTracker.id,
+          pickId: pickId,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setMessage(`Pick selected for "${selectingPickForTracker.name}"`);
+        setSelectingPickForTracker(null);
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setError(result.error || "Failed to update pick selection");
+      }
+    } catch (err: any) {
+      console.error("Update rollover pick error:", err);
+      setError(err.message || "Failed to update pick selection");
+    } finally {
+      setUpdatingRolloverPick(false);
     }
   };
 
@@ -863,30 +900,67 @@ function AdminPage() {
               const isProfit = profitLoss >= 0;
               const progress = (Number(tracker.current_balance) / Number(tracker.target_amount)) * 100;
               
+              // Find the selected pick details if one is selected
+              const selectedPick = tracker.selected_pick_id 
+                ? board.history.find((p: Pick) => p.id === tracker.selected_pick_id)
+                : null;
+              
               return (
                 <div
                   key={tracker.id}
-                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:p-4"
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
-                      <span className="whitespace-nowrap">₦{Number(tracker.current_balance).toLocaleString()}</span>
-                      <span className="whitespace-nowrap">Target: ₦{Number(tracker.target_amount).toLocaleString()}</span>
-                      <span className="whitespace-nowrap">{progress.toFixed(0)}% complete</span>
-                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
-                        {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
-                      </span>
-                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
-                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                        <span className="whitespace-nowrap">₦{Number(tracker.current_balance).toLocaleString()}</span>
+                        <span className="whitespace-nowrap">Target: ₦{Number(tracker.target_amount).toLocaleString()}</span>
+                        <span className="whitespace-nowrap">{progress.toFixed(0)}% complete</span>
+                        <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
+                          {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
+                        </span>
+                        <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
+                        <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
+                      </div>
+                      
+                      {/* Show selected pick info */}
+                      {selectedPick && (
+                        <div className="mt-2 rounded-md bg-primary/10 border border-primary/20 p-2">
+                          <p className="text-xs font-semibold text-primary">📌 Selected Pick:</p>
+                          <p className="text-xs text-foreground mt-1">
+                            {selectedPick.home_team} vs {selectedPick.away_team} • {selectedPick.market}: {selectedPick.selection} @ {selectedPick.odds}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(selectedPick.kickoff).toLocaleString()} • {selectedPick.league}
+                          </p>
+                        </div>
+                      )}
+                      
+                      {!tracker.selected_pick_id && tracker.is_active && !tracker.is_busted && (
+                        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                          ⚠️ No pick selected - tracker inactive until pick is chosen
+                        </p>
+                      )}
+                    </div>
+                    
+                    <div className="flex flex-row sm:flex-col gap-2 shrink-0">
+                      {tracker.is_active && !tracker.is_busted && (
+                        <button
+                          onClick={() => setSelectingPickForTracker(tracker)}
+                          className="flex-1 sm:flex-initial rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-xs sm:text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+                        >
+                          {tracker.selected_pick_id ? "Change Pick" : "Select Pick"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setRolloverTrackerToDelete(tracker)}
+                        className="flex-1 sm:flex-initial rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setRolloverTrackerToDelete(tracker)}
-                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
-                  >
-                    Delete
-                  </button>
                 </div>
               );
             })}
@@ -986,6 +1060,73 @@ function AdminPage() {
             >
               {deletingRollover ? "Deleting..." : "Delete Permanently"}
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Select Pick for Rollover Tracker Dialog */}
+      <AlertDialog open={!!selectingPickForTracker} onOpenChange={(open) => {
+        if (!open) {
+          setSelectingPickForTracker(null);
+        }
+      }}>
+        <AlertDialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Select Pick for "{selectingPickForTracker?.name}"</AlertDialogTitle>
+            <AlertDialogDescription>
+              Choose a pending pick to follow with this rollover tracker. When the pick settles, your entire balance will be bet on it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          
+          <div className="space-y-2 mt-4">
+            {pendingPicks.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                No pending picks available. Generate today's pick first.
+              </p>
+            ) : (
+              pendingPicks.map((pick: Pick) => (
+                <button
+                  key={pick.id}
+                  onClick={() => handleUpdateRolloverPick(pick.id)}
+                  disabled={updatingRolloverPick}
+                  className="w-full text-left rounded-lg border border-border bg-secondary/20 p-4 transition-colors hover:bg-secondary/40 hover:border-primary/50 disabled:opacity-50"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-foreground text-sm">
+                        {pick.home_team} vs {pick.away_team}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {pick.league} • {new Date(pick.kickoff).toLocaleString()}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                          {pick.market}: {pick.selection}
+                        </span>
+                        <span className="rounded-full bg-success/10 px-2 py-1 text-xs font-medium text-success">
+                          @ {pick.odds}
+                        </span>
+                        <span className="rounded-full bg-blue-500/10 px-2 py-1 text-xs font-medium text-blue-600 dark:text-blue-400">
+                          {pick.confidence}% confidence
+                        </span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold text-foreground">
+                        Stake: ₦{Number(selectingPickForTracker?.current_balance || 0).toLocaleString()}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Win: ₦{(Number(selectingPickForTracker?.current_balance || 0) * Number(pick.odds)).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+          
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updatingRolloverPick}>Cancel</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

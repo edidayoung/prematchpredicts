@@ -426,6 +426,7 @@ export type Database = {
           is_busted: boolean
           target_reached_at: string | null
           busted_at: string | null
+          selected_pick_id: string | null
           created_at: string
         }
         Insert: {
@@ -444,6 +445,7 @@ export type Database = {
           is_busted?: boolean
           target_reached_at?: string | null
           busted_at?: string | null
+          selected_pick_id?: string | null
           created_at?: string
         }
         Update: {
@@ -462,6 +464,7 @@ export type Database = {
           is_busted?: boolean
           target_reached_at?: string | null
           busted_at?: string | null
+          selected_pick_id?: string | null
           created_at?: string
         }
         Relationships: []

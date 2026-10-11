@@ -17,6 +17,7 @@ export type RolloverTracker = {
   is_busted: boolean;
   target_reached_at: string | null;
   busted_at: string | null;
+  selected_pick_id: string | null;
   created_at: string;
 };
 
@@ -200,7 +201,170 @@ export async function createRolloverTracker(
 }
 
 /**
+ * Apply rollover bet when a daily pick is settled (called from settle-pick API)
+ * This checks if any active rollover trackers have selected this specific pick
+ */
+export async function applyRolloverBetByPickId(
+  pickId: string,
+  status: "won" | "lost" | "void",
+  odds: number,
+  pickData: {
+    slateDate: string;
+    homeTeam: string;
+    awayTeam: string;
+    league: string;
+    market: string;
+    selection: string;
+    confidence: number;
+  }
+): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  console.log(`[APPLY_ROLLOVER_BY_PICK] Processing pick settlement: ${pickId} - ${status} @ ${odds}`);
+
+  // Get all active trackers that have selected THIS specific pick
+  const { data: trackers, error: trackersError } = await supabaseAdmin
+    .from("rollover_trackers")
+    .select("*")
+    .eq("is_active", true)
+    .eq("is_busted", false)
+    .eq("selected_pick_id", pickId);
+
+  if (trackersError) {
+    console.error("[APPLY_ROLLOVER_BY_PICK] Error fetching trackers:", trackersError);
+    throw new Error(`Failed to fetch trackers: ${trackersError.message}`);
+  }
+
+  if (!trackers || trackers.length === 0) {
+    console.log("[APPLY_ROLLOVER_BY_PICK] No active trackers following this pick");
+    return;
+  }
+
+  console.log(`[APPLY_ROLLOVER_BY_PICK] Found ${trackers.length} tracker(s) following pick ${pickId}`);
+
+  // Apply to each tracker
+  for (const tracker of trackers) {
+    const stake = tracker.current_balance;
+    const balanceBefore = tracker.current_balance;
+    let balanceAfter: number;
+    let profit: number;
+    let newWins = tracker.wins;
+    let newLosses = tracker.losses;
+    let newVoids = tracker.voids;
+    let isBusted = false;
+    let goalReached = false;
+
+    if (status === "won") {
+      profit = stake * (odds - 1);
+      balanceAfter = stake * odds;
+      newWins += 1;
+      console.log(`[ROLLOVER_WIN] ${tracker.name}: ₦${balanceBefore.toFixed(2)} × ${odds} = ₦${balanceAfter.toFixed(2)}`);
+      
+      // Check if goal reached
+      if (tracker.target_amount && balanceAfter >= tracker.target_amount && !tracker.target_reached_at) {
+        console.log(`[ROLLOVER_GOAL] 🎉 ${tracker.name} reached goal! ₦${balanceAfter.toFixed(2)} >= ₦${tracker.target_amount}`);
+        goalReached = true;
+      }
+    } else if (status === "lost") {
+      profit = -stake;
+      balanceAfter = 0;
+      newLosses += 1;
+      isBusted = true;
+      console.log(`[ROLLOVER_LOSS] ${tracker.name}: BUSTED - Lost ₦${stake.toFixed(2)}`);
+    } else {
+      profit = 0;
+      balanceAfter = balanceBefore;
+      newVoids += 1;
+      console.log(`[ROLLOVER_VOID] ${tracker.name}: Balance unchanged at ₦${balanceBefore.toFixed(2)}`);
+    }
+
+    // Insert rollover bet record (now using daily_picks instead of acc_pick_id)
+    const { error: betError } = await supabaseAdmin.from("rollover_bets").insert({
+      tracker_id: tracker.id,
+      acc_pick_id: pickId, // Reusing this column for the daily pick ID
+      slate_date: pickData.slateDate,
+      stake,
+      odds,
+      result: status,
+      profit,
+      balance_before: balanceBefore,
+      balance_after: balanceAfter,
+      home_team: pickData.homeTeam,
+      away_team: pickData.awayTeam,
+      league: pickData.league,
+      market: pickData.market,
+      selection: pickData.selection,
+      confidence: pickData.confidence,
+      settled_at: new Date().toISOString(),
+    });
+
+    if (betError) {
+      console.error(`[APPLY_ROLLOVER_BY_PICK] Error inserting bet for ${tracker.name}:`, betError);
+      continue;
+    }
+
+    // Update tracker
+    const updateData: any = {
+      current_balance: balanceAfter,
+      total_bets: tracker.total_bets + 1,
+      wins: newWins,
+      losses: newLosses,
+      voids: newVoids,
+      selected_pick_id: null, // Clear the selected pick after it's settled
+    };
+
+    if (isBusted) {
+      updateData.is_busted = true;
+      updateData.is_active = false;
+      updateData.busted_at = new Date().toISOString();
+    }
+
+    if (goalReached) {
+      updateData.target_reached_at = new Date().toISOString();
+    }
+
+    const { error: updateError } = await supabaseAdmin
+      .from("rollover_trackers")
+      .update(updateData)
+      .eq("id", tracker.id);
+
+    if (updateError) {
+      console.error(`[APPLY_ROLLOVER_BY_PICK] Error updating tracker ${tracker.name}:`, updateError);
+    } else {
+      console.log(`[APPLY_ROLLOVER_BY_PICK] ✅ Updated tracker ${tracker.name}`);
+    }
+  }
+
+  console.log("[APPLY_ROLLOVER_BY_PICK] ✅ Applied to all matching trackers");
+}
+
+/**
+ * Update selected pick for a rollover tracker
+ */
+export const updateRolloverPickSelection = createServerFn({ method: "POST" })
+  .validator((data: { trackerId: string; pickId: string | null }) => data)
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    console.log(`[UPDATE_ROLLOVER_PICK] Tracker ${data.trackerId} -> Pick ${data.pickId}`);
+
+    const { error } = await supabaseAdmin
+      .from("rollover_trackers")
+      .update({ selected_pick_id: data.pickId })
+      .eq("id", data.trackerId);
+
+    if (error) {
+      console.error("[UPDATE_ROLLOVER_PICK] Error:", error);
+      throw new Error(`Failed to update pick selection: ${error.message}`);
+    }
+
+    console.log("[UPDATE_ROLLOVER_PICK] ✅ Updated successfully");
+    return { success: true };
+  });
+
+/**
  * Apply rollover bet to all active trackers (called from settle-acc API)
+ * DEPRECATED: Use applyRolloverBetByPickId instead
  */
 export async function applyRolloverBet(
   accPickId: string,

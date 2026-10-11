@@ -80,6 +80,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     console.log("[SETTLE_PICK_API] ✅ Success:", { pickId, status, profit });
 
+    // Apply Rollover bets for picks that have been selected by trackers
+    try {
+      const { applyRolloverBetByPickId } = await import("../src/lib/rollover.functions");
+      
+      await applyRolloverBetByPickId(
+        pickId,
+        status as "won" | "lost" | "void",
+        Number(pick.odds),
+        {
+          slateDate: pick.slate_date,
+          homeTeam: pick.home_team,
+          awayTeam: pick.away_team,
+          league: pick.league,
+          market: pick.market,
+          selection: pick.selection,
+          confidence: pick.confidence || 0,
+        }
+      );
+      
+      console.log("[SETTLE_PICK_API] ✅ Rollover processing complete");
+    } catch (rolloverError) {
+      console.error("[SETTLE_PICK_API] Rollover error (non-fatal):", rolloverError);
+    }
+
     // Apply Edidangle bets for ALL daily picks (Today's Pick only)
     try {
       const { createClient: createAdminClient } = await import("@supabase/supabase-js");
