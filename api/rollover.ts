@@ -15,7 +15,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const supabase = createClient(supabaseUrl, supabaseKey);
 
-  const { action, name, startingBalance, targetAmount, trackerId } = req.body;
+  const { action, name, startingBalance, targetAmount, trackerId, pickId } = req.body;
 
   if (action === "create") {
     // CREATE ROLLOVER TRACKER
@@ -120,6 +120,74 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(500).json({
         success: false,
         error: error.message || "Failed to delete tracker",
+      });
+    }
+  } else if (action === "update-pick") {
+    // UPDATE SELECTED PICK FOR ROLLOVER TRACKER
+    if (!trackerId) {
+      return res.status(400).json({ error: "Missing trackerId" });
+    }
+
+    try {
+      // Verify tracker exists and is active
+      const { data: tracker, error: trackerError } = await supabase
+        .from("rollover_trackers")
+        .select("*")
+        .eq("id", trackerId)
+        .single();
+
+      if (trackerError || !tracker) {
+        console.error("[ROLLOVER] Tracker not found:", trackerError);
+        return res.status(404).json({ error: "Tracker not found" });
+      }
+
+      if (tracker.is_busted) {
+        return res.status(400).json({ error: "Cannot update busted tracker" });
+      }
+
+      // If pickId is provided, verify it exists and is pending
+      if (pickId) {
+        const { data: pick, error: pickError } = await supabase
+          .from("daily_picks")
+          .select("*")
+          .eq("id", pickId)
+          .single();
+
+        if (pickError || !pick) {
+          console.error("[ROLLOVER] Pick not found:", pickError);
+          return res.status(404).json({ error: "Pick not found" });
+        }
+
+        if (pick.status !== "pending") {
+          return res.status(400).json({ 
+            error: "Pick must be pending (not yet settled)",
+            pickStatus: pick.status 
+          });
+        }
+      }
+
+      // Update the tracker
+      const { error: updateError } = await supabase
+        .from("rollover_trackers")
+        .update({ selected_pick_id: pickId })
+        .eq("id", trackerId);
+
+      if (updateError) {
+        console.error("[ROLLOVER] Update error:", updateError);
+        return res.status(500).json({ error: "Failed to update tracker" });
+      }
+
+      console.log(`[ROLLOVER] ✅ Updated pick selection for tracker: ${trackerId} -> ${pickId || "cleared"}`);
+
+      return res.status(200).json({
+        success: true,
+        message: pickId ? "Pick selected successfully" : "Pick selection cleared",
+      });
+    } catch (error: any) {
+      console.error("[ROLLOVER] Update pick error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to update pick selection",
       });
     }
   }

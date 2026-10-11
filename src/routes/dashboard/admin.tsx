@@ -301,10 +301,11 @@ function AdminPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/update-rollover-pick", {
+      const response = await fetch("/api/rollover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          action: "update-pick",
           trackerId: selectingPickForTracker.id,
           pickId: pickId,
         }),
