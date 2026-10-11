@@ -100,11 +100,34 @@ function AdminPage() {
 
   const pendingPicks = board.history.filter((p: Pick) => p.status === "pending");
 
-  // Check if admin is already authenticated
+  // Check if admin is already authenticated and load session expiry
   useEffect(() => {
     const checkAuth = async () => {
       const authenticated = await isAdminAuthenticated();
       setIsAuthorized(authenticated);
+      
+      if (authenticated) {
+        // Load session expiry from sessionStorage
+        const storedExpiry = sessionStorage.getItem('admin_session_expiry');
+        if (storedExpiry) {
+          const expiryTime = parseInt(storedExpiry, 10);
+          const now = Date.now();
+          const remaining = Math.max(0, Math.floor((expiryTime - now) / 1000));
+          
+          if (remaining > 0) {
+            setTimeRemaining(remaining);
+          } else {
+            // Session expired
+            setIsAuthorized(false);
+            sessionStorage.removeItem('admin_session_expiry');
+          }
+        } else {
+          // No stored expiry, set new one (5 minutes from now)
+          const expiryTime = Date.now() + (300 * 1000);
+          sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
+          setTimeRemaining(300);
+        }
+      }
     };
     checkAuth();
   }, []);
@@ -125,26 +148,32 @@ function AdminPage() {
     return () => clearInterval(interval);
   }, [isAuthorized]);
 
-  // Session countdown timer
+  // Session countdown timer (synced with sessionStorage)
   useEffect(() => {
     if (!isAuthorized) return;
 
     const timer = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          // Session expired
-          setIsAuthorized(false);
-          clearInterval(timer);
-          return 0;
-        }
-        
+      const storedExpiry = sessionStorage.getItem('admin_session_expiry');
+      if (!storedExpiry) {
+        setIsAuthorized(false);
+        return;
+      }
+
+      const expiryTime = parseInt(storedExpiry, 10);
+      const now = Date.now();
+      const remaining = Math.max(0, Math.floor((expiryTime - now) / 1000));
+
+      setTimeRemaining(remaining);
+
+      if (remaining <= 0) {
+        // Session expired
+        setIsAuthorized(false);
+        sessionStorage.removeItem('admin_session_expiry');
+        clearInterval(timer);
+      } else if (remaining === 60) {
         // Show warning at 1 minute remaining
-        if (prev === 60) {
-          setShowWarning(true);
-        }
-        
-        return prev - 1;
-      });
+        setShowWarning(true);
+      }
     }, 1000);
 
     return () => clearInterval(timer);
@@ -158,7 +187,10 @@ function AdminPage() {
       });
 
       if (response.ok) {
-        setTimeRemaining(120); // Reset to 2 minutes
+        // Extend by 2 minutes from now
+        const newExpiry = Date.now() + (120 * 1000);
+        sessionStorage.setItem('admin_session_expiry', newExpiry.toString());
+        setTimeRemaining(120);
         setShowWarning(false);
       }
     } catch (error) {
@@ -175,6 +207,10 @@ function AdminPage() {
   const handlePinSubmit = async () => {
     const verified = await verifyAdminPin(pin);
     if (verified) {
+      // Set session expiry (5 minutes from now)
+      const expiryTime = Date.now() + (300 * 1000);
+      sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
+      setTimeRemaining(300);
       setIsAuthorized(true);
       setPinError("");
     } else {
