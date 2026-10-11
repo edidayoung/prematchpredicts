@@ -11,7 +11,6 @@ function todayWAT(): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Allow both GET and POST for flexibility
   if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
   }
