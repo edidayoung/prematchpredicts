@@ -1203,7 +1203,7 @@ function AdminPage() {
                 No pending picks available. Generate today's pick first.
               </p>
             ) : (
-              pendingPicks.map((pick: Pick) => (
+              pendingPicks.map((pick: any) => (
                 <button
                   key={pick.id}
                   onClick={() => handleUpdateRolloverPick(pick.id)}

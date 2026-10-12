@@ -145,16 +145,49 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: "Cannot update busted tracker" });
       }
 
-      // If pickId is provided, verify it exists and is pending
+      // If pickId is provided, verify it exists and is pending (check all pick tables)
       if (pickId) {
-        const { data: pick, error: pickError } = await supabase
+        // Try to find pick in any of the three tables
+        let pick = null;
+        let pickError = null;
+        
+        // Check daily_picks first
+        const dailyResult = await supabase
           .from("daily_picks")
           .select("*")
           .eq("id", pickId)
           .single();
+        
+        if (dailyResult.data) {
+          pick = dailyResult.data;
+        } else {
+          // Check acc_picks
+          const accResult = await supabase
+            .from("acc_picks")
+            .select("*")
+            .eq("id", pickId)
+            .single();
+          
+          if (accResult.data) {
+            pick = accResult.data;
+          } else {
+            // Check ten_odds_picks
+            const tenOddsResult = await supabase
+              .from("ten_odds_picks")
+              .select("*")
+              .eq("id", pickId)
+              .single();
+            
+            if (tenOddsResult.data) {
+              pick = tenOddsResult.data;
+            } else {
+              pickError = tenOddsResult.error;
+            }
+          }
+        }
 
-        if (pickError || !pick) {
-          console.error("[ROLLOVER] Pick not found:", pickError);
+        if (!pick) {
+          console.error("[ROLLOVER] Pick not found in any table:", pickError);
           return res.status(404).json({ error: "Pick not found" });
         }
 
