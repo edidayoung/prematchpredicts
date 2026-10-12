@@ -5,12 +5,6 @@
     { "source": "/assets/(.*)", "destination": "/assets/$1" },
     { "source": "/manifest.json", "destination": "/manifest.json" },
     { "source": "/(.*)\\.(png|jpg|jpeg|gif|svg|ico|json|html)", "destination": "/$1.$2" },
-    { "source": "/api/rollover", "destination": "/api/rollover" },
-    { "source": "/api/edidangle", "destination": "/api/edidangle" },
-    { "source": "/api/admin-auth", "destination": "/api/admin-auth" },
-    { "source": "/api/settle-pick", "destination": "/api/settle-pick" },
-    { "source": "/api/settle-acc", "destination": "/api/settle-acc" },
-    { "source": "/api/settle-ten-odds", "destination": "/api/settle-ten-odds" },
     { "source": "/_server", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/api/index" }
   ]

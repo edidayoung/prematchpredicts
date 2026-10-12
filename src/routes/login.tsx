@@ -75,11 +75,11 @@ function LoginPage() {
           <ul className="space-y-2 text-sm text-foreground">
             <li className="flex items-start gap-2">
               <span className="text-[#10B981] mt-0.5">✓</span>
-              <span><strong>Rollover Challenge:</strong> ₦1,000 → ₦1,000,000</span>
+              <span><strong>Daily 2.0+ Odds</strong> with 90%+ confidence</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-[#10B981] mt-0.5">✓</span>
-              <span><strong>Daily 2.0+ Odds</strong> with 90%+ confidence</span>
+              <span><strong>Edidangle Strategy:</strong> Progressive doubling system</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-[#10B981] mt-0.5">✓</span>

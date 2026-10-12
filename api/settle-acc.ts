@@ -83,40 +83,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
       .eq("id", slateId);
 
-    // 6. Apply rollover bet (if Pick 1 exists and is settled)
-    const pick1 = picks[0]; // First pick in the ACC slate
-    if (pick1) {
-      try {
-        const { applyRolloverBet } = await import("../src/lib/rollover.functions");
-        
-        // Get Pick 1 status from pickResults
-        const pick1Result = pickResults.find((pr: any) => pr.pickId === pick1.id);
-        if (pick1Result && pick1Result.status) {
-          console.log("[SETTLE_ACC_API] Applying rollover for Pick 1:", pick1Result.status);
-          
-          await applyRolloverBet(
-            pick1.id,
-            pick1Result.status as "won" | "lost" | "void",
-            Number(pick1.odds),
-            {
-              slateDate: slate.slate_date,
-              homeTeam: pick1.home_team,
-              awayTeam: pick1.away_team,
-              league: pick1.league,
-              market: pick1.market,
-              selection: pick1.selection,
-              confidence: pick1.confidence,
-            }
-          );
-          
-          console.log("[SETTLE_ACC_API] ✅ Rollover applied successfully");
-        }
-      } catch (rolloverError: any) {
-        console.error("[SETTLE_ACC_API] Rollover error (non-fatal):", rolloverError);
-        // Don't fail the whole settlement if rollover fails
-      }
-    }
-
     console.log("[SETTLE_ACC_API] ✅ Success:", { slateStatus, profit });
 
     return res.status(200).json({
