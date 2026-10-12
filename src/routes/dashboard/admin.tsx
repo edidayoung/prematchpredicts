@@ -98,7 +98,60 @@ function AdminPage() {
   const [selectingPickForTracker, setSelectingPickForTracker] = useState<RolloverTracker | null>(null);
   const [updatingRolloverPick, setUpdatingRolloverPick] = useState(false);
 
-  const pendingPicks = board.history.filter((p: Pick) => p.status === "pending");
+  // Combine pending picks from all sources (daily picks, ACC, 10-odds)
+  const pendingPicks = [
+    // Daily picks (from board.history) - mapped to common format
+    ...board.history
+      .filter((p: Pick) => p.status === "pending")
+      .map((p: Pick) => ({
+        id: p.id,
+        home_team: p.home_team,
+        away_team: p.away_team,
+        league: p.sport_title, // Map sport_title to league for consistency
+        kickoff: p.commence_time, // Map commence_time to kickoff
+        market: "Totals", // Daily picks are always totals
+        selection: p.selection,
+        odds: Number(p.odds),
+        confidence: p.confidence || 0, // Default to 0 if not set
+        status: p.status,
+      })),
+    
+    // ACC picks (from pending slates, flattened)
+    ...pendingAccSlates.flatMap((slate: any) => 
+      slate.picks
+        .filter((p: any) => p.status === "pending")
+        .map((p: any) => ({
+          id: p.id,
+          home_team: p.home_team,
+          away_team: p.away_team,
+          league: p.league,
+          kickoff: p.kickoff,
+          market: p.market,
+          selection: p.selection,
+          odds: Number(p.odds),
+          confidence: p.confidence,
+          status: p.status,
+        }))
+    ),
+    
+    // 10-Odds picks (from pending slates, flattened)
+    ...pendingTenOddsSlates.flatMap((slate: any) => 
+      slate.picks
+        .filter((p: any) => p.status === "pending")
+        .map((p: any) => ({
+          id: p.id,
+          home_team: p.home_team,
+          away_team: p.away_team,
+          league: p.league,
+          kickoff: p.kickoff,
+          market: p.market,
+          selection: p.selection,
+          odds: Number(p.odds),
+          confidence: p.confidence,
+          status: p.status,
+        }))
+    ),
+  ];
 
   // Check if admin is already authenticated and load session expiry
   useEffect(() => {
@@ -949,9 +1002,26 @@ function AdminPage() {
               const isProfit = profitLoss >= 0;
               const progress = (Number(tracker.current_balance) / Number(tracker.target_amount)) * 100;
               
-              // Find the selected pick details if one is selected
+              // Find the selected pick details if one is selected (search all pick sources)
               const selectedPick = tracker.selected_pick_id 
-                ? board.history.find((p: Pick) => p.id === tracker.selected_pick_id)
+                ? pendingPicks.find((p: any) => p.id === tracker.selected_pick_id) || 
+                  // Also check settled picks from board.history (mapped to common format)
+                  (() => {
+                    const settledPick = board.history.find((p: Pick) => p.id === tracker.selected_pick_id);
+                    if (!settledPick) return null;
+                    return {
+                      id: settledPick.id,
+                      home_team: settledPick.home_team,
+                      away_team: settledPick.away_team,
+                      league: settledPick.sport_title,
+                      kickoff: settledPick.commence_time,
+                      market: "Totals",
+                      selection: settledPick.selection,
+                      odds: Number(settledPick.odds),
+                      confidence: settledPick.confidence || 0,
+                      status: settledPick.status,
+                    };
+                  })()
                 : null;
               
               return (
