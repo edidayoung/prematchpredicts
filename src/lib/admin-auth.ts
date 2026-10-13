@@ -1,12 +1,19 @@
-// Admin authentication - Server-side only, no client-side secrets
+// DEV MODE: Skip API on localhost (API routes don't work with Vite dev server)
+const isDev = window.location.hostname === "localhost";
 
 export async function verifyAdminPin(pin: string): Promise<boolean> {
+
+  if (isDev) {
+    console.warn("[DEV MODE] localhost");
+    return pin.length === 6;
+  }
+
   try {
     const response = await fetch("/api/admin-auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pin }),
-      credentials: "include", // Include cookies
+      credentials: "include",
     });
 
     const result = await response.json();
@@ -18,6 +25,10 @@ export async function verifyAdminPin(pin: string): Promise<boolean> {
 }
 
 export async function isAdminAuthenticated(): Promise<boolean> {
+  if (isDev) {
+    return true;
+  }
+
   try {
     const response = await fetch("/api/admin-auth", {
       method: "GET",
@@ -33,6 +44,8 @@ export async function isAdminAuthenticated(): Promise<boolean> {
 }
 
 export async function logoutAdmin(): Promise<void> {
+  if (isDev) return;
+
   try {
     await fetch("/api/admin-auth", {
       method: "DELETE",

@@ -265,7 +265,7 @@ export async function fetchTodaysAccOdds(apiKey: string, date: string): Promise<
           bookmakerCount: oddsArray.length,
           impliedProbability: impliedProb,
           edge,
-          reason: `✅ ${confidence}% confidence | ${oddsArray.length} bookmakers agree on ${medianOdds.toFixed(2)} odds (${impliedProb.toFixed(1)}% implied probability). ${isTopLeague ? "Top league fixture." : ""} ${edge > 2 ? `${edge.toFixed(1)}% edge available.` : ""}`,
+          reason: `${confidence}% confidence | ${oddsArray.length} bookmakers agree on ${medianOdds.toFixed(2)} odds (${impliedProb.toFixed(1)}% implied probability). ${isTopLeague ? "Top league fixture." : ""} ${edge > 2 ? `${edge.toFixed(1)}% edge available.` : ""}`,
         });
       }
     }

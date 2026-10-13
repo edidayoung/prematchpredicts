@@ -831,6 +831,15 @@ function AccCalendar({
                         <p className="mt-1 text-sm text-muted-foreground">
                           {pick.league}
                         </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {new Date(pick.kickoff).toLocaleString('en-US', { 
+                            month: 'short', 
+                            day: 'numeric', 
+                            hour: 'numeric', 
+                            minute: '2-digit',
+                            hour12: true 
+                          })}
+                        </p>
                         <p className="mt-1 text-sm font-medium text-foreground">
                           {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
                         </p>
@@ -1144,6 +1153,15 @@ function TenOddsCalendar({
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {pick.league}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {new Date(pick.kickoff).toLocaleString('en-US', { 
+                            month: 'short', 
+                            day: 'numeric', 
+                            hour: 'numeric', 
+                            minute: '2-digit',
+                            hour12: true 
+                          })}
                         </p>
                         <p className="mt-1 text-sm font-medium text-foreground">
                           {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}

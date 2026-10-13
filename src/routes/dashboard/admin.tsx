@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { verifyAdminPin, isAdminAuthenticated } from "@/lib/admin-auth";
 import { getActiveSessions } from "@/lib/session-tracker";
-import { Users, Settings } from "lucide-react";
+import { Users, Settings, Target, Flame, TrendingUp, Shield } from "lucide-react";
 import { 
   AlertDialog,
   AlertDialogAction,
@@ -37,9 +38,8 @@ export const Route = createFileRoute("/dashboard/admin")({
       };
     } catch (error) {
       console.error("[ADMIN_LOADER] Error:", error);
-      // Return empty data if there's an error
       return {
-        board: { todaysPick: null, history: [] },
+        board: { todaysPick: null, history: [], stats: { streak: 0 } },
         edidangleTrackers: [],
         pendingAccSlates: [],
         pendingTenOddsSlates: []
@@ -59,15 +59,14 @@ function AdminPage() {
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
   
-  // Session timer
-  const [timeRemaining, setTimeRemaining] = useState(300); // 5 minutes in seconds
-  const [showWarning, setShowWarning] = useState(false);
+  // Session timer (7 minutes)
+  const [timeRemaining, setTimeRemaining] = useState(420); // 7 minutes in seconds
   
   // Active users
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [userCount, setUserCount] = useState(0);
   
-  // Settlement state
+  // Daily pick settlement state
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [settling, setSettling] = useState(false);
   const [finalTotal, setFinalTotal] = useState("");
@@ -85,69 +84,16 @@ function AdminPage() {
   const [edidangleDeleteConfirmation, setEdidangleDeleteConfirmation] = useState("");
   const [deletingEdidangle, setDeletingEdidangle] = useState(false);
 
-  // Combine pending picks from all sources (daily picks, ACC, 10-odds)
-  const pendingPicks = [
-    // Daily picks (from board.history) - mapped to common format
-    ...board.history
-      .filter((p: Pick) => p.status === "pending")
-      .map((p: Pick) => ({
-        id: p.id,
-        home_team: p.home_team,
-        away_team: p.away_team,
-        league: p.sport_title, // Map sport_title to league for consistency
-        kickoff: p.commence_time, // Map commence_time to kickoff
-        market: "Totals", // Daily picks are always totals
-        selection: p.selection,
-        odds: Number(p.odds),
-        confidence: p.confidence || 0, // Default to 0 if not set
-        status: p.status,
-      })),
-    
-    // ACC picks (from pending slates, flattened)
-    ...pendingAccSlates.flatMap((slate: any) => 
-      slate.picks
-        .filter((p: any) => p.status === "pending")
-        .map((p: any) => ({
-          id: p.id,
-          home_team: p.home_team,
-          away_team: p.away_team,
-          league: p.league,
-          kickoff: p.kickoff,
-          market: p.market,
-          selection: p.selection,
-          odds: Number(p.odds),
-          confidence: p.confidence,
-          status: p.status,
-        }))
-    ),
-    
-    // 10-Odds picks (from pending slates, flattened)
-    ...pendingTenOddsSlates.flatMap((slate: any) => 
-      slate.picks
-        .filter((p: any) => p.status === "pending")
-        .map((p: any) => ({
-          id: p.id,
-          home_team: p.home_team,
-          away_team: p.away_team,
-          league: p.league,
-          kickoff: p.kickoff,
-          market: p.market,
-          selection: p.selection,
-          odds: Number(p.odds),
-          confidence: p.confidence,
-          status: p.status,
-        }))
-    ),
-  ];
+  // ONLY daily picks for manual settlement (not ACC or 10-Odds)
+  const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
-  // Check if admin is already authenticated and load session expiry
+  // Check admin auth
   useEffect(() => {
     const checkAuth = async () => {
       const authenticated = await isAdminAuthenticated();
       setIsAuthorized(authenticated);
       
       if (authenticated) {
-        // Load session expiry from sessionStorage
         const storedExpiry = sessionStorage.getItem('admin_session_expiry');
         if (storedExpiry) {
           const expiryTime = parseInt(storedExpiry, 10);
@@ -157,22 +103,20 @@ function AdminPage() {
           if (remaining > 0) {
             setTimeRemaining(remaining);
           } else {
-            // Session expired
             setIsAuthorized(false);
             sessionStorage.removeItem('admin_session_expiry');
           }
         } else {
-          // No stored expiry, set new one (5 minutes from now)
-          const expiryTime = Date.now() + (300 * 1000);
+          const expiryTime = Date.now() + (420 * 1000); // 7 minutes
           sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
-          setTimeRemaining(300);
+          setTimeRemaining(420);
         }
       }
     };
     checkAuth();
   }, []);
 
-  // Fetch active users every 10 seconds
+  // Fetch active users
   useEffect(() => {
     if (!isAuthorized) return;
     
@@ -182,13 +126,13 @@ function AdminPage() {
       setUserCount(sessions.length);
     };
     
-    fetchUsers(); // Initial fetch
-    const interval = setInterval(fetchUsers, 10000); // Every 10 seconds
+    fetchUsers();
+    const interval = setInterval(fetchUsers, 10000);
     
     return () => clearInterval(interval);
   }, [isAuthorized]);
 
-  // Session countdown timer (synced with sessionStorage)
+  // Session countdown
   useEffect(() => {
     if (!isAuthorized) return;
 
@@ -206,37 +150,14 @@ function AdminPage() {
       setTimeRemaining(remaining);
 
       if (remaining <= 0) {
-        // Session expired
         setIsAuthorized(false);
         sessionStorage.removeItem('admin_session_expiry');
         clearInterval(timer);
-      } else if (remaining === 60) {
-        // Show warning at 1 minute remaining
-        setShowWarning(true);
       }
     }, 1000);
 
     return () => clearInterval(timer);
   }, [isAuthorized]);
-
-  const handleExtendSession = async () => {
-    try {
-      const response = await fetch("/api/admin-auth", {
-        method: "PATCH",
-        credentials: "include",
-      });
-
-      if (response.ok) {
-        // Extend by 2 minutes from now
-        const newExpiry = Date.now() + (120 * 1000);
-        sessionStorage.setItem('admin_session_expiry', newExpiry.toString());
-        setTimeRemaining(120);
-        setShowWarning(false);
-      }
-    } catch (error) {
-      console.error("Failed to extend session:", error);
-    }
-  };
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -247,10 +168,9 @@ function AdminPage() {
   const handlePinSubmit = async () => {
     const verified = await verifyAdminPin(pin);
     if (verified) {
-      // Set session expiry (5 minutes from now)
-      const expiryTime = Date.now() + (300 * 1000);
+      const expiryTime = Date.now() + (420 * 1000); // 7 minutes
       sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
-      setTimeRemaining(300);
+      setTimeRemaining(420);
       setIsAuthorized(true);
       setPinError("");
     } else {
@@ -270,12 +190,9 @@ function AdminPage() {
     setMessage(null);
 
     try {
-      // Use REST API endpoint instead of server function
       const response = await fetch("/api/settle-pick", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pickId: selectedPick.id,
           status: status,
@@ -287,7 +204,7 @@ function AdminPage() {
 
       if (result.success) {
         setMessage(`Pick settled as ${status.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
-        setFinalTotal(""); // Clear the input
+        setFinalTotal("");
         setTimeout(() => window.location.reload(), 1500);
       } else {
         setError(result.error || "Settlement failed");
@@ -341,7 +258,7 @@ function AdminPage() {
     }
   };
 
-  // Show PIN entry if not authorized
+  // PIN entry screen
   if (!isAuthorized) {
     return (
       <div className="flex min-h-screen items-center justify-center p-8">
@@ -380,7 +297,7 @@ function AdminPage() {
                 <p className="mt-3 text-center text-sm text-destructive">{pinError}</p>
               )}
               <p className="mt-4 text-center text-xs text-muted-foreground">
-                Session expires after 5 minutes of inactivity
+                Session expires after 7 minutes of inactivity
               </p>
             </div>
           </div>
@@ -391,510 +308,475 @@ function AdminPage() {
 
   return (
     <div className="min-h-screen p-4 sm:p-6 lg:p-8">
-      <header className="mb-6 sm:mb-9">
+      {/* Header */}
+      <header className="mb-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
-            <p className="text-sm sm:text-base text-muted-foreground">
-              Manage predictions, settle games, and view active users
+            <p className="text-sm text-muted-foreground">
+              Manage predictions, settle games, and track performance
             </p>
           </div>
           <div className="text-right">
             <p className="text-sm text-muted-foreground">Session expires in</p>
-            <p className={`text-2xl font-bold ${timeRemaining <= 60 ? "text-destructive" : "text-[#10B981]"}`}>
+            <p className={`text-2xl font-bold ${timeRemaining <= 120 ? "text-destructive" : "text-[#10B981]"}`}>
               {formatTime(timeRemaining)}
             </p>
           </div>
         </div>
       </header>
 
-      {/* Session Warning */}
-      {showWarning && (
-        <div className="mb-6 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-4 shadow-lg">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">⚠️</span>
-              <div>
-                <p className="font-semibold text-amber-600 dark:text-amber-500">
-                  Session Expiring Soon!
-                </p>
-                <p className="text-sm text-amber-600/80 dark:text-amber-500/80">
-                  Your session will expire in {formatTime(timeRemaining)}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleExtendSession}
-              className="rounded-lg border-2 border-amber-500 bg-amber-500/20 px-4 py-2 font-semibold text-amber-600 transition-colors hover:bg-amber-500/30 dark:text-amber-500"
-            >
-              Extend +2 min
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Active Users Box */}
-      <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-        <div className="flex items-center gap-2 sm:gap-3 mb-4">
-          <Users className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981]" />
-          <h2 className="text-lg sm:text-xl font-bold text-foreground">Active Users</h2>
+      {/* Active Users */}
+      <section className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
+        <div className="flex items-center gap-3 mb-3">
+          <Users className="h-5 w-5 text-[#10B981]" />
+          <h2 className="text-lg font-bold text-foreground">Active Users</h2>
         </div>
         
-        <div className="rounded-xl sm:rounded-2xl border border-border bg-secondary/40 p-4 sm:p-6">
-          <div className="text-center">
-            <p className="text-4xl sm:text-5xl font-bold text-[#10B981]">{userCount}</p>
-            <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
-              {userCount === 1 ? "User" : "Users"} Online
-            </p>
+        <div className="flex items-center justify-between rounded-xl border border-border bg-secondary/40 p-4">
+          <div>
+            <p className="text-3xl font-bold text-[#10B981]">{userCount}</p>
+            <p className="text-xs text-muted-foreground">{userCount === 1 ? "User" : "Users"} Online</p>
           </div>
-          
           {activeUsers.length > 0 && (
-            <div className="mt-4 sm:mt-6 space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Last Logins:</p>
-              {activeUsers.slice(0, 5).map((session, idx) => (
-                <div key={session.session_id} className="flex items-center justify-between rounded-lg border border-border bg-secondary/20 p-2 sm:p-3">
-                  <span className="text-xs sm:text-sm text-foreground">Session {idx + 1}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {new Date(session.last_seen).toLocaleTimeString()}
-                  </span>
-                </div>
-              ))}
+            <div className="text-right text-xs text-muted-foreground">
+              Last: {new Date(activeUsers[0].last_seen).toLocaleTimeString()}
             </div>
           )}
         </div>
       </section>
 
-      {/* Manual Settlement Section */}
-      <section className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-        <h2 className="text-lg sm:text-xl font-bold text-foreground">Manual Game Settlement</h2>
-        <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
-          Settle pending games manually to conserve API credits.
-        </p>
+      {/* TABS */}
+      <Tabs defaultValue="daily" className="w-full">
+        <TabsList className="grid w-full grid-cols-4 mb-6">
+          <TabsTrigger value="daily" className="flex items-center gap-2">
+            <Target className="h-4 w-4" />
+            <span className="hidden sm:inline">Daily Pick</span>
+            <span className="sm:hidden">Daily</span>
+          </TabsTrigger>
+          <TabsTrigger value="acc" className="flex items-center gap-2">
+            <Flame className="h-4 w-4" />
+            <span className="hidden sm:inline">ACC Slate</span>
+            <span className="sm:hidden">ACC</span>
+          </TabsTrigger>
+          <TabsTrigger value="ten-odds" className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4" />
+            <span className="hidden sm:inline">10-Odds</span>
+            <span className="sm:hidden">10x</span>
+          </TabsTrigger>
+          <TabsTrigger value="trackers" className="flex items-center gap-2">
+            <Shield className="h-4 w-4" />
+            <span className="hidden sm:inline">Trackers</span>
+            <span className="sm:hidden">Track</span>
+          </TabsTrigger>
+        </TabsList>
 
-        {pendingPicks.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            No pending games to settle
-          </div>
-        ) : (
-          <div className="mt-6 space-y-4">
-            {/* Pending Picks List */}
-            <div>
-              <Label className="text-sm font-semibold text-foreground">Select Game</Label>
-              <div className="mt-2 space-y-2">
-                {pendingPicks.map((pick: Pick) => (
-                  <button
-                    key={pick.id}
-                    onClick={() => setSelectedPick(pick)}
-                    className={`w-full rounded-xl border p-4 text-left transition-colors ${
-                      selectedPick?.id === pick.id
-                        ? "border-[#10B981] bg-[#10B981]/10"
-                        : "border-border bg-secondary/40 hover:bg-secondary/60"
-                    }`}
-                  >
-                    <p className="font-semibold text-foreground">
-                      {pick.away_team} @ {pick.home_team}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {pick.pick_date} · {pick.selection} {Number(pick.line)} @ {Number(pick.odds).toFixed(2)}
-                    </p>
-                  </button>
-                ))}
+        {/* TAB 1: DAILY PICK */}
+        <TabsContent value="daily">
+          <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
+            <h2 className="text-xl font-bold text-foreground">Daily Pick Settlement</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Settle today's 2.0+ odds pick
+            </p>
+
+            {pendingDailyPicks.length === 0 ? (
+              <div className="mt-6 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                No pending daily picks
               </div>
-            </div>
-
-            {/* Settlement Buttons */}
-            {selectedPick && (
-              <div className="space-y-4 rounded-2xl border border-border bg-secondary/20 p-6">
+            ) : (
+              <div className="mt-6 space-y-4">
                 <div>
-                  <h3 className="font-semibold text-foreground">
-                    Settle: {selectedPick.away_team} @ {selectedPick.home_team}
-                  </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {selectedPick.selection} {Number(selectedPick.line)} @ {Number(selectedPick.odds).toFixed(2)}
-                  </p>
+                  <Label className="text-sm font-semibold text-foreground">Select Game</Label>
+                  <div className="mt-2 space-y-2">
+                    {pendingDailyPicks.map((pick: Pick) => (
+                      <button
+                        key={pick.id}
+                        onClick={() => setSelectedPick(pick)}
+                        className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                          selectedPick?.id === pick.id
+                            ? "border-[#10B981] bg-[#10B981]/10"
+                            : "border-border bg-secondary/40 hover:bg-secondary/60"
+                        }`}
+                      >
+                        <p className="font-semibold text-foreground">
+                          {pick.away_team} @ {pick.home_team}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {pick.pick_date} · {pick.selection} {Number(pick.line)} @ {Number(pick.odds).toFixed(2)}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Final Total Input */}
-                <div>
-                  <Label htmlFor="finalTotal" className="text-sm font-medium text-foreground">
-                    Final Total (optional)
-                  </Label>
-                  <Input
-                    id="finalTotal"
-                    type="number"
-                    step="0.5"
-                    placeholder="e.g., 4.5"
-                    value={finalTotal}
-                    onChange={(e) => setFinalTotal(e.target.value)}
-                    className="mt-2"
-                  />
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Enter the final total for this game (for display purposes)
-                  </p>
-                </div>
+                {selectedPick && (
+                  <div className="space-y-4 rounded-2xl border border-border bg-secondary/20 p-6">
+                    <div>
+                      <h3 className="font-semibold text-foreground">
+                        Settle: {selectedPick.away_team} @ {selectedPick.home_team}
+                      </h3>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {selectedPick.selection} {Number(selectedPick.line)} @ {Number(selectedPick.odds).toFixed(2)}
+                      </p>
+                    </div>
 
-                {/* Settlement Buttons - Like daily-2-odds */}
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <button
-                    onClick={() => handleSettlement("won")}
-                    disabled={settling}
-                    className="flex-1 rounded-xl border-2 border-success bg-success/10 px-6 py-4 font-semibold text-success transition-all hover:bg-success/20 disabled:opacity-50"
-                  >
-                    ✅ Won
-                  </button>
-                  <button
-                    onClick={() => handleSettlement("lost")}
-                    disabled={settling}
-                    className="flex-1 rounded-xl border-2 border-destructive bg-destructive/10 px-6 py-4 font-semibold text-destructive transition-all hover:bg-destructive/20 disabled:opacity-50"
-                  >
-                    ❌ Lost
-                  </button>
-                  <button
-                    onClick={() => handleSettlement("void")}
-                    disabled={settling}
-                    className="flex-1 rounded-xl border-2 border-border bg-muted px-6 py-4 font-semibold text-muted-foreground transition-all hover:bg-muted/80 disabled:opacity-50"
-                  >
-                    ⚪ Void
-                  </button>
-                </div>
+                    <div>
+                      <Label htmlFor="finalTotal" className="text-sm font-medium text-foreground">
+                        Final Total (optional)
+                      </Label>
+                      <Input
+                        id="finalTotal"
+                        type="number"
+                        step="0.5"
+                        placeholder="e.g., 4.5"
+                        value={finalTotal}
+                        onChange={(e) => setFinalTotal(e.target.value)}
+                        className="mt-2"
+                      />
+                    </div>
 
-                {settling && (
-                  <p className="text-center text-sm text-muted-foreground">
-                    Settling pick...
-                  </p>
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <button
+                        onClick={() => handleSettlement("won")}
+                        disabled={settling}
+                        className="flex-1 rounded-xl border-2 border-success bg-success/10 px-6 py-4 font-semibold text-success transition-all hover:bg-success/20 disabled:opacity-50"
+                      >
+                        ✅ Won
+                      </button>
+                      <button
+                        onClick={() => handleSettlement("lost")}
+                        disabled={settling}
+                        className="flex-1 rounded-xl border-2 border-destructive bg-destructive/10 px-6 py-4 font-semibold text-destructive transition-all hover:bg-destructive/20 disabled:opacity-50"
+                      >
+                        ❌ Lost
+                      </button>
+                      <button
+                        onClick={() => handleSettlement("void")}
+                        disabled={settling}
+                        className="flex-1 rounded-xl border-2 border-border bg-muted px-6 py-4 font-semibold text-muted-foreground transition-all hover:bg-muted/80 disabled:opacity-50"
+                      >
+                        ⚪ Void
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
-          </div>
-        )}
 
-        {/* Messages */}
-        {message && (
-          <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
-            ✅ {message}
-          </div>
-        )}
+            {message && (
+              <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+                ✅ {message}
+              </div>
+            )}
+            {error && (
+              <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+                ❌ {error}
+              </div>
+            )}
+          </section>
+        </TabsContent>
 
-        {error && (
-          <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
-            ❌ {error}
-          </div>
-        )}
-      </section>
-
-      {/* ACC Slate Settlement - ALL PENDING SLATES */}
-      {pendingAccSlates && pendingAccSlates.length > 0 && pendingAccSlates.map((accData: any) => (
-        <section key={accData.slate.id} className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-          <h2 className="text-lg sm:text-xl font-bold text-foreground">
-            ACC Slate Settlement - {new Date(accData.slate.slate_date).toLocaleDateString()}
-          </h2>
-          <p className="mt-2 text-xs sm:text-sm text-muted-foreground">
-            Settle today's ACC slate (ALL picks must win for slate to win, 1 loss = slate lost)
-          </p>
-
-          <div className="mt-6 space-y-4">
-            {/* ACC Picks */}
-            {accData.picks.map((pick: any, index: number) => (
-              <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4 sm:p-5">
-                {/* Pick Number */}
-                <div className="mb-3">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Pick {index + 1}
-                  </span>
-                </div>
-
-                {/* Team Names - Bigger & Bolder */}
-                <h3 className="text-lg sm:text-xl font-bold text-foreground mb-3">
-                  {pick.home_team} vs {pick.away_team}
-                </h3>
-
-                {/* League */}
-                <p className="text-xs text-muted-foreground mb-3">
-                  {pick.league}
+        {/* TAB 2: ACC SLATE */}
+        <TabsContent value="acc">
+          {pendingAccSlates && pendingAccSlates.length > 0 ? (
+            pendingAccSlates.map((accData: any) => (
+              <section key={accData.slate.id} className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
+                <h2 className="text-xl font-bold text-foreground">
+                  ACC Slate - {new Date(accData.slate.slate_date).toLocaleDateString()}
+                </h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  ALL picks must win for slate to win
                 </p>
 
-                {/* Prediction - Bright Green, Stands Out */}
-                <div className="mb-3 rounded-xl bg-[#10B981]/20 border-2 border-[#10B981] p-3">
-                  <p className="text-sm font-bold text-[#10B981]">
-                    {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
-                  </p>
-                </div>
+                <div className="mt-6 space-y-4">
+                  {accData.picks.map((pick: any, index: number) => (
+                    <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4">
+                      <div className="mb-3">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          Pick {index + 1}
+                        </span>
+                      </div>
 
-                {/* Confidence */}
-                <p className="text-xs text-muted-foreground mb-4">
-                  Confidence: {pick.confidence}%
-                </p>
-                
-                {/* Result Dropdown */}
-                <div>
-                  <Label>Result</Label>
-                  <Select 
-                    value={accPickResults[pick.id] || ""} 
-                    onValueChange={(value) => setAccPickResults(prev => ({ ...prev, [pick.id]: value }))}
-                  >
-                    <SelectTrigger className="mt-2">
-                      <SelectValue placeholder="Select result..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="won">Won ✅</SelectItem>
-                      <SelectItem value="lost">Lost ❌</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            ))}
+                      <h3 className="text-lg font-bold text-foreground mb-2">
+                        {pick.home_team} vs {pick.away_team}
+                      </h3>
 
-            {/* Settle Button */}
-            <button
-              onClick={async () => {
-                const allPicks = accData.picks;
-                const allSettled = allPicks.every((p: any) => accPickResults[p.id]);
-                
-                if (!allSettled) {
-                  setError("Please settle all picks before submitting");
-                  return;
-                }
+                      <p className="text-xs text-muted-foreground mb-3">{pick.league}</p>
 
-                setSettlingAcc(true);
-                setError(null);
-                setMessage(null);
+                      <div className="mb-3 rounded-xl bg-[#10B981]/20 border-2 border-[#10B981] p-3">
+                        <p className="text-sm font-bold text-[#10B981]">
+                          {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                        </p>
+                      </div>
 
-                try {
-                  // Check if ANY pick lost
-                  const anyLost = allPicks.some((p: any) => accPickResults[p.id] === "lost");
-                  const slateStatus = anyLost ? "lost" : "won";
-
-                  // Use REST API endpoint for ACC settlement
-                  const response = await fetch("/api/settle-acc", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      slateId: accData.slate.id,
-                      slateStatus,
-                      pickResults: allPicks.map((p: any) => ({
-                        pickId: p.id,
-                        status: accPickResults[p.id],
-                      })),
-                    }),
-                  });
-
-                  const result = await response.json();
-
-                  if (result.success) {
-                    setMessage(`ACC Slate settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
-                    setTimeout(() => window.location.reload(), 1500);
-                  } else {
-                    setError(result.error || "Settlement failed");
-                  }
-                } catch (err: any) {
-                  console.error("ACC settlement error:", err);
-                  setError(err.message || "Settlement failed");
-                } finally {
-                  setSettlingAcc(false);
-                }
-              }}
-              disabled={settlingAcc || !accData.picks.every((p: any) => accPickResults[p.id])}
-              className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
-            >
-              {settlingAcc ? "Settling..." : "💾 Settle ACC Slate"}
-            </button>
-          </div>
-
-          {/* Messages */}
-          {message && (
-            <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
-              ✅ {message}
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
-              ❌ {error}
-            </div>
-          )}
-        </section>
-      ))}
-
-      {/* 10-Odds Slate Settlement - ALL PENDING SLATES */}
-      {pendingTenOddsSlates && pendingTenOddsSlates.length > 0 && pendingTenOddsSlates.map((tenOddsData: any) => (
-        <section key={tenOddsData.slate.id} className="mb-6 sm:mb-8 rounded-2xl sm:rounded-3xl border border-purple-500/50 bg-card p-4 sm:p-6 lg:p-8 shadow-lg">
-          <h2 className="text-lg sm:text-xl font-bold text-foreground">
-            10-Odds Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
-          </h2>
-          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-            {tenOddsData.picks.length} picks • {Number(tenOddsData.slate.total_odds).toFixed(2)} total odds
-          </p>
-
-          {/* Individual Picks */}
-          <div className="mt-4 sm:mt-6 space-y-3 sm:space-y-4">
-            {tenOddsData.picks.map((pick: any, index: number) => (
-              <div
-                key={pick.id}
-                className="overflow-hidden rounded-xl border border-border bg-secondary/20 p-3 sm:p-4"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Pick {index + 1}
-                    </p>
-                    <p className="mt-1 font-semibold text-foreground text-sm sm:text-base">
-                      {pick.home_team} vs {pick.away_team}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">{pick.league}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-                      <span className="rounded-full border border-border bg-secondary px-2 py-0.5 sm:px-3 sm:py-1">
-                        {pick.market}: {pick.selection}
-                      </span>
-                      <span className="font-mono font-semibold text-purple-600">
-                        {Number(pick.odds).toFixed(2)}
-                      </span>
+                      <div>
+                        <Label>Result</Label>
+                        <Select 
+                          value={accPickResults[pick.id] || ""} 
+                          onValueChange={(value) => setAccPickResults(prev => ({ ...prev, [pick.id]: value }))}
+                        >
+                          <SelectTrigger className="mt-2">
+                            <SelectValue placeholder="Select result..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="won">Won ✅</SelectItem>
+                            <SelectItem value="lost">Lost ❌</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
-                  </div>
+                  ))}
 
-                  <div className="shrink-0">
-                    <Label className="block text-xs font-semibold text-muted-foreground mb-1 sm:mb-2 whitespace-nowrap">
-                      Result
-                    </Label>
-                    <Select
-                      value={tenOddsPickResults[pick.id] || ""}
-                      onValueChange={(value) =>
-                        setTenOddsPickResults((prev) => ({ ...prev, [pick.id]: value }))
-                      }
-                    >
-                      <SelectTrigger className="w-full sm:w-32 text-xs sm:text-sm h-8 sm:h-10">
-                        <SelectValue placeholder="Choose" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="won">✓ Won</SelectItem>
-                        <SelectItem value="lost">✗ Lost</SelectItem>
-                        <SelectItem value="void">⊘ Void</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Settle Button */}
-          <div className="mt-4 sm:mt-6">
-            <button
-              onClick={async () => {
-                setSettlingTenOdds(true);
-                setMessage(null);
-                setError(null);
-
-                const allPicks = tenOddsData.picks;
-
-                try {
-                  // Check if ANY pick lost or void
-                  const anyLost = allPicks.some((p: any) => tenOddsPickResults[p.id] === "lost");
-                  const anyVoid = allPicks.some((p: any) => tenOddsPickResults[p.id] === "void");
-                  
-                  // If any pick lost or void, whole slate is lost
-                  const slateStatus = (anyLost || anyVoid) ? "lost" : "won";
-
-                  // Create settle API endpoint
-                  const response = await fetch("/api/settle-ten-odds", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      slateId: tenOddsData.slate.id,
-                      slateStatus,
-                      pickResults: allPicks.map((p: any) => ({
-                        pickId: p.id,
-                        status: tenOddsPickResults[p.id],
-                      })),
-                    }),
-                  });
-
-                  const result = await response.json();
-
-                  if (result.success) {
-                    setMessage(`10-Odds Slate settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
-                    setTimeout(() => window.location.reload(), 1500);
-                  } else {
-                    setError(result.error || "Settlement failed");
-                  }
-                } catch (err: any) {
-                  console.error("10-Odds settlement error:", err);
-                  setError(err.message || "Settlement failed");
-                } finally {
-                  setSettlingTenOdds(false);
-                }
-              }}
-              disabled={settlingTenOdds || !tenOddsData.picks.every((p: any) => tenOddsPickResults[p.id])}
-              className="w-full rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-600/90 disabled:opacity-50"
-            >
-              {settlingTenOdds ? "Settling..." : "💾 Settle 10-Odds Slate"}
-            </button>
-          </div>
-
-          {/* Messages */}
-          {message && (
-            <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
-              ✅ {message}
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
-              ❌ {error}
-            </div>
-          )}
-        </section>
-      ))}
-
-      {/* Edidangle Tracker Management */}
-      <section className="mt-6 sm:mt-8 rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <h2 className="text-base sm:text-lg font-bold text-foreground">Edidangle Trackers</h2>
-        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-          Manage all Edidangle progressive stake trackers
-        </p>
-
-        {edidangleTrackers.length === 0 ? (
-          <div className="mt-4 sm:mt-6 rounded-lg border border-dashed border-border p-6 sm:p-8 text-center">
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              No Edidangle trackers created yet
-            </p>
-          </div>
-        ) : (
-          <div className="mt-4 sm:mt-6 space-y-3">
-            {edidangleTrackers.map((tracker: EdidangleTracker) => {
-              const profitLoss = Number(tracker.total_profit);
-              const isProfit = profitLoss >= 0;
-              
-              return (
-                <div
-                  key={tracker.id}
-                  className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-foreground text-sm sm:text-base truncate">{tracker.name}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
-                      <span className="whitespace-nowrap">₦{Number(tracker.current_bankroll).toLocaleString()}</span>
-                      <span className={`whitespace-nowrap ${isProfit ? "text-success" : "text-destructive"}`}>
-                        {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
-                      </span>
-                      <span className="whitespace-nowrap">Level {tracker.current_level}</span>
-                      <span className="whitespace-nowrap">{tracker.total_bets} bets</span>
-                      <span className="whitespace-nowrap">{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
-                    </div>
-                  </div>
                   <button
-                    onClick={() => setEdidangleTrackerToDelete(tracker)}
-                    className="w-full sm:w-auto shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs sm:text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                    onClick={async () => {
+                      const allPicks = accData.picks;
+                      const allSettled = allPicks.every((p: any) => accPickResults[p.id]);
+                      
+                      if (!allSettled) {
+                        setError("Please settle all picks");
+                        return;
+                      }
+
+                      setSettlingAcc(true);
+                      setError(null);
+                      setMessage(null);
+
+                      try {
+                        const anyLost = allPicks.some((p: any) => accPickResults[p.id] === "lost");
+                        const slateStatus = anyLost ? "lost" : "won";
+
+                        const response = await fetch("/api/settle-acc", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            slateId: accData.slate.id,
+                            slateStatus,
+                            pickResults: allPicks.map((p: any) => ({
+                              pickId: p.id,
+                              status: accPickResults[p.id],
+                            })),
+                          }),
+                        });
+
+                        const result = await response.json();
+
+                        if (result.success) {
+                          setMessage(`ACC settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                          setTimeout(() => window.location.reload(), 1500);
+                        } else {
+                          setError(result.error || "Settlement failed");
+                        }
+                      } catch (err: any) {
+                        setError(err.message || "Settlement failed");
+                      } finally {
+                        setSettlingAcc(false);
+                      }
+                    }}
+                    disabled={settlingAcc || !accData.picks.every((p: any) => accPickResults[p.id])}
+                    className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
                   >
-                    Delete
+                    {settlingAcc ? "Settling..." : "Settle ACC Slate"}
                   </button>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
-      {/* Delete Edidangle Tracker Confirmation Dialog */}
+                {message && (
+                  <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+                    ✅ {message}
+                  </div>
+                )}
+                {error && (
+                  <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+                    ❌ {error}
+                  </div>
+                )}
+              </section>
+            ))
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+              No pending ACC slates
+            </div>
+          )}
+        </TabsContent>
+
+        {/* TAB 3: 10-ODDS SLATE */}
+        <TabsContent value="ten-odds">
+          {pendingTenOddsSlates && pendingTenOddsSlates.length > 0 ? (
+            pendingTenOddsSlates.map((tenOddsData: any) => (
+              <section key={tenOddsData.slate.id} className="rounded-2xl border border-purple-500/50 bg-card p-4 sm:p-6 shadow-lg">
+                <h2 className="text-xl font-bold text-foreground">
+                  10-Odds Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {tenOddsData.picks.length} picks • {Number(tenOddsData.slate.total_odds).toFixed(2)} total odds
+                </p>
+
+                <div className="mt-6 space-y-3">
+                  {tenOddsData.picks.map((pick: any, index: number) => (
+                    <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex-1">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Pick {index + 1}
+                          </p>
+                          <p className="mt-1 font-semibold text-foreground">
+                            {pick.home_team} vs {pick.away_team}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{pick.league}</p>
+                          <div className="mt-2 flex items-center gap-2 text-sm">
+                            <span className="rounded-full border border-border bg-secondary px-3 py-1">
+                              {pick.market}: {pick.selection}
+                            </span>
+                            <span className="font-mono font-semibold text-purple-600">
+                              {Number(pick.odds).toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          <Label className="block text-xs font-semibold text-muted-foreground mb-2">
+                            Result
+                          </Label>
+                          <Select
+                            value={tenOddsPickResults[pick.id] || ""}
+                            onValueChange={(value) =>
+                              setTenOddsPickResults((prev) => ({ ...prev, [pick.id]: value }))
+                            }
+                          >
+                            <SelectTrigger className="w-32">
+                              <SelectValue placeholder="Choose" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="won">✓ Won</SelectItem>
+                              <SelectItem value="lost">✗ Lost</SelectItem>
+                              <SelectItem value="void">⊘ Void</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-6">
+                  <button
+                    onClick={async () => {
+                      setSettlingTenOdds(true);
+                      setMessage(null);
+                      setError(null);
+
+                      const allPicks = tenOddsData.picks;
+
+                      try {
+                        const anyLost = allPicks.some((p: any) => tenOddsPickResults[p.id] === "lost");
+                        const anyVoid = allPicks.some((p: any) => tenOddsPickResults[p.id] === "void");
+                        const slateStatus = (anyLost || anyVoid) ? "lost" : "won";
+
+                        const response = await fetch("/api/settle-ten-odds", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            slateId: tenOddsData.slate.id,
+                            slateStatus,
+                            pickResults: allPicks.map((p: any) => ({
+                              pickId: p.id,
+                              status: tenOddsPickResults[p.id],
+                            })),
+                          }),
+                        });
+
+                        const result = await response.json();
+
+                        if (result.success) {
+                          setMessage(`10-Odds settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                          setTimeout(() => window.location.reload(), 1500);
+                        } else {
+                          setError(result.error || "Settlement failed");
+                        }
+                      } catch (err: any) {
+                        setError(err.message || "Settlement failed");
+                      } finally {
+                        setSettlingTenOdds(false);
+                      }
+                    }}
+                    disabled={settlingTenOdds || !tenOddsData.picks.every((p: any) => tenOddsPickResults[p.id])}
+                    className="w-full rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-600/90 disabled:opacity-50"
+                  >
+                    {settlingTenOdds ? "Settling..." : "Settle 10-Odds Slate"}
+                  </button>
+                </div>
+
+                {message && (
+                  <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+                    ✅ {message}
+                  </div>
+                )}
+                {error && (
+                  <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+                    ❌ {error}
+                  </div>
+                )}
+              </section>
+            ))
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+              No pending 10-Odds slates
+            </div>
+          )}
+        </TabsContent>
+
+        {/* TAB 4: TRACKERS */}
+        <TabsContent value="trackers">
+          <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
+            <h2 className="text-lg font-bold text-foreground">Edidangle Trackers</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage progressive stake trackers
+            </p>
+
+            {edidangleTrackers.length === 0 ? (
+              <div className="mt-6 rounded-lg border border-dashed border-border p-8 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No trackers created yet
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 space-y-3">
+                {edidangleTrackers.map((tracker: EdidangleTracker) => {
+                  const profitLoss = Number(tracker.total_profit);
+                  const isProfit = profitLoss >= 0;
+                  
+                  return (
+                    <div
+                      key={tracker.id}
+                      className="flex flex-col gap-3 rounded-lg border border-border bg-secondary/20 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex-1">
+                        <p className="font-semibold text-foreground">{tracker.name}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                          <span>₦{Number(tracker.current_bankroll).toLocaleString()}</span>
+                          <span className={isProfit ? "text-success" : "text-destructive"}>
+                            {isProfit ? "+" : ""}₦{Math.abs(profitLoss).toLocaleString()}
+                          </span>
+                          <span>Level {tracker.current_level}</span>
+                          <span>{tracker.total_bets} bets</span>
+                          <span>{tracker.wins}W-{tracker.losses}L-{tracker.voids}V</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setEdidangleTrackerToDelete(tracker)}
+                        className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </TabsContent>
+      </Tabs>
+
+      {/* Delete Edidangle Tracker Dialog */}
       <AlertDialog open={!!edidangleTrackerToDelete} onOpenChange={(open) => {
         if (!open) {
           setEdidangleTrackerToDelete(null);
@@ -903,20 +785,20 @@ function AdminPage() {
       }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>⚠️ Delete Edidangle Tracker?</AlertDialogTitle>
+            <AlertDialogTitle>⚠️ Delete Tracker?</AlertDialogTitle>
             <AlertDialogDescription className="space-y-3">
               <p>
-                You are about to permanently delete the tracker <strong>"{edidangleTrackerToDelete?.name}"</strong>.
+                Delete tracker <strong>"{edidangleTrackerToDelete?.name}"</strong>?
               </p>
               <p className="text-destructive font-semibold">
-                This action cannot be undone. All bet history will be lost.
+                This action cannot be undone.
               </p>
               <div className="mt-4">
-                <Label htmlFor="edidangle-delete-confirmation" className="text-foreground">
-                  Type the tracker name to confirm:
+                <Label htmlFor="delete-confirmation" className="text-foreground">
+                  Type tracker name to confirm:
                 </Label>
                 <Input
-                  id="edidangle-delete-confirmation"
+                  id="delete-confirmation"
                   value={edidangleDeleteConfirmation}
                   onChange={(e) => setEdidangleDeleteConfirmation(e.target.value)}
                   placeholder={edidangleTrackerToDelete?.name || ""}

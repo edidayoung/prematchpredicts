@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { login } from "@/lib/auth";
+import { verifySitePassword } from "@/lib/site-auth";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
@@ -20,16 +21,22 @@ function LoginPage() {
     setError("");
     setLoading(true);
 
-
-    if (password === "EdidaYG111@@@111") {
-      // Store auth token with timestamp
-      login();
+    try {
+      const isValid = await verifySitePassword(password);
       
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      navigate({ to: "/dashboard" });
-    } else {
-      setError("Incorrect password");
+      if (isValid) {
+        // Store auth token with timestamp
+        login();
+        
+        await new Promise(resolve => setTimeout(resolve, 800));
+        
+        navigate({ to: "/dashboard" });
+      } else {
+        setError("Incorrect password");
+        setLoading(false);
+      }
+    } catch (err) {
+      setError("Authentication failed. Please try again.");
       setLoading(false);
     }
   };

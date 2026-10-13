@@ -1,48 +1,61 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createHash } from "crypto";
 
-// Hash the PIN server-side (store this hash, never the plain PIN)
-// To generate: echo -n "225588" | sha256sum
-const ADMIN_PIN_HASH = "d57db24fdd370321b60666c7ec59ab8a46d13bab67ab98acc2247cb240dfedda"; // SHA256 of "005533"
-const SESSION_DURATION = 5 * 60 * 1000; // 5 minutes
+// To generate: echo -n "your_text" | sha256sum
+const ADMIN_PIN_HASH = "d57db24fdd370321b60666c7ec59ab8a46d13bab67ab98acc2247cb240dfedda"; // SHA256 of admin PIN
+const SITE_PASSWORD_HASH = "206d19a2309f844e043aef621e15265189fcc80fbd6a51616524f48245d2c17b"; // SHA256 of site password
+const ADMIN_SESSION_DURATION = 7 * 60 * 1000; // 7 minutes
+const SITE_SESSION_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 
-function hashPin(pin: string): string {
-  return createHash("sha256").update(pin).digest("hex");
+function hashPassword(password: string): string {
+  return createHash("sha256").update(password).digest("hex");
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method === "POST") {
-    // VERIFY PIN
-    const { pin } = req.body;
+  // Check if we're in production (HTTPS) or localhost (HTTP)
+  const isProduction = process.env.NODE_ENV === "production" || req.headers.host?.includes("vercel.app");
+  const secureFlag = isProduction ? "Secure;" : "";
 
-    if (!pin) {
-      return res.status(400).json({ error: "PIN required" });
+  // Determine if this is admin or site auth based on query param
+  const authType = (req.query.type as string) || "admin"; // default to admin for backward compatibility
+  const isAdmin = authType === "admin";
+  const cookieName = isAdmin ? "admin_session" : "site_session";
+  const passwordHash = isAdmin ? ADMIN_PIN_HASH : SITE_PASSWORD_HASH;
+  const sessionDuration = isAdmin ? ADMIN_SESSION_DURATION : SITE_SESSION_DURATION;
+
+  if (req.method === "POST") {
+    // VERIFY PIN/PASSWORD
+    const { pin, password } = req.body;
+    const inputValue = isAdmin ? pin : password;
+
+    if (!inputValue) {
+      return res.status(400).json({ error: `${isAdmin ? "PIN" : "Password"} required` });
     }
 
-    const hashedInput = hashPin(pin);
+    const hashedInput = hashPassword(inputValue);
 
-    if (hashedInput === ADMIN_PIN_HASH) {
+    if (hashedInput === passwordHash) {
       // Create secure session token
       const sessionToken = createHash("sha256")
         .update(`${Date.now()}_${Math.random()}`)
         .digest("hex");
 
-      // Store in HTTP-only cookie
+      // Store in HTTP-only cookie (Secure only in production)
       res.setHeader(
         "Set-Cookie",
-        `admin_session=${sessionToken}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_DURATION / 1000}`
+        `${cookieName}=${sessionToken}; HttpOnly; ${secureFlag} SameSite=Strict; Path=/; Max-Age=${sessionDuration / 1000}`
       );
 
       return res.status(200).json({ success: true });
     } else {
-      return res.status(401).json({ error: "Incorrect PIN" });
+      return res.status(401).json({ error: `Incorrect ${isAdmin ? "PIN" : "password"}` });
     }
   } else if (req.method === "GET") {
     // CHECK SESSION
     const cookies = req.headers.cookie || "";
     const sessionCookie = cookies
       .split(";")
-      .find((c) => c.trim().startsWith("admin_session="));
+      .find((c) => c.trim().startsWith(`${cookieName}=`));
 
     if (sessionCookie) {
       return res.status(200).json({ authenticated: true });
@@ -53,27 +66,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // LOGOUT
     res.setHeader(
       "Set-Cookie",
-      "admin_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"
+      `${cookieName}=; HttpOnly; ${secureFlag} SameSite=Strict; Path=/; Max-Age=0`
     );
     return res.status(200).json({ success: true });
-  } else if (req.method === "PATCH") {
-    // EXTEND SESSION (add 2 minutes)
-    const cookies = req.headers.cookie || "";
-    const sessionCookie = cookies
-      .split(";")
-      .find((c) => c.trim().startsWith("admin_session="));
-
-    if (sessionCookie) {
-      // Extend by 2 minutes
-      const EXTEND_DURATION = 2 * 60; // 2 minutes in seconds
-      res.setHeader(
-        "Set-Cookie",
-        `${sessionCookie.trim()}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${EXTEND_DURATION}`
-      );
-      return res.status(200).json({ success: true, extended: true });
-    } else {
-      return res.status(401).json({ error: "No active session" });
-    }
   }
 
   return res.status(405).json({ error: "Method not allowed" });
