@@ -107,11 +107,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log(`[MONTE_CARLO] Starting simulation: ${numPaths} paths × ${numFutureBets} bets`);
 
     try {
-      // Fetch historical data since Sept 17, 2026
+      // Fetch historical data since Sept 6, 2026 (model start date)
       const { data: picks, error } = await supabase
         .from("daily_picks")
         .select("pick_date, status, odds, stake")
-        .gte("pick_date", "2026-09-17")
+        .gte("pick_date", "2026-09-06")
         .order("pick_date", { ascending: true });
 
       if (error) {
@@ -211,9 +211,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const probProfitable = (profits.filter((p) => p > 0).length / numPaths) * 100;
       const probROIAbove5 = (rois.filter((r) => r > 5).length / numPaths) * 100;
 
-      // Losing streak probabilities
-      const countStreaks = (n: number) =>
+      // Losing streak statistics
+      const countStreakProbability = (n: number) =>
         (maxLosingStreaks.filter((s) => s >= n).length / numPaths) * 100;
+      
+      const countStreakExpectedTimes = (n: number) => {
+        // Calculate expected number of times this streak appears per 1,000 bets
+        const probability = countStreakProbability(n) / 100;
+        return probability * numPaths; // Total occurrences across all paths
+      };
 
       console.log(`[MONTE_CARLO] ✅ Simulation complete`);
       console.log(`[MONTE_CARLO] Win rate > 50%: ${probWinRateAbove50.toFixed(1)}%`);
@@ -237,10 +243,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         probROIAbove5,
 
         probLosingStreak: {
-          4: countStreaks(4),
-          5: countStreaks(5),
-          6: countStreaks(6),
-          7: countStreaks(7),
+          4: countStreakProbability(4),
+          5: countStreakProbability(5),
+          6: countStreakProbability(6),
+          7: countStreakProbability(7),
+          8: countStreakProbability(8),
+          9: countStreakProbability(9),
+        },
+        
+        expectedStreakTimes: {
+          4: countStreakExpectedTimes(4),
+          5: countStreakExpectedTimes(5),
+          6: countStreakExpectedTimes(6),
+          7: countStreakExpectedTimes(7),
+          8: countStreakExpectedTimes(8),
+          9: countStreakExpectedTimes(9),
         },
 
         maxDrawdownP10: percentile(maxDrawdowns, 10),

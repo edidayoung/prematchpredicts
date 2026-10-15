@@ -37,6 +37,17 @@ export type MonteCarloResult = {
     5: number;
     6: number;
     7: number;
+    8: number;
+    9: number;
+  };
+  
+  expectedStreakTimes: {
+    4: number;
+    5: number;
+    6: number;
+    7: number;
+    8: number;
+    9: number;
   };
   
   // Max drawdown
@@ -51,11 +62,11 @@ export type MonteCarloResult = {
 export const getMonteCarloData = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   
-  // Fetch all picks since model was frozen
+  // Fetch all picks since model was frozen (Sept 6, 2026)
   const { data: picks, error } = await supabaseAdmin
     .from("daily_picks")
     .select("pick_date, status, odds, stake, profit")
-    .gte("pick_date", "2026-09-17")
+    .gte("pick_date", "2026-09-06")
     .order("pick_date", { ascending: true });
   
   if (error) {
@@ -90,7 +101,7 @@ export const getMonteCarloData = createServerFn({ method: "GET" }).handler(async
   const avgOdds = oddsArray.reduce((sum, o) => sum + o, 0) / oddsArray.length;
   const medianOdds = [...oddsArray].sort((a, b) => a - b)[Math.floor(oddsArray.length / 2)] ?? 0;
   
-  console.log(`[MONTE_CARLO] Loaded ${settled.length} settled bets since Sept 17, 2026`);
+  console.log(`[MONTE_CARLO] Loaded ${settled.length} settled bets since Sept 6, 2026`);
   console.log(`[MONTE_CARLO] Win rate: ${winRate.toFixed(1)}% | ROI: ${roi.toFixed(1)}% | Avg odds: ${avgOdds.toFixed(2)}`);
   
   return {
