@@ -311,6 +311,7 @@ export type Database = {
           current_bankroll: number
           base_stake: number
           current_level: number
+          max_level: number
           total_bets: number
           wins: number
           losses: number
@@ -327,6 +328,7 @@ export type Database = {
           current_bankroll: number
           base_stake: number
           current_level?: number
+          max_level?: number
           total_bets?: number
           wins?: number
           losses?: number
@@ -343,6 +345,7 @@ export type Database = {
           current_bankroll?: number
           base_stake?: number
           current_level?: number
+          max_level?: number
           total_bets?: number
           wins?: number
           losses?: number

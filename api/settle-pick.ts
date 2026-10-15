@@ -97,8 +97,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const pickOdds = Number(pick.odds);
 
         for (const tracker of edidangleTrackers) {
-          const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63];
+          const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63, 127, 255];
           const currentLevel = Number(tracker.current_level);
+          const maxLevel = Number(tracker.max_level || 6); // Default to 6 for old trackers
           const baseStake = Number(tracker.base_stake);
           const currentBankroll = Number(tracker.current_bankroll);
           
@@ -136,7 +137,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (status === "won") {
             nextLevel = 1; // Reset to level 1
           } else if (status === "lost") {
-            nextLevel = Math.min(currentLevel + 1, 6); // Advance (max 6)
+            nextLevel = Math.min(currentLevel + 1, maxLevel); // Advance to user's max level
           } else if (status === "void" || status === "push") {
             nextLevel = currentLevel; // Stay at same level
           }

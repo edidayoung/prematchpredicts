@@ -47,11 +47,22 @@ function EdidanglePage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [name, setName] = useState("");
   const [bankroll, setBankroll] = useState("");
+  const [maxLevel, setMaxLevel] = useState<6 | 7 | 8>(6);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
-  const calculatedBase = bankroll ? Math.round(Number(bankroll) / 120) : 0;
-  const levels = [1, 3, 7, 15, 31, 63].map((mult, idx) => ({
+  const LEVEL_MULTIPLIERS: Record<6 | 7 | 8, number[]> = {
+    6: [1, 3, 7, 15, 31, 63],
+    7: [1, 3, 7, 15, 31, 63, 127],
+    8: [1, 3, 7, 15, 31, 63, 127, 255],
+  };
+
+  const multipliers = LEVEL_MULTIPLIERS[maxLevel];
+  const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+  const minBankroll = multiplierSum * 100; // Min base stake is ₦100
+  
+  const calculatedBase = bankroll ? Math.round(Number(bankroll) / multiplierSum) : 0;
+  const levels = multipliers.map((mult, idx) => ({
     level: idx + 1,
     multiplier: mult,
     stake: Math.round(calculatedBase * mult),
@@ -66,8 +77,8 @@ function EdidanglePage() {
       return;
     }
 
-    if (!bankroll || bankrollNum < 12000) {
-      setError("Minimum bankroll is ₦12,000");
+    if (!bankroll || bankrollNum < minBankroll) {
+      setError(`Minimum bankroll for ${maxLevel} levels is ₦${minBankroll.toLocaleString()}`);
       return;
     }
 
@@ -85,6 +96,7 @@ function EdidanglePage() {
           action: "create",
           name: name.trim(),
           startingBankroll: bankrollNum,
+          maxLevel: maxLevel,
         }),
       });
 
@@ -139,15 +151,6 @@ function EdidanglePage() {
             </DialogHeader>
 
             <div className="space-y-4">
-              <Alert>
-                <Info className="w-4 h-4" />
-                <AlertDescription>
-                  <strong>Progressive Doubling Strategy</strong>
-                  <br />
-                  Applies to EVERY daily pick (Today's Pick only). Win = Reset to Level 1. Lose = Move to next level.
-                </AlertDescription>
-              </Alert>
-
               <div className="space-y-2">
                 <Label htmlFor="name">Tracker Name</Label>
                 <Input
@@ -159,18 +162,52 @@ function EdidanglePage() {
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="maxLevel">Maximum Level</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {([6, 7, 8] as const).map((level) => {
+                    const levelMultipliers = LEVEL_MULTIPLIERS[level];
+                    const levelSum = levelMultipliers.reduce((a, b) => a + b, 0);
+                    const levelMin = levelSum * 100;
+                    
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setMaxLevel(level)}
+                        className={`p-3 rounded-lg border-2 transition-all ${
+                          maxLevel === level
+                            ? "border-primary bg-primary/10"
+                            : "border-border hover:border-primary/50"
+                        }`}
+                      >
+                        <div className="text-center">
+                          <div className="text-xl font-bold">{level} Levels</div>
+                          <div className="text-xs text-muted-foreground mt-1">
+                            Min: ₦{(levelMin / 1000).toFixed(0)}k
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Choose how many progressive levels you want. More levels = Lower risk, higher minimum bankroll.
+                </p>
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="bankroll">Starting Bankroll (₦)</Label>
                 <Input
                   id="bankroll"
                   type="number"
-                  min="12000"
+                  min={minBankroll}
                   step="1000"
-                  placeholder="Minimum ₦12,000"
+                  placeholder={`Minimum ₦${minBankroll.toLocaleString()}`}
                   value={bankroll}
                   onChange={(e) => setBankroll(e.target.value)}
                 />
                 <p className="text-sm text-muted-foreground">
-                  Minimum: ₦12,000 • Your bankroll must support 6 betting levels
+                  Minimum: ₦{minBankroll.toLocaleString()} • Your bankroll must support {maxLevel} betting levels
                 </p>
               </div>
 
@@ -182,7 +219,7 @@ function EdidanglePage() {
                   </div>
 
                   <div className="space-y-2">
-                    <p className="text-sm font-medium">Your 6 Betting Levels:</p>
+                    <p className="text-sm font-medium">Your {maxLevel} Betting Levels:</p>
                     <div className="grid grid-cols-2 gap-2">
                       {levels.map((level) => (
                         <div key={level.level} className="flex justify-between p-2 bg-background rounded border">
@@ -195,7 +232,7 @@ function EdidanglePage() {
 
                   <div className="text-sm text-muted-foreground mt-2">
                     <p>• Win at any level → Reset to Level 1</p>
-                    <p>• Lose → Move to next level (max Level 6)</p>
+                    <p>• Lose → Move to next level (max Level {maxLevel})</p>
                     <p>• Void/Push → Stay at same level</p>
                   </div>
                 </div>

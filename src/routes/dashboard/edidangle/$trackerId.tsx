@@ -5,9 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Info, TrendingUp, TrendingDown, ArrowLeft } from "lucide-react";
+import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
+import { useState, useMemo } from "react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type EdidangleTracker = {
   id: string;
@@ -16,6 +18,7 @@ type EdidangleTracker = {
   current_bankroll: number;
   base_stake: number;
   current_level: number;
+  max_level: number;
   total_bets: number;
   wins: number;
   losses: number;
@@ -78,8 +81,11 @@ export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
 function EdidangleDetailPage() {
   const { tracker, bets } = Route.useLoaderData();
   const navigate = useNavigate();
+  const [projectionDays, setProjectionDays] = useState<string>("30");
 
-  const levels = [1, 3, 7, 15, 31, 63].map((mult, idx) => ({
+  // Dynamic levels based on max_level (6, 7, or 8)
+  const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63, 127, 255];
+  const levels = LEVEL_MULTIPLIERS.slice(0, tracker.max_level).map((mult, idx) => ({
     level: idx + 1,
     multiplier: mult,
     stake: Math.round(tracker.base_stake * mult),
@@ -94,6 +100,57 @@ function EdidangleDetailPage() {
     if (tracker.starting_bankroll === 0) return "0%";
     return `${((tracker.total_profit / tracker.starting_bankroll) * 100).toFixed(1)}%`;
   };
+
+  // Calculate ROI projection based on historical performance
+  const roiProjection = useMemo(() => {
+    const days = parseInt(projectionDays);
+    const totalSettledBets = tracker.wins + tracker.losses; // Don't count voids
+    
+    if (totalSettledBets === 0) {
+      return {
+        days,
+        expectedBets: days,
+        expectedBankroll: tracker.current_bankroll,
+        expectedProfit: 0,
+        expectedROI: 0,
+        winRate: 0,
+        avgOdds: 2.0,
+        isLowSample: true,
+      };
+    }
+
+    // Historical win rate (excluding voids)
+    const winRate = tracker.wins / totalSettledBets;
+
+    // Calculate average odds from bet history
+    const wonBets = bets.filter(b => b.result === "won");
+    const avgOdds = wonBets.length > 0
+      ? wonBets.reduce((sum, bet) => sum + bet.pick.odds, 0) / wonBets.length
+      : 2.0; // Default fallback
+
+    // Assumptions: 1 bet per day, average stake at Level 3 (midpoint)
+    const expectedBets = days;
+    const avgStake = tracker.base_stake * 7; // Level 3 stake
+
+    // Expected profit per bet
+    const expectedProfitPerBet = (winRate * avgStake * (avgOdds - 1)) - ((1 - winRate) * avgStake);
+
+    // Total expected profit over period
+    const expectedProfit = expectedProfitPerBet * expectedBets;
+    const expectedBankroll = tracker.current_bankroll + expectedProfit;
+    const expectedROI = (expectedProfit / tracker.current_bankroll) * 100;
+
+    return {
+      days,
+      expectedBets,
+      expectedBankroll,
+      expectedProfit,
+      expectedROI,
+      winRate: winRate * 100,
+      avgOdds,
+      isLowSample: totalSettledBets < 10,
+    };
+  }, [projectionDays, tracker, bets]);
 
   const getBetResultBadge = (result: string) => {
     switch (result) {
@@ -197,13 +254,87 @@ function EdidangleDetailPage() {
 
       <Card>
         <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Calculator className="w-5 h-5" />
+                ROI Projection
+              </CardTitle>
+              <CardDescription>
+                Expected returns based on your historical performance
+              </CardDescription>
+            </div>
+            <ToggleGroup 
+              type="single" 
+              value={projectionDays} 
+              onValueChange={(value) => value && setProjectionDays(value)}
+              className="gap-1"
+            >
+              <ToggleGroupItem value="14" size="sm">14d</ToggleGroupItem>
+              <ToggleGroupItem value="30" size="sm">30d</ToggleGroupItem>
+              <ToggleGroupItem value="90" size="sm">90d</ToggleGroupItem>
+              <ToggleGroupItem value="183" size="sm">183d</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {roiProjection.isLowSample && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                Projection accuracy improves with more historical data. Currently based on {tracker.wins + tracker.losses} settled bets.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Expected Bets</p>
+              <p className="text-2xl font-bold">{roiProjection.expectedBets}</p>
+              <p className="text-xs text-muted-foreground">Over {roiProjection.days} days</p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Expected Bankroll</p>
+              <p className="text-2xl font-bold">{formatCurrency(roiProjection.expectedBankroll)}</p>
+              <p className={`text-xs ${roiProjection.expectedProfit >= 0 ? "text-green-600" : "text-red-600"}`}>
+                {roiProjection.expectedProfit > 0 ? "+" : ""}{formatCurrency(roiProjection.expectedProfit)}
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Expected ROI</p>
+              <p className={`text-2xl font-bold ${roiProjection.expectedROI >= 0 ? "text-green-600" : "text-red-600"}`}>
+                {roiProjection.expectedROI > 0 ? "+" : ""}{roiProjection.expectedROI.toFixed(1)}%
+              </p>
+              <p className="text-xs text-muted-foreground">Based on current bankroll</p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Assumptions</p>
+              <p className="text-sm font-medium">{roiProjection.winRate.toFixed(1)}% win rate</p>
+              <p className="text-xs text-muted-foreground">Avg odds: {roiProjection.avgOdds.toFixed(2)}</p>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t">
+            <p className="text-xs text-muted-foreground">
+              <strong>Note:</strong> Projections assume 1 bet per day at average Level 3 stake ({formatCurrency(tracker.base_stake * 7)}). 
+              Actual results may vary based on winning/losing streaks and level progression.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Betting Levels</CardTitle>
           <CardDescription>
-            Your 6 progressive stake levels based on ₦{tracker.base_stake.toLocaleString()} base
+            Your {tracker.max_level} progressive stake levels based on ₦{tracker.base_stake.toLocaleString()} base
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${tracker.max_level === 8 ? 'lg:grid-cols-4' : 'lg:grid-cols-6'}`}>
             {levels.map((level) => (
               <div
                 key={level.level}

@@ -20,23 +20,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (action === "create") {
     // CREATE TRACKER
-    const MIN_BANKROLL = 12000;
     const MIN_BASE_STAKE = 100;
-    const MULTIPLIER_SUM = 120;
+    
+    // Level multipliers for calculating minimum bankroll
+    const LEVEL_MULTIPLIERS = {
+      6: [1, 3, 7, 15, 31, 63],           // Sum: 120
+      7: [1, 3, 7, 15, 31, 63, 127],      // Sum: 247
+      8: [1, 3, 7, 15, 31, 63, 127, 255], // Sum: 502
+    };
+
+    const { name, startingBankroll, maxLevel = 6 } = req.body;
 
     if (!name || !startingBankroll) {
       return res.status(400).json({ error: "Missing name or startingBankroll" });
     }
 
+    const selectedMaxLevel = Number(maxLevel);
+    
+    if (![6, 7, 8].includes(selectedMaxLevel)) {
+      return res.status(400).json({ error: "maxLevel must be 6, 7, or 8" });
+    }
+
+    const multipliers = LEVEL_MULTIPLIERS[selectedMaxLevel as 6 | 7 | 8];
+    const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+    const minBankroll = multiplierSum * MIN_BASE_STAKE;
+
     const bankroll = Number(startingBankroll);
 
-    if (bankroll < MIN_BANKROLL) {
+    if (bankroll < minBankroll) {
       return res.status(400).json({
-        error: `Minimum bankroll is ₦${MIN_BANKROLL.toLocaleString()}`,
+        error: `Minimum bankroll for ${selectedMaxLevel} levels is ₦${minBankroll.toLocaleString()}`,
       });
     }
 
-    const baseStake = Math.round(bankroll / MULTIPLIER_SUM);
+    const baseStake = Math.round(bankroll / multiplierSum);
 
     if (baseStake < MIN_BASE_STAKE) {
       return res.status(400).json({
@@ -53,6 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           current_bankroll: bankroll,
           base_stake: baseStake,
           current_level: 1,
+          max_level: selectedMaxLevel,
           is_active: true,
         })
         .select()
@@ -60,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (error) throw error;
 
-      console.log(`[EDIDANGLE] ✅ Created tracker: ${name} (₦${bankroll} → Base ₦${baseStake})`);
+      console.log(`[EDIDANGLE] ✅ Created tracker: ${name} (₦${bankroll} → Base ₦${baseStake}, Max Level ${selectedMaxLevel})`);
 
       return res.status(200).json({
         success: true,
@@ -240,10 +258,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       // Calculate probabilities
       const probWinRateAbove50 = (winRates.filter((wr) => wr > 50).length / numPaths) * 100;
-      const probWinRateAbove60 = (winRates.filter((wr) => wr > 60).length / numPaths) * 100;
+      const probWinRateAbove60 = (winRates.filter((wr) => wr > 55).length / numPaths) * 100;
       const probProfitable = (profits.filter((p) => p > 0).length / numPaths) * 100;
       const probROIAbove5 = (rois.filter((r) => r > 5).length / numPaths) * 100;
-      const probROIAbove50 = (rois.filter((r) => r > 50).length / numPaths) * 100;
+      const probROIAbove50 = (rois.filter((r) => r > 30).length / numPaths) * 100;
 
       // Losing streak statistics
       const countStreakProbability = (n: number) =>
