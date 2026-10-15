@@ -16,11 +16,13 @@ type MonteCarloResult = {
   winRateP50: number;
   winRateP90: number;
   probWinRateAbove50: number;
+  probWinRateAbove60: number;
   profitP10: number;
   profitP50: number;
   profitP90: number;
   probProfitable: number;
   probROIAbove5: number;
+  probROIAbove50: number;
   probLosingStreak: {
     4: number;
     5: number;
@@ -207,11 +209,19 @@ function FuturePage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-border bg-secondary/20 p-4">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">Win Rate &gt; 50%</p>
                   <p className="mt-2 text-3xl font-bold text-foreground">
                     {results.probWinRateAbove50.toFixed(1)}%
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">Probability</p>
+                </div>
+
+                <div className="rounded-lg border border-border bg-secondary/20 p-4">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Win Rate &gt; 60%</p>
+                  <p className="mt-2 text-3xl font-bold text-success">
+                    {results.probWinRateAbove60.toFixed(1)}%
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">Probability</p>
                 </div>
@@ -225,9 +235,9 @@ function FuturePage() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-secondary/20 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">ROI &gt; 5%</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">ROI &gt; 50%</p>
                   <p className="mt-2 text-3xl font-bold text-success">
-                    {results.probROIAbove5.toFixed(1)}%
+                    {results.probROIAbove50.toFixed(1)}%
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">Probability</p>
                 </div>

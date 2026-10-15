@@ -141,6 +141,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const rois: number[] = [];
       const maxLosingStreaks: number[] = [];
       const maxDrawdowns: number[] = [];
+      
+      // Streak occurrence counters (per path)
+      const streak4Counts: number[] = [];
+      const streak5Counts: number[] = [];
+      const streak6Counts: number[] = [];
+      const streak7Counts: number[] = [];
+      const streak8Counts: number[] = [];
+      const streak9Counts: number[] = [];
 
       // Run simulations
       for (let path = 0; path < numPaths; path++) {
@@ -151,6 +159,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let maxStreak = 0;
         let peakBankroll = 0;
         let maxDrawdown = 0;
+        
+        // Track streak occurrences in this path
+        let streak4 = 0;
+        let streak5 = 0;
+        let streak6 = 0;
+        let streak7 = 0;
+        let streak8 = 0;
+        let streak9 = 0;
 
         // Simulate numFutureBets by sampling with replacement
         for (let bet = 0; bet < numFutureBets; bet++) {
@@ -167,6 +183,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             betProfit = -stakeSize;
             currentStreak++;
             maxStreak = Math.max(maxStreak, currentStreak);
+            
+            // Count streak occurrences
+            if (currentStreak === 4) streak4++;
+            if (currentStreak === 5) streak5++;
+            if (currentStreak === 6) streak6++;
+            if (currentStreak === 7) streak7++;
+            if (currentStreak === 8) streak8++;
+            if (currentStreak === 9) streak9++;
           } else {
             // Push/void - no profit/loss, doesn't affect streak
             betProfit = 0;
@@ -192,6 +216,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         rois.push(roi);
         maxLosingStreaks.push(maxStreak);
         maxDrawdowns.push(maxDrawdown);
+        
+        // Store streak counts for this path
+        streak4Counts.push(streak4);
+        streak5Counts.push(streak5);
+        streak6Counts.push(streak6);
+        streak7Counts.push(streak7);
+        streak8Counts.push(streak8);
+        streak9Counts.push(streak9);
       }
 
       // Sort for percentile calculations
@@ -208,17 +240,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       // Calculate probabilities
       const probWinRateAbove50 = (winRates.filter((wr) => wr > 50).length / numPaths) * 100;
+      const probWinRateAbove60 = (winRates.filter((wr) => wr > 60).length / numPaths) * 100;
       const probProfitable = (profits.filter((p) => p > 0).length / numPaths) * 100;
       const probROIAbove5 = (rois.filter((r) => r > 5).length / numPaths) * 100;
+      const probROIAbove50 = (rois.filter((r) => r > 50).length / numPaths) * 100;
 
       // Losing streak statistics
       const countStreakProbability = (n: number) =>
         (maxLosingStreaks.filter((s) => s >= n).length / numPaths) * 100;
       
-      const countStreakExpectedTimes = (n: number) => {
-        // Calculate expected number of times this streak appears per 1,000 bets
-        const probability = countStreakProbability(n) / 100;
-        return probability * numPaths; // Total occurrences across all paths
+      // Calculate average occurrences per 1,000 bets
+      const avgStreakTimes = (counts: number[]) => {
+        const sum = counts.reduce((acc, val) => acc + val, 0);
+        return sum / numPaths;
       };
 
       console.log(`[MONTE_CARLO] ✅ Simulation complete`);
@@ -235,12 +269,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         winRateP50: percentile(winRates, 50),
         winRateP90: percentile(winRates, 90),
         probWinRateAbove50,
+        probWinRateAbove60,
 
         profitP10: percentile(profits, 10),
         profitP50: percentile(profits, 50),
         profitP90: percentile(profits, 90),
         probProfitable,
         probROIAbove5,
+        probROIAbove50,
 
         probLosingStreak: {
           4: countStreakProbability(4),
@@ -252,12 +288,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         
         expectedStreakTimes: {
-          4: countStreakExpectedTimes(4),
-          5: countStreakExpectedTimes(5),
-          6: countStreakExpectedTimes(6),
-          7: countStreakExpectedTimes(7),
-          8: countStreakExpectedTimes(8),
-          9: countStreakExpectedTimes(9),
+          4: avgStreakTimes(streak4Counts),
+          5: avgStreakTimes(streak5Counts),
+          6: avgStreakTimes(streak6Counts),
+          7: avgStreakTimes(streak7Counts),
+          8: avgStreakTimes(streak8Counts),
+          9: avgStreakTimes(streak9Counts),
         },
 
         maxDrawdownP10: percentile(maxDrawdowns, 10),
