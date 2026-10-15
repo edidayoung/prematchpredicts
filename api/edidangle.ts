@@ -100,7 +100,161 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Failed to delete tracker",
       });
     }
+  } else if (action === "montecarlo") {
+    // MONTE CARLO SIMULATION
+    const { numPaths = 10000, numFutureBets = 1000, stakeSize = 100 } = req.body;
+
+    console.log(`[MONTE_CARLO] Starting simulation: ${numPaths} paths × ${numFutureBets} bets`);
+
+    try {
+      // Fetch historical data since Sept 17, 2026
+      const { data: picks, error } = await supabase
+        .from("daily_picks")
+        .select("pick_date, status, odds, stake")
+        .gte("pick_date", "2026-09-17")
+        .order("pick_date", { ascending: true });
+
+      if (error) {
+        console.error("[MONTE_CARLO] Database error:", error);
+        return res.status(500).json({ error: "Failed to fetch historical data" });
+      }
+
+      // Filter to settled bets only
+      const settled = (picks ?? []).filter(
+        (p) => p.status === "won" || p.status === "lost" || p.status === "push" || p.status === "void"
+      );
+
+      if (settled.length < 5) {
+        return res.status(400).json({ error: "Need at least 5 historical bets to run simulation" });
+      }
+
+      const historicalData = settled.map((p) => ({
+        outcome: p.status,
+        odds: Number(p.odds),
+      }));
+
+      console.log(`[MONTE_CARLO] Using ${historicalData.length} historical bets for bootstrap`);
+
+      // Results storage
+      const winRates: number[] = [];
+      const profits: number[] = [];
+      const rois: number[] = [];
+      const maxLosingStreaks: number[] = [];
+      const maxDrawdowns: number[] = [];
+
+      // Run simulations
+      for (let path = 0; path < numPaths; path++) {
+        let wins = 0;
+        let losses = 0;
+        let totalProfit = 0;
+        let currentStreak = 0;
+        let maxStreak = 0;
+        let peakBankroll = 0;
+        let maxDrawdown = 0;
+
+        // Simulate numFutureBets by sampling with replacement
+        for (let bet = 0; bet < numFutureBets; bet++) {
+          // Random sample from historical data (bootstrap)
+          const sample = historicalData[Math.floor(Math.random() * historicalData.length)]!;
+
+          let betProfit = 0;
+          if (sample.outcome === "won") {
+            wins++;
+            betProfit = stakeSize * (sample.odds - 1);
+            currentStreak = 0; // Reset losing streak
+          } else if (sample.outcome === "lost") {
+            losses++;
+            betProfit = -stakeSize;
+            currentStreak++;
+            maxStreak = Math.max(maxStreak, currentStreak);
+          } else {
+            // Push/void - no profit/loss, doesn't affect streak
+            betProfit = 0;
+          }
+
+          totalProfit += betProfit;
+
+          // Track drawdown
+          if (totalProfit > peakBankroll) {
+            peakBankroll = totalProfit;
+          }
+          const drawdown = peakBankroll - totalProfit;
+          maxDrawdown = Math.max(maxDrawdown, drawdown);
+        }
+
+        const decided = wins + losses;
+        const winRate = decided > 0 ? (wins / decided) * 100 : 0;
+        const totalStaked = numFutureBets * stakeSize;
+        const roi = totalStaked > 0 ? (totalProfit / totalStaked) * 100 : 0;
+
+        winRates.push(winRate);
+        profits.push(totalProfit);
+        rois.push(roi);
+        maxLosingStreaks.push(maxStreak);
+        maxDrawdowns.push(maxDrawdown);
+      }
+
+      // Sort for percentile calculations
+      winRates.sort((a, b) => a - b);
+      profits.sort((a, b) => a - b);
+      rois.sort((a, b) => a - b);
+      maxDrawdowns.sort((a, b) => a - b);
+
+      // Helper: Get percentile
+      const percentile = (arr: number[], p: number) => {
+        const idx = Math.floor((p / 100) * arr.length);
+        return arr[idx] ?? 0;
+      };
+
+      // Calculate probabilities
+      const probWinRateAbove50 = (winRates.filter((wr) => wr > 50).length / numPaths) * 100;
+      const probProfitable = (profits.filter((p) => p > 0).length / numPaths) * 100;
+      const probROIAbove5 = (rois.filter((r) => r > 5).length / numPaths) * 100;
+
+      // Losing streak probabilities
+      const countStreaks = (n: number) =>
+        (maxLosingStreaks.filter((s) => s >= n).length / numPaths) * 100;
+
+      console.log(`[MONTE_CARLO] ✅ Simulation complete`);
+      console.log(`[MONTE_CARLO] Win rate > 50%: ${probWinRateAbove50.toFixed(1)}%`);
+      console.log(`[MONTE_CARLO] Profitable: ${probProfitable.toFixed(1)}%`);
+      console.log(`[MONTE_CARLO] Median profit: ₦${percentile(profits, 50).toFixed(0)}`);
+
+      return res.status(200).json({
+        success: true,
+        pathsRun: numPaths,
+        betsSimulated: numFutureBets,
+
+        winRateP10: percentile(winRates, 10),
+        winRateP50: percentile(winRates, 50),
+        winRateP90: percentile(winRates, 90),
+        probWinRateAbove50,
+
+        profitP10: percentile(profits, 10),
+        profitP50: percentile(profits, 50),
+        profitP90: percentile(profits, 90),
+        probProfitable,
+        probROIAbove5,
+
+        probLosingStreak: {
+          4: countStreaks(4),
+          5: countStreaks(5),
+          6: countStreaks(6),
+          7: countStreaks(7),
+        },
+
+        maxDrawdownP10: percentile(maxDrawdowns, 10),
+        maxDrawdownP50: percentile(maxDrawdowns, 50),
+        maxDrawdownP90: percentile(maxDrawdowns, 90),
+      });
+    } catch (error: any) {
+      console.error("[MONTE_CARLO] Error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Simulation failed",
+      });
+    }
   } else {
-    return res.status(400).json({ error: "Invalid action. Use 'create' or 'delete'" });
+    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', or 'montecarlo'" });
   }
 }

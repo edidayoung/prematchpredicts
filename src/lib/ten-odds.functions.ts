@@ -48,7 +48,7 @@ export const getTodayTenOdds = createServerFn({ method: "GET" }).handler(async (
   }
 
   try {
-    console.log(`[GET_TEN_ODDS] Generating new 10-Odds slate for ${date}...`);
+    console.log(`[GET_TEN_ODDS] Generating new Safe Overs slate for ${date}...`);
     
     const candidates = await fetchTodaysTenOddsGames(apiKey, date);
     const combo = buildTenOddsCombo(candidates);
