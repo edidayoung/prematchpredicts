@@ -34,3 +34,7 @@ dist-ssr
 *.sw?
 .vercel
 .env*
+
+# Frontend landing pages
+prematch-landingpage/
+prematchpredictspage/
