@@ -75,7 +75,7 @@ function AdminPage() {
   const [settlingAcc, setSettlingAcc] = useState(false);
   const [accPickResults, setAccPickResults] = useState<Record<string, string>>({});
 
-  // 10-Odds settlement state
+  // Expert Pick settlement state
   const [settlingTenOdds, setSettlingTenOdds] = useState(false);
   const [tenOddsPickResults, setTenOddsPickResults] = useState<Record<string, string>>({});
 
@@ -84,7 +84,7 @@ function AdminPage() {
   const [edidangleDeleteConfirmation, setEdidangleDeleteConfirmation] = useState("");
   const [deletingEdidangle, setDeletingEdidangle] = useState(false);
 
-  // ONLY daily picks for manual settlement (not ACC or 10-Odds)
+  // ONLY daily picks for manual settlement (not ACC or Expert Picks)
   const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
   // Check admin auth
@@ -361,8 +361,8 @@ function AdminPage() {
           </TabsTrigger>
           <TabsTrigger value="ten-odds" className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
-            <span className="hidden sm:inline">10-Odds</span>
-            <span className="sm:hidden">10x</span>
+            <span className="hidden sm:inline">Expert Pick</span>
+            <span className="sm:hidden">Expert</span>
           </TabsTrigger>
           <TabsTrigger value="trackers" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
@@ -598,13 +598,13 @@ function AdminPage() {
           )}
         </TabsContent>
 
-        {/* TAB 3: 10-ODDS SLATE */}
+        {/* TAB 3: EXPERT PICK SLATE */}
         <TabsContent value="ten-odds">
           {pendingTenOddsSlates && pendingTenOddsSlates.length > 0 ? (
             pendingTenOddsSlates.map((tenOddsData: any) => (
               <section key={tenOddsData.slate.id} className="rounded-2xl border border-purple-500/50 bg-card p-4 sm:p-6 shadow-lg">
                 <h2 className="text-xl font-bold text-foreground">
-                  10-Odds Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
+                  Expert Pick Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {tenOddsData.picks.length} picks • {Number(tenOddsData.slate.total_odds).toFixed(2)} total odds
@@ -687,7 +687,7 @@ function AdminPage() {
                         const result = await response.json();
 
                         if (result.success) {
-                          setMessage(`10-Odds settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                          setMessage(`Expert Pick settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
                           setTimeout(() => window.location.reload(), 1500);
                         } else {
                           setError(result.error || "Settlement failed");
@@ -701,7 +701,7 @@ function AdminPage() {
                     disabled={settlingTenOdds || !tenOddsData.picks.every((p: any) => tenOddsPickResults[p.id])}
                     className="w-full rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-600/90 disabled:opacity-50"
                   >
-                    {settlingTenOdds ? "Settling..." : "Settle 10-Odds Slate"}
+                    {settlingTenOdds ? "Settling..." : "Settle Expert Pick Slate"}
                   </button>
                 </div>
 
@@ -719,7 +719,7 @@ function AdminPage() {
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-              No pending 10-Odds slates
+              No pending Expert Pick slates
             </div>
           )}
         </TabsContent>

@@ -474,7 +474,7 @@ function PredictionsPage() {
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
           }`}
         >
-          10-Odds
+          Expert Pick
         </button>
       </div>
 
@@ -734,18 +734,18 @@ function PredictionsPage() {
         </>
       )}
 
-      {/* 10-Odds Content */}
+      {/* Expert Pick Content */}
       {activeTab === "10odds" && (
         <>
           {tenOddsData.status === "ok" && tenOddsData.slate && tenOddsData.slate.status === "pending" && tenOddsData.picks.length > 0 ? (
             <div className="space-y-6">
-              {/* Today's 10-Odds Accumulator */}
+              {/* Today's Expert Pick Accumulator */}
               <Card className="border-2 border-primary shadow-xl">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-sm font-semibold text-[#10B981] uppercase tracking-wide">
-                        Today's 10-Odds Combo
+                        Today's Expert Pick Combo
                       </span>
                       <CardTitle className="text-2xl mt-1">
                         {tenOddsData.picks.length}-Pick Accumulator
@@ -835,10 +835,10 @@ function PredictionsPage() {
             <CountdownToMidnight />
           )}
 
-          {/* Past 10-Odds Accumulators - ALWAYS SHOW */}
+          {/* Past Expert Pick Accumulators - ALWAYS SHOW */}
           {tenOddsHistory.slates.length > 0 && (
             <div className="mt-10">
-              <h2 className="text-xl font-bold mb-4">Past 10-Odds Combos</h2>
+              <h2 className="text-xl font-bold mb-4">Past Expert Pick Combos</h2>
               <div className="max-h-[600px] overflow-y-auto pr-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {tenOddsHistory.slates.slice(0, 20).map((slate: any) => {

@@ -34,7 +34,7 @@ export const Route = createFileRoute("/dashboard/hits")({
       const tenOddsSlates = Array.isArray(tenOddsData?.slates) ? tenOddsData.slates : [];
       const tenOddsPicks = Array.isArray(tenOddsData?.picks) ? tenOddsData.picks : [];
       
-      // Combine 10-odds slates with their picks
+      // Combine expert pick slates with their picks
       const tenOddsHistory = tenOddsSlates.map((slate: any) => ({
         ...slate,
         ten_odds_picks: tenOddsPicks.filter((p: any) => p.slate_id === slate.id),
@@ -260,8 +260,8 @@ function HitsPage() {
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
           }`}
         >
-          <span className="hidden sm:inline">10-Odds Hits</span>
-          <span className="sm:hidden">10-Odds</span>
+          <span className="hidden sm:inline">Expert Pick Hits</span>
+          <span className="sm:hidden">Expert</span>
         </button>
       </div>
 
@@ -439,7 +439,7 @@ function HitsPage() {
         />
       )}
 
-      {/* 10-Odds Calendar */}
+      {/* Expert Pick Calendar */}
       {activeTab === "10odds" && (
         <TenOddsCalendar
           tenOddsHistory={tenOddsHistory}
@@ -872,7 +872,7 @@ function AccCalendar({
 }
 
 
-// 10-Odds Calendar Component (Exact copy of ACC Calendar but for 10-Odds)
+// Expert Pick Calendar Component (Exact copy of ACC Calendar but for Expert Picks)
 function TenOddsCalendar({
   tenOddsHistory,
   currentMonth,
@@ -886,7 +886,7 @@ function TenOddsCalendar({
   selectedTenOddsSlate: any;
   setSelectedTenOddsSlate: (slate: any) => void;
 }) {
-  // Create a map of date -> 10-odds slate
+  // Create a map of date -> expert pick slate
   const slatesByDate = tenOddsHistory.reduce((acc, slate) => {
     acc[slate.slate_date] = slate;
     return acc;
@@ -1049,7 +1049,7 @@ function TenOddsCalendar({
                 {slate && (
                   <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
                     <p className="text-xs font-semibold text-foreground">
-                      10-Odds Slate - {slate.ten_odds_picks?.length || 0} Picks
+                      Expert Pick Slate - {slate.ten_odds_picks?.length || 0} Picks
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Total Odds: {Number(slate.total_odds).toFixed(2)}
@@ -1097,13 +1097,13 @@ function TenOddsCalendar({
         </div>
       </div>
 
-      {/* 10-Odds Slate Detail Modal */}
+      {/* Expert Pick Slate Detail Modal */}
       {selectedTenOddsSlate && (
         <Dialog open={!!selectedTenOddsSlate} onOpenChange={() => setSelectedTenOddsSlate(null)}>
           <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-2xl">
-                10-Odds Slate - {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString()}
+                Expert Pick Slate - {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString()}
               </DialogTitle>
             </DialogHeader>
             
