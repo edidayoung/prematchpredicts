@@ -255,7 +255,7 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
 });
 
 export const settlePick = createServerFn({ method: "POST" })
-  .inputValidator((data) => {
+  .validator((data) => {
     return data as { pickId: string; status: string };
   })
   .handler(async ({ data }) => {

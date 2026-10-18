@@ -1,3 +1,5 @@
+import https from 'https';
+
 const BASE = "https://api.the-odds-api.com/v4";
 
 export type Candidate = {
@@ -72,10 +74,70 @@ const SWEET_MAX = 2.15;
 export const MIN_CONFIDENCE = 85;
 
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Odds API ${res.status}: ${await res.text()}`);
-  return (await res.json()) as T;
+async function getJson<T>(url: string, retries = 3): Promise<T> {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`[API_FETCH] Attempt ${attempt}/${retries}: ${url.substring(0, 80)}...`);
+      
+      const data = await new Promise<T>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error('Request timeout after 60 seconds'));
+        }, 60000);
+
+        https.get(url, {
+          headers: { 'User-Agent': 'PrematchPredict/1.0' },
+          timeout: 60000,
+        }, (res) => {
+          let body = '';
+          
+          res.on('data', (chunk) => {
+            body += chunk;
+          });
+          
+          res.on('end', () => {
+            clearTimeout(timeout);
+            
+            if (res.statusCode !== 200) {
+              reject(new Error(`Odds API ${res.statusCode}: ${body}`));
+              return;
+            }
+            
+            try {
+              const json = JSON.parse(body);
+              resolve(json as T);
+            } catch (err) {
+              reject(new Error(`Failed to parse JSON: ${err}`));
+            }
+          });
+        }).on('error', (err) => {
+          clearTimeout(timeout);
+          reject(err);
+        });
+      });
+      
+      console.log(`[API_FETCH] ✅ Success on attempt ${attempt}`);
+      return data;
+      
+    } catch (error) {
+      const isLastAttempt = attempt === retries;
+      
+      if (error instanceof Error) {
+        console.error(`[API_FETCH] ❌ Error on attempt ${attempt}/${retries}:`, error.message);
+      }
+      
+      if (isLastAttempt) {
+        console.error(`[API_FETCH] ❌ All ${retries} attempts failed`);
+        throw error;
+      }
+      
+      // Wait before retry (exponential backoff)
+      const waitTime = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
+      console.log(`[API_FETCH] ⏳ Waiting ${waitTime}ms before retry...`);
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+  }
+  
+  throw new Error('Failed after all retries');
 }
 
 export async function listBasketballSports(apiKey: string): Promise<SportEntry[]> {
