@@ -2,14 +2,8 @@ name: Generate Daily Picks
 
 on:
   schedule:
-    # 1st attempt: 11:01 PM UTC (12:01 AM WAT)
-    - cron: '1 23 * * *'
-    # 2nd attempt: 12:01 AM UTC (1:01 AM WAT)
-    - cron: '1 0 * * *'
-    # 3rd attempt: 3:01 AM UTC (4:01 AM WAT)
-    - cron: '1 3 * * *'
-    # 4th attempt: 5:01 AM UTC (6:01 AM WAT)
-    - cron: '1 5 * * *'
+    # Runs at 5:00 AM UTC = 6:00 AM WAT (every day)
+    - cron: '0 5 * * *'
   
   # Allow manual trigger from GitHub Actions tab
   workflow_dispatch:
@@ -23,11 +17,10 @@ jobs:
         id: generate
         run: |
           echo "🎯 Triggering daily pick generation..."
-          echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC') (WAT +1 hour)"
+          echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC') = 6:00 AM WAT"
           echo ""
           
           # Visit the predictions page which triggers all 3 generation functions
-          # This is the same as a user visiting the page - guaranteed to work!
           response=$(curl -s -w "\nHTTP_STATUS:%{http_code}" \
             "https://prematchpredicts-9l1z.vercel.app/dashboard/predictions" \
             -H "User-Agent: Mozilla/5.0 (compatible; DailyPicksBot/1.0)" \
@@ -41,12 +34,13 @@ jobs:
           
           if [ "$http_code" = "200" ]; then
             echo "✅ Successfully loaded predictions page!"
-            echo "This triggered:"
-            echo "  - 2-Odds Daily Pick generation (getBoard)"
-            echo "  - Expert Pick generation (getTodayTenOdds)"
-            echo "  - ACC generation (getTodayAcc)"
             echo ""
-            echo "Picks are now generated and saved in database."
+            echo "Generated picks:"
+            echo "  • 2-Odds Daily Pick (main system)"
+            echo "  • Expert Pick (1.4-1.8x accumulator)"
+            echo "  • ACC (2-odds accumulator)"
+            echo ""
+            echo "All picks saved to database."
           else
             echo "❌ Failed to load page (HTTP $http_code)"
             exit 1
@@ -56,9 +50,13 @@ jobs:
         if: failure()
         run: |
           echo "❌ Pick generation failed!"
-          echo "Possible causes:"
-          echo "  - Vercel deployment is down"
-          echo "  - Network connectivity issue"
-          echo "  - Page load timeout"
           echo ""
-          echo "The system will retry at the next scheduled time."
+          echo "Possible causes:"
+          echo "  • Vercel deployment is down"
+          echo "  • Network connectivity issue"
+          echo "  • Page load timeout"
+          echo "  • Missing environment variables"
+          echo ""
+          echo "You can manually trigger generation by:"
+          echo "  1. Visiting https://prematchpredicts-9l1z.vercel.app/dashboard/predictions"
+          echo "  2. Or running this workflow manually from GitHub Actions tab"
