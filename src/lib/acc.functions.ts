@@ -50,8 +50,44 @@ export const getTodayAcc = createServerFn({ method: "GET" }).handler(async () =>
   try {
     console.log(`[GET_ACC] Generating new ACC for ${date}...`);
     
-    const candidates = await fetchTodaysAccOdds(apiKey, date);
-    const combo = buildTwoOddsCombo(candidates);
+    console.log(`[GET_ACC] Fetching odds data from API (ONE TIME)...`);
+    const allCandidatesData = await fetchTodaysAccOdds(apiKey, date, 55); // Fetch with lowest threshold to get ALL data
+    
+    // Now filter in-memory with different thresholds
+    let candidates = allCandidatesData.filter(c => c.confidence >= 70);
+    let combo = buildTwoOddsCombo(candidates);
+    let confidenceUsed = 70;
+
+    // Retry with 65% if no combo built
+    if (combo.length === 0) {
+      console.log("[GET_ACC] ⚠️ No picks at 70% confidence, retrying with 65%...");
+      candidates = allCandidatesData.filter(c => c.confidence >= 65);
+      combo = buildTwoOddsCombo(candidates);
+      confidenceUsed = 65;
+    }
+
+    // Retry with 60% if still no combo
+    if (combo.length === 0) {
+      console.log("[GET_ACC] ⚠️ No picks at 65% confidence, retrying with 60%...");
+      candidates = allCandidatesData.filter(c => c.confidence >= 60);
+      combo = buildTwoOddsCombo(candidates);
+      confidenceUsed = 60;
+    }
+
+    // Last attempt: 55%
+    if (combo.length === 0) {
+      console.log("[GET_ACC] ⚠️ No picks at 60% confidence, retrying with 55%...");
+      candidates = allCandidatesData; // Use all data we fetched
+      combo = buildTwoOddsCombo(candidates);
+      confidenceUsed = 55;
+    }
+
+    // Log final result
+    if (combo.length > 0) {
+      console.log(`[GET_ACC] ✅ Built combo using ${confidenceUsed}% confidence threshold`);
+    } else {
+      console.log("[GET_ACC] ❌ No qualifying picks found even at 55% confidence");
+    }
 
     const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
 

@@ -219,7 +219,7 @@ function FuturePage() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-secondary/20 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Win Rate &gt; 60%</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Win Rate &gt; 55%</p>
                   <p className="mt-2 text-3xl font-bold text-success">
                     {results.probWinRateAbove60.toFixed(1)}%
                   </p>
@@ -235,7 +235,7 @@ function FuturePage() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-secondary/20 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">ROI &gt; 50%</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">ROI &gt; 30%</p>
                   <p className="mt-2 text-3xl font-bold text-success">
                     {results.probROIAbove50.toFixed(1)}%
                   </p>

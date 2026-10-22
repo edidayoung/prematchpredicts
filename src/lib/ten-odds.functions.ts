@@ -48,10 +48,60 @@ export const getTodayTenOdds = createServerFn({ method: "GET" }).handler(async (
   }
 
   try {
-    console.log(`[GET_TEN_ODDS] Generating new Safe Overs slate for ${date}...`);
+    console.log(`[GET_TEN_ODDS] Generating new Expert Picks slate for ${date}...`);
     
-    const candidates = await fetchTodaysTenOddsGames(apiKey, date);
-    const combo = buildTenOddsCombo(candidates);
+    // FETCH ONCE - then filter multiple times with different thresholds
+    console.log(`[GET_TEN_ODDS] Fetching odds data from API (ONE TIME)...`);
+    const allCandidatesData = await fetchTodaysTenOddsGames(apiKey, date, 45, 3); // Fetch with lowest thresholds to get ALL data
+    
+    // Now filter in-memory with different thresholds (NO API CALLS)
+    let candidates = allCandidatesData.filter(c => c.confidence >= 50 && c.bookmakerCount >= 5);
+    let combo = buildTenOddsCombo(candidates);
+    let confidenceUsed = 50;
+    let bookmakersUsed = 5;
+
+    // Fallback 1: Lower confidence to 47%, keep 5 bookmakers
+    if (combo.length === 0) {
+      console.log("[GET_TEN_ODDS] ⚠️ No picks at 50% confidence (5 bookies), retrying with 47%...");
+      candidates = allCandidatesData.filter(c => c.confidence >= 47 && c.bookmakerCount >= 5);
+      combo = buildTenOddsCombo(candidates);
+      confidenceUsed = 47;
+      bookmakersUsed = 5;
+    }
+
+    // Fallback 2: Lower to 47% confidence, 4 bookmakers
+    if (combo.length === 0) {
+      console.log("[GET_TEN_ODDS] ⚠️ No picks at 47% confidence (5 bookies), retrying with 4 bookies...");
+      candidates = allCandidatesData.filter(c => c.confidence >= 47 && c.bookmakerCount >= 4);
+      combo = buildTenOddsCombo(candidates);
+      confidenceUsed = 47;
+      bookmakersUsed = 4;
+    }
+
+    // Fallback 3: Lower to 45% confidence, 4 bookmakers
+    if (combo.length === 0) {
+      console.log("[GET_TEN_ODDS] ⚠️ No picks at 47% confidence (4 bookies), retrying with 45%...");
+      candidates = allCandidatesData.filter(c => c.confidence >= 45 && c.bookmakerCount >= 4);
+      combo = buildTenOddsCombo(candidates);
+      confidenceUsed = 45;
+      bookmakersUsed = 4;
+    }
+
+    // Fallback 4: Final attempt - 45% confidence, 3 bookmakers (already have this data)
+    if (combo.length === 0) {
+      console.log("[GET_TEN_ODDS] ⚠️ No picks at 45% confidence (4 bookies), retrying with 3 bookies...");
+      candidates = allCandidatesData; // Use all data we fetched
+      combo = buildTenOddsCombo(candidates);
+      confidenceUsed = 45;
+      bookmakersUsed = 3;
+    }
+
+    // Log final result
+    if (combo.length > 0) {
+      console.log(`[GET_TEN_ODDS] ✅ Built combo using ${confidenceUsed}% confidence, ${bookmakersUsed}+ bookmakers`);
+    } else {
+      console.log("[GET_TEN_ODDS] ❌ No qualifying picks found even at 45% confidence (3 bookies)");
+    }
 
     const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
 

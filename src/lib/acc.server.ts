@@ -14,7 +14,7 @@
 const MIN_TOTAL = 1.97;
 const MAX_TOTAL = 2.3;
 const TARGET_TOTAL = 2.05;
-const MIN_CONFIDENCE = 70; // Lowered to 70% - realistic threshold
+const DEFAULT_MIN_CONFIDENCE = 70;
 
 // Top leagues to prioritize (more reliable data)
 const TOP_LEAGUES = [
@@ -48,7 +48,7 @@ export type AccCandidateBet = {
 async function fetchFixturesWithLeagues(
   apiKey: string,
   date: string,
-): Promise<Map<number, { home: string; away: string; league: string; leagueId: number }>> {
+): Promise<Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string }>> {
   const res = await fetch(
     `https://v3.football.api-sports.io/fixtures?date=${date}&timezone=Africa/Lagos`,
     { headers: { "x-apisports-key": apiKey } },
@@ -57,18 +57,19 @@ async function fetchFixturesWithLeagues(
   const json = (await res.json()) as {
     errors?: unknown;
     response?: Array<{
-      fixture: { id: number };
+      fixture: { id: number; date: string };
       league: { id: number; name: string; country: string };
       teams: { home: { name: string }; away: { name: string } };
     }>;
   };
-  const map = new Map<number, { home: string; away: string; league: string; leagueId: number }>();
+  const map = new Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string }>();
   for (const f of json.response ?? []) {
     map.set(f.fixture.id, { 
       home: f.teams.home.name, 
       away: f.teams.away.name,
       league: `${f.league.country} — ${f.league.name}`,
-      leagueId: f.league.id
+      leagueId: f.league.id,
+      kickoff: f.fixture.date
     });
   }
   if (map.size === 0) {
@@ -79,54 +80,58 @@ async function fetchFixturesWithLeagues(
 }
 
 /**
- * Calculate confidence score based on multiple factors
- * REALISTIC SCORING - We want games to actually qualify!
+ * Remove bookmaker margin from a 2-outcome market
+ * Returns fair probabilities that sum to 1.0
+ */
+function removeBookmakerMargin(odds1: number, odds2: number): [number, number] {
+  const implied1 = 1 / odds1;
+  const implied2 = 1 / odds2;
+  const margin = implied1 + implied2;
+  
+  // Fair probability = implied probability / total margin
+  const fair1 = implied1 / margin;
+  const fair2 = implied2 / margin;
+  
+  return [fair1, fair2];
+}
+
+/**
+ * Calculate confidence score based on fair probability
+ * Uses margin removal to get true win probability
  */
 function calculateConfidence(
   odds: number,
   bookmakerCount: number,
   isTopLeague: boolean,
-  impliedProb: number,
 ): number {
-  let confidence = 0;
+
+  const impliedProb = 1 / odds;
+  const estimatedOppositeOdds = 1 / (1 - impliedProb);
+  const conservativeOppositeOdds = Math.min(estimatedOppositeOdds, 10.0); // Cap at 10.0
   
-  // 1. Implied Probability (60 points max)
-  // We score from 60% upwards (anything below 60% isn't really "safe")
-  // 90% prob = 60 pts, 85% = 50 pts, 80% = 40 pts, 70% = 20 pts, 60% = 0 pts
-  if (impliedProb >= 60) {
-    const probScore = ((impliedProb - 60) / 30) * 60; // Scale 60-90% to 0-60 points
-    confidence += Math.min(60, probScore);
+  // Remove margin to get fair probability
+  const [fairProb] = removeBookmakerMargin(odds, conservativeOppositeOdds);
+  
+  // Fair probability is our base confidence (as percentage)
+  let confidence = fairProb * 100;
+  
+  if (bookmakerCount > 3) {
+    const consensusBonus = Math.min(5, (bookmakerCount - 3) * 1);
+    confidence += consensusBonus;
   }
   
-  // 2. Bookmaker Consensus (25 points max)
-  // 10+ bookies = 25 pts, 7 = 21 pts, 5 = 15 pts, 3 = 9 pts
-  const consensusScore = Math.min(25, bookmakerCount * 3);
-  confidence += consensusScore;
-  
-  // 3. Odds Sweet Spot (10 points max)
-  // Bonus for being in the sweet spot
-  let oddsScore = 0;
-  if (odds >= 1.20 && odds <= 1.35) {
-    oddsScore = 10; // Very safe odds
-  } else if (odds >= 1.35 && odds <= 1.50) {
-    oddsScore = 8;
-  } else if (odds >= 1.50 && odds <= 1.65) {
-    oddsScore = 6;
-  } else {
-    oddsScore = 4; // 1.12-1.20
-  }
-  confidence += oddsScore;
-  
-  // 4. Top League Bonus (5 points)
+  // Small bonus for top leagues (+2%)
   if (isTopLeague) {
-    confidence += 5;
+    confidence += 2;
   }
   
-  confidence = Math.round(Math.max(0, Math.min(100, confidence)));
+  confidence = Math.min(100, confidence);
   
-  console.log(`[CONFIDENCE] Odds: ${odds.toFixed(2)} | Bookies: ${bookmakerCount} | Prob: ${impliedProb.toFixed(1)}% | Top: ${isTopLeague} → ${confidence}%`);
+  const impliedProbPercent = impliedProb * 100;
   
-  return confidence;
+  console.log(`[CONFIDENCE] Odds: ${odds.toFixed(2)} | Bookies: ${bookmakerCount} | Implied: ${impliedProbPercent.toFixed(1)}% | Fair: ${(fairProb * 100).toFixed(1)}% | Top: ${isTopLeague} → ${Math.round(confidence)}%`);
+  
+  return Math.round(confidence);
 }
 
 function label(market: string, raw: string, home: string, away: string): string {
@@ -149,36 +154,95 @@ function label(market: string, raw: string, home: string, away: string): string 
   return raw;
 }
 
-export async function fetchTodaysAccOdds(apiKey: string, date: string): Promise<AccCandidateBet[]> {
-  console.log(`[ACC] 🎯 Starting smart odds fetch for ${date}...`);
+export async function fetchTodaysAccOdds(
+  apiKey: string, 
+  date: string, 
+  minConfidence: number = DEFAULT_MIN_CONFIDENCE
+): Promise<AccCandidateBet[]> {
+  console.log(`[ACC] 🎯 Starting smart odds fetch for ${date} (min confidence: ${minConfidence}%)...`);
   
   const fixtures = await fetchFixturesWithLeagues(apiKey, date);
 
-  const res = await fetch(
-    `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos`,
-    { headers: { "x-apisports-key": apiKey } },
-  );
-  if (!res.ok) throw new Error(`Odds API error: ${res.status}`);
-  const json = (await res.json()) as {
-    response?: Array<{
-      fixture: { id: number; date: string };
-      league: { name: string; country: string };
-      bookmakers?: Array<{
-        name: string;
-        bets?: Array<{ name: string; values?: Array<{ value: string; odd: string }> }>;
-      }>;
+  // Fetch multiple pages of odds data (10 results per page)
+  const allOddsData: Array<{
+    fixture: { id: number; date: string };
+    league: { name: string; country: string };
+    bookmakers?: Array<{
+      name: string;
+      bets?: Array<{ name: string; values?: Array<{ value: string; odd: string }> }>;
     }>;
-  };
+  }> = [];
+  
+  const maxPages = 7; // Fetch up to 7 pages (70 games)
+  let currentPage = 1;
+  
+  while (currentPage <= maxPages) {
+    console.log(`[ACC] Fetching odds page ${currentPage}...`);
+    
+    const res = await fetch(
+      `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos&page=${currentPage}`,
+      { headers: { "x-apisports-key": apiKey } },
+    );
+    
+    if (!res.ok) throw new Error(`Odds API error: ${res.status}`);
+    
+    const json = await res.json() as {
+      response?: Array<{
+        fixture: { id: number; date: string };
+        league: { name: string; country: string };
+        bookmakers?: Array<{
+          name: string;
+          bets?: Array<{ name: string; values?: Array<{ value: string; odd: string }> }>;
+        }>;
+      }>;
+      paging?: {
+        current: number;
+        total: number;
+      };
+    };
+    
+    // Add results to our collection
+    if (json.response && json.response.length > 0) {
+      allOddsData.push(...json.response);
+      console.log(`[ACC] Page ${currentPage}: Got ${json.response.length} games (total so far: ${allOddsData.length})`);
+    }
+    
+    // Check if there are more pages
+    if (!json.paging || currentPage >= json.paging.total) {
+      console.log(`[ACC] Reached last page (${currentPage} of ${json.paging?.total ?? currentPage})`);
+      break;
+    }
+    
+    currentPage++;
+    
+    // Small delay between requests to avoid rate limiting
+    if (currentPage <= maxPages) {
+      await new Promise(resolve => setTimeout(resolve, 300)); // 300ms delay
+    }
+  }
+  
+  console.log(`[ACC] Fetched ${allOddsData.length} games with odds data across ${currentPage} pages`);
 
   const candidates: AccCandidateBet[] = [];
 
-  console.log(`[ACC] Processing ${(json.response ?? []).length} games with odds data...`);
+  console.log(`[ACC] Processing ${allOddsData.length} games with odds data...`);
 
-  for (const item of json.response ?? []) {
+  for (const item of allOddsData) {
     const fixtureInfo = fixtures.get(item.fixture.id);
     if (!fixtureInfo) continue;
     
-    const { home, away, league, leagueId } = fixtureInfo;
+    const { home, away, league, leagueId, kickoff } = fixtureInfo;
+    
+    // Filter out games that already started or starting within 1 hour
+    const now = new Date();
+    const kickoffTime = new Date(kickoff);
+    const minBuffer = 60 * 60 * 1000; // 1 hour in milliseconds
+    
+    if (kickoffTime.getTime() - now.getTime() < minBuffer) {
+      console.log(`[ACC] ⏭️ Skipping ${home} vs ${away} - Game starts too soon (${kickoffTime.toLocaleString('en-US', { timeZone: 'Africa/Lagos' })})`);
+      continue;
+    }
+    
     const isTopLeague = TOP_LEAGUES.some(tl => league.includes(tl));
     
     if (!item.bookmakers || item.bookmakers.length < 5) {
@@ -228,27 +292,24 @@ export async function fetchTodaysAccOdds(apiKey: string, date: string): Promise<
         const sortedOdds = [...oddsArray].sort((a, b) => a - b);
         const medianOdds = sortedOdds[Math.floor(sortedOdds.length / 2)]!;
         
-        // Calculate implied probability
-        const impliedProb = (1 / medianOdds) * 100;
-        
         // Calculate edge (consensus vs best available)
         const bestOdds = Math.max(...oddsArray);
         const edge = ((bestOdds - medianOdds) / medianOdds) * 100;
         
-        // Calculate confidence
+        // Calculate confidence using fair probability
         const confidence = calculateConfidence(
           medianOdds,
           oddsArray.length,
-          isTopLeague,
-          impliedProb
+          isTopLeague
         );
         
         // Only keep high-confidence picks
-        if (confidence < MIN_CONFIDENCE) {
-          console.log(`[ACC] ❌ Filtered out: ${home} vs ${away} (${confidence}% < ${MIN_CONFIDENCE}%)`);
+        if (confidence < minConfidence) {
+          console.log(`[ACC] ❌ Filtered out: ${home} vs ${away} (${confidence}% < ${minConfidence}%)`);
           continue;
         }
         
+        const impliedProb = (1 / medianOdds) * 100;
         const selection = label(marketName, selectionValue, home, away);
         
         candidates.push({
@@ -282,7 +343,7 @@ export async function fetchTodaysAccOdds(apiKey: string, date: string): Promise<
   
   const result = [...byFixture.values()].sort((a, b) => b.confidence - a.confidence);
   
-  console.log(`[ACC] ✅ Found ${result.length} high-confidence candidates (${MIN_CONFIDENCE}%+ confidence)`);
+  console.log(`[ACC] ✅ Found ${result.length} high-confidence candidates (${minConfidence}%+ confidence)`);
   if (result.length > 0) {
     console.log(`[ACC] 🏆 Top 5 confidence scores: ${result.slice(0, 5).map(r => r.confidence).join(", ")}`);
   }
