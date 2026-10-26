@@ -98,7 +98,13 @@ export const getTodayTenOdds = createServerFn({ method: "GET" }).handler(async (
 
     // Log final result
     if (combo.length > 0) {
-      console.log(`[GET_TEN_ODDS] ✅ Built combo using ${confidenceUsed}% confidence, ${bookmakersUsed}+ bookmakers`);
+      const totalOddsCheck = combo.reduce((acc, c) => acc * c.odds, 1);
+      const isOptimal = totalOddsCheck >= 1.40 && totalOddsCheck <= 1.80;
+      if (isOptimal) {
+        console.log(`[GET_TEN_ODDS] ✅ Built OPTIMAL combo using ${confidenceUsed}% confidence, ${bookmakersUsed}+ bookmakers (odds in target range 1.4-1.8)`);
+      } else {
+        console.log(`[GET_TEN_ODDS] ✅ Built FALLBACK combo using ${confidenceUsed}% confidence, ${bookmakersUsed}+ bookmakers (odds outside target range but accepted)`);
+      }
     } else {
       console.log("[GET_TEN_ODDS] ❌ No qualifying picks found even at 45% confidence (3 bookies)");
     }

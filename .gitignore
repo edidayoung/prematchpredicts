@@ -17,6 +17,7 @@ dist-ssr
 .nitro
 *.local
 .env
+MULTI-USER-IMPLEMENTATION.md
 
 # Wrangler / Cloudflare
 .wrangler/

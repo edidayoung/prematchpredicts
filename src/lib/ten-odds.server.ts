@@ -755,7 +755,7 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     const avgConfidence = bestCombo.reduce((sum, c) => sum + c.confidence, 0) / bestCombo.length;
     const minConfidence = Math.min(...bestCombo.map(c => c.confidence));
     
-    console.log(`[EXPERT_PICKS COMBO] ✅ Built combo: ${bestCombo.length} picks`);
+    console.log(`[EXPERT_PICKS COMBO] ✅ Built optimal combo: ${bestCombo.length} picks`);
     console.log(`[EXPERT_PICKS COMBO]    Total odds: ${bestTotalOdds.toFixed(2)} (TARGET: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
     console.log(`[EXPERT_PICKS COMBO]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
     console.log(`[EXPERT_PICKS COMBO]    Min confidence: ${minConfidence}%`);
@@ -765,12 +765,37 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
       console.log(`[EXPERT_PICKS COMBO]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
       console.log(`[EXPERT_PICKS COMBO]       ${pick.league} | ${pick.bookmakerCount} bookies`);
     });
-  } else if (bestCombo.length > 0) {
-    console.log(`[EXPERT_PICKS COMBO] ⚠️ Best combo found but outside target range: ${bestTotalOdds.toFixed(2)} (need ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
-    return [];
-  } else {
-    console.log(`[EXPERT_PICKS COMBO] ❌ Could not build any valid combo in target range`);
+    
+    return bestCombo;
   }
   
-  return bestCombo;
+  if (combo.length > 0) {
+    const finalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
+    const avgConfidence = combo.reduce((sum, c) => sum + c.confidence, 0) / combo.length;
+    const minConfidence = Math.min(...combo.map(c => c.confidence));
+    
+    console.log(`[EXPERT_PICKS COMBO] ⚠️ No combo in optimal range, accepting best available combo`);
+    console.log(`[EXPERT_PICKS COMBO] ✅ Built fallback combo: ${combo.length} picks`);
+    console.log(`[EXPERT_PICKS COMBO]    Total odds: ${finalOdds.toFixed(2)} (TARGET was: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
+    console.log(`[EXPERT_PICKS COMBO]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
+    console.log(`[EXPERT_PICKS COMBO]    Min confidence: ${minConfidence}%`);
+    
+    combo.forEach((pick, idx) => {
+      console.log(`[EXPERT_PICKS COMBO]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+      console.log(`[EXPERT_PICKS COMBO]       ${pick.league} | ${pick.bookmakerCount} bookies`);
+    });
+    
+    return combo;
+  }
+  
+  if (sorted.length > 0) {
+    const lastResort = sorted[0];
+    console.log(`[EXPERT_PICKS COMBO] ⚠️ No valid combo found, using single highest-confidence pick as last resort`);
+    console.log(`[EXPERT_PICKS COMBO] ✅ Single pick: ${lastResort.selection} @ ${lastResort.odds.toFixed(2)} (${lastResort.confidence}%)`);
+    console.log(`[EXPERT_PICKS COMBO]    ${lastResort.home} vs ${lastResort.away} | ${lastResort.league}`);
+    return [lastResort];
+  }
+  
+  console.log(`[EXPERT_PICKS COMBO] ❌ No candidates available at all`);
+  return [];
 }
