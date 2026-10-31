@@ -1,10 +1,10 @@
 /**
- * ACC System - Football Multi-Market 3-Game Accumulator
+ * ACC System - Football Multi-Market 4-Game Accumulator
  * 
  * Strategy:
  * 1. Fetch odds from ~90 football markets (excluding corners & goal scorers)
- * 2. Find individual picks with 1.10-1.90 odds each
- * 3. Build 3-game combos that multiply to 1.99-2.70 total odds
+ * 2. Find individual picks with 1.20-2.00 odds each
+ * 3. Build 4-game combos that multiply to 1.99-2.20 total odds
  * 4. Select combo with highest combined confidence
  */
 
@@ -13,7 +13,7 @@ const MAX_TOTAL_ODDS = 2.20; // Reduced from 2.70 to 2.20
 const MIN_SINGLE_ODDS = 1.20; // Increased from 1.10 to avoid super safe picks
 const MAX_SINGLE_ODDS = 2.00; // Increased from 1.90 to allow bigger individual picks
 const DEFAULT_MIN_CONFIDENCE = 70;
-const COMBO_SIZE = 3;
+const COMBO_SIZE = 4;
 
 // Markets to EXCLUDE (corners & goal scorers)
 const EXCLUDED_MARKETS = [
@@ -287,7 +287,7 @@ export async function fetchTodaysAccOdds(
 }
 
 /**
- * Build 3-game combo with total odds 1.99-2.70
+ * Build 4-game combo with total odds 1.99-2.20
  * Select combo with highest combined confidence
  */
 export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBet[] {
@@ -296,7 +296,7 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
     return [];
   }
   
-  console.log(`[ACC] 🔨 Building 3-game combos from ${candidates.length} candidates...`);
+  console.log(`[ACC] 🔨 Building 4-game combos from ${candidates.length} candidates...`);
   
   // Sort by confidence (highest first)
   const sorted = [...candidates].sort((a, b) => b.confidence - a.confidence);
@@ -313,22 +313,24 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
   for (let i = 0; i < sorted.length && tested < maxCombos; i++) {
     for (let j = i + 1; j < sorted.length && tested < maxCombos; j++) {
       for (let k = j + 1; k < sorted.length && tested < maxCombos; k++) {
-        tested++;
-        
-        const combo = [sorted[i]!, sorted[j]!, sorted[k]!];
-        
-        // Skip if same fixture appears twice
-        const fixtureIds = combo.map(c => c.fixtureId);
-        if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
-        
-        const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
-        const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
-        
-        if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
-          if (totalConfidence > bestTotalConfidence) {
-            bestCombo = combo;
-            bestTotalConfidence = totalConfidence;
-            bestTotalOdds = totalOdds;
+        for (let l = k + 1; l < sorted.length && tested < maxCombos; l++) {
+          tested++;
+          
+          const combo = [sorted[i]!, sorted[j]!, sorted[k]!, sorted[l]!];
+          
+          // Skip if same fixture appears twice
+          const fixtureIds = combo.map(c => c.fixtureId);
+          if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
+          
+          const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
+          const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
+          
+          if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
+            if (totalConfidence > bestTotalConfidence) {
+              bestCombo = combo;
+              bestTotalConfidence = totalConfidence;
+              bestTotalOdds = totalOdds;
+            }
           }
         }
       }
@@ -336,10 +338,10 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
   }
   
   if (bestCombo.length === 0) {
-    console.log(`[ACC] ⚠️ No combo found in 1.99-2.70 range (tested ${tested} combinations)`);
-    console.log(`[ACC] 🔄 Fallback: Picking best 3-game combo regardless of total odds...`);
+    console.log(`[ACC] ⚠️ No combo found in 1.99-2.20 range (tested ${tested} combinations)`);
+    console.log(`[ACC] 🔄 Fallback: Picking best 4-game combo regardless of total odds...`);
     
-    // Fallback: Pick top 3 by confidence from different fixtures
+    // Fallback: Pick top 4 by confidence from different fixtures
     const fallbackCombo: AccCandidateBet[] = [];
     const usedFixtures = new Set<number>();
     
@@ -360,7 +362,7 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
     const fallbackConfidence = fallbackCombo.reduce((acc, c) => acc + c.confidence, 0);
     
     console.log(`[ACC] ✅ Fallback combo (outside target range):`);
-    console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.70)`);
+    console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.20)`);
     console.log(`[ACC]    Total confidence: ${fallbackConfidence}`);
     fallbackCombo.forEach((pick, idx) => {
       console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
