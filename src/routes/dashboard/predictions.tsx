@@ -3,6 +3,7 @@ import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getTodayAcc, getAccHistory } from "@/lib/acc.functions";
 import { getTodayTenOdds, getTenOddsHistory } from "@/lib/ten-odds.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
+import { useSwipe } from "@/hooks/use-swipe";
 import { useState, useEffect } from "react";
 import {
   Dialog,
@@ -333,6 +334,20 @@ function AccCarousel({ picks }: { picks: any[] }) {
     setCurrentIndex(index);
   };
 
+  const handleSwipeLeft = () => {
+    setCurrentIndex((prev) => (prev + 1) % picks.length);
+  };
+
+  const handleSwipeRight = () => {
+    setCurrentIndex((prev) => (prev - 1 + picks.length) % picks.length);
+  };
+
+  const { handleTouchStart, handleTouchEnd } = useSwipe(
+    handleSwipeLeft,
+    handleSwipeRight,
+    50
+  );
+
   if (!picks || picks.length === 0) return null;
 
   const currentPick = picks[currentIndex];
@@ -342,7 +357,11 @@ function AccCarousel({ picks }: { picks: any[] }) {
   return (
     <div className="space-y-3">
       {/* Carousel Container */}
-      <div className="relative bg-gradient-to-br from-green-600/10 to-secondary/10 rounded-xl border border-green-600/20 overflow-hidden">
+      <div 
+        className="relative bg-gradient-to-br from-green-600/10 to-secondary/10 rounded-xl border border-green-600/20 overflow-hidden"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {/* Slide Content */}
         <div className="p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -387,8 +406,20 @@ function AccCarousel({ picks }: { picks: any[] }) {
         </div>
       </div>
 
-      {/* Dot Indicators */}
-      <div className="flex gap-2 justify-center">
+      {/* Navigation Controls */}
+      <div className="flex gap-2 justify-center items-center">
+        {/* Previous Button - Desktop Only */}
+        <button
+          onClick={() => handleSwipeRight()}
+          className="hidden md:flex items-center justify-center w-8 h-8 rounded-full bg-green-600/20 border border-green-600/40 text-green-600 hover:bg-green-600/30 transition-all"
+          aria-label="Previous pick"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        {/* Dot Indicators */}
         {picks.map((_, index) => (
           <button
             key={index}
@@ -401,6 +432,17 @@ function AccCarousel({ picks }: { picks: any[] }) {
             aria-label={`Go to pick ${index + 1}`}
           />
         ))}
+
+        {/* Next Button - Desktop Only */}
+        <button
+          onClick={() => handleSwipeLeft()}
+          className="hidden md:flex items-center justify-center w-8 h-8 rounded-full bg-green-600/20 border border-green-600/40 text-green-600 hover:bg-green-600/30 transition-all"
+          aria-label="Next pick"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
     </div>
   );
@@ -413,6 +455,20 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
     setCurrentIndex(index);
   };
 
+  const handleSwipeLeft = () => {
+    setCurrentIndex((prev) => (prev + 1) % picks.length);
+  };
+
+  const handleSwipeRight = () => {
+    setCurrentIndex((prev) => (prev - 1 + picks.length) % picks.length);
+  };
+
+  const { handleTouchStart, handleTouchEnd } = useSwipe(
+    handleSwipeLeft,
+    handleSwipeRight,
+    50
+  );
+
   if (!picks || picks.length === 0) return null;
 
   const currentPick = picks[currentIndex];
@@ -422,7 +478,11 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
   return (
     <div className="space-y-3">
       {/* Carousel Container */}
-      <div className="relative bg-gradient-to-br from-purple-600/10 to-secondary/10 rounded-xl border border-purple-600/20 overflow-hidden">
+      <div 
+        className="relative bg-gradient-to-br from-purple-600/10 to-secondary/10 rounded-xl border border-purple-600/20 overflow-hidden"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {/* Slide Content */}
         <div className="p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -467,8 +527,20 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
         </div>
       </div>
 
-      {/* Dot Indicators */}
-      <div className="flex gap-2 justify-center">
+      {/* Navigation Controls */}
+      <div className="flex gap-2 justify-center items-center">
+        {/* Previous Button - Desktop Only */}
+        <button
+          onClick={() => handleSwipeRight()}
+          className="hidden md:flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/20 border border-purple-600/40 text-purple-600 hover:bg-purple-600/30 transition-all"
+          aria-label="Previous pick"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        {/* Dot Indicators */}
         {picks.map((_, index) => (
           <button
             key={index}
@@ -481,6 +553,17 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
             aria-label={`Go to pick ${index + 1}`}
           />
         ))}
+
+        {/* Next Button - Desktop Only */}
+        <button
+          onClick={() => handleSwipeLeft()}
+          className="hidden md:flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/20 border border-purple-600/40 text-purple-600 hover:bg-purple-600/30 transition-all"
+          aria-label="Next pick"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
       </div>
     </div>
   );
