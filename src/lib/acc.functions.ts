@@ -104,16 +104,17 @@ export const getTodayAcc = createServerFn({ method: "GET" }).handler(async () =>
           slate_id: newSlate.id,
           home_team: c.home,
           away_team: c.away,
+          home_logo_url: c.homeLogoUrl,
+          away_logo_url: c.awayLogoUrl,
           league: c.league,
           kickoff: c.kickoff,
-          market: c.market,
-          selection: c.selection,
+          market: c.market, // NEW: Store market name
+          selection: c.selection, // Now stores full selection string
           odds: c.odds,
-          reason: c.reason,
+          bookmaker: c.bookmaker,
+          reason: c.reasoning,
           confidence: c.confidence,
           bookmaker_count: c.bookmakerCount,
-          implied_probability: c.impliedProbability,
-          edge: c.edge,
         })),
       );
     }

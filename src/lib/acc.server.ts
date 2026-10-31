@@ -1,435 +1,380 @@
 /**
- * ACC System - API-Football Integration with Smart Confidence Scoring
+ * ACC System - Football Multi-Market 3-Game Accumulator
  * 
  * Strategy:
- * 1. Pre-filter games by odds range (1.12-1.65)
- * 2. Calculate confidence scores using:
- *    - Bookmaker consensus (multiple bookies agreeing)
- *    - League standings (team strength differential)
- *    - Implied probability & edge calculation
- * 3. Select only 90%+ confidence picks
- * 4. Build optimal combo targeting ~2.0 total odds
+ * 1. Fetch odds from ~90 football markets (excluding corners & goal scorers)
+ * 2. Find individual picks with 1.10-1.90 odds each
+ * 3. Build 3-game combos that multiply to 1.99-2.70 total odds
+ * 4. Select combo with highest combined confidence
  */
 
-const MIN_TOTAL = 1.97;
-const MAX_TOTAL = 2.3;
-const TARGET_TOTAL = 2.05;
+const MIN_TOTAL_ODDS = 1.99;
+const MAX_TOTAL_ODDS = 2.20; // Reduced from 2.70 to 2.20
+const MIN_SINGLE_ODDS = 1.20; // Increased from 1.10 to avoid super safe picks
+const MAX_SINGLE_ODDS = 2.00; // Increased from 1.90 to allow bigger individual picks
 const DEFAULT_MIN_CONFIDENCE = 70;
+const COMBO_SIZE = 3;
 
-// Top leagues to prioritize (more reliable data)
-const TOP_LEAGUES = [
-  "Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1",
-  "Championship", "Eredivisie", "Liga Portugal", "Belgian Pro League",
-  "Major League Soccer", "Scottish Premiership", "UEFA Champions League",
-  "UEFA Europa League"
+// Markets to EXCLUDE (corners & goal scorers)
+const EXCLUDED_MARKETS = [
+  "corners",
+  "corner",
+  "goal scorer",
+  "first goal scorer",
+  "last goal scorer",
+  "anytime goal scorer",
+  "player shots",
 ];
 
 export type AccCandidateBet = {
   fixtureId: number;
   home: string;
   away: string;
+  homeLogoUrl?: string;
+  awayLogoUrl?: string;
   league: string;
   leagueId: number;
   kickoff: string;
-  market: string;
-  selection: string;
+  market: string; // e.g., "Goals Over/Under", "Both Teams Score", etc.
+  selection: string; // e.g., "Over 2.5", "Yes", "Home", etc.
   odds: number;
-  reason: string;
-  confidence: number; // 0-100 confidence score
-  bookmakerCount: number; // Number of bookies offering this odd
-  impliedProbability: number; // Implied win probability (%)
-  edge: number; // Edge percentage
+  bookmaker: string;
+  confidence: number;
+  reasoning: string;
+  bookmakerCount: number;
 };
 
-/** 
- * Fetch fixtures with team names AND league info
- * Single API call gets everything we need
- */
-async function fetchFixturesWithLeagues(
-  apiKey: string,
-  date: string,
-): Promise<Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string }>> {
-  const res = await fetch(
-    `https://v3.football.api-sports.io/fixtures?date=${date}&timezone=Africa/Lagos`,
-    { headers: { "x-apisports-key": apiKey } },
-  );
-  if (!res.ok) throw new Error(`Fixtures API error: ${res.status}`);
-  const json = (await res.json()) as {
-    errors?: unknown;
-    response?: Array<{
-      fixture: { id: number; date: string };
-      league: { id: number; name: string; country: string };
-      teams: { home: { name: string }; away: { name: string } };
-    }>;
-  };
-  const map = new Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string }>();
-  for (const f of json.response ?? []) {
-    map.set(f.fixture.id, { 
-      home: f.teams.home.name, 
-      away: f.teams.away.name,
-      league: `${f.league.country} — ${f.league.name}`,
-      leagueId: f.league.id,
-      kickoff: f.fixture.date
-    });
-  }
-  if (map.size === 0) {
-    throw new Error(`Fixtures API returned no matches: ${JSON.stringify(json.errors ?? null)}`);
-  }
-  console.log(`[ACC] Fetched ${map.size} fixtures`);
-  return map;
-}
-
 /**
- * Remove bookmaker margin from a 2-outcome market
- * Returns fair probabilities that sum to 1.0
+ * Calculate confidence for a single pick
+ * Higher bookmaker consensus = higher confidence
  */
-function removeBookmakerMargin(odds1: number, odds2: number): [number, number] {
-  const implied1 = 1 / odds1;
-  const implied2 = 1 / odds2;
-  const margin = implied1 + implied2;
+function calculateConfidence(odds: number, bookmakerCount: number): number {
+  const impliedProb = (1 / odds) * 100;
   
-  // Fair probability = implied probability / total margin
-  const fair1 = implied1 / margin;
-  const fair2 = implied2 / margin;
+  let confidence = impliedProb;
   
-  return [fair1, fair2];
-}
-
-/**
- * Calculate confidence score based on fair probability
- * Uses margin removal to get true win probability
- */
-function calculateConfidence(
-  odds: number,
-  bookmakerCount: number,
-  isTopLeague: boolean,
-): number {
-
-  const impliedProb = 1 / odds;
-  const estimatedOppositeOdds = 1 / (1 - impliedProb);
-  const conservativeOppositeOdds = Math.min(estimatedOppositeOdds, 10.0); // Cap at 10.0
-  
-  // Remove margin to get fair probability
-  const [fairProb] = removeBookmakerMargin(odds, conservativeOppositeOdds);
-  
-  // Fair probability is our base confidence (as percentage)
-  let confidence = fairProb * 100;
-  
+  // Bonus for more bookmakers (consensus)
   if (bookmakerCount > 3) {
     const consensusBonus = Math.min(5, (bookmakerCount - 3) * 1);
     confidence += consensusBonus;
   }
   
-  // Small bonus for top leagues (+2%)
-  if (isTopLeague) {
-    confidence += 2;
+  return Math.min(100, Math.round(confidence));
+}
+
+/**
+ * Check if market should be excluded
+ */
+function isMarketExcluded(marketName: string): boolean {
+  const lower = marketName.toLowerCase();
+  return EXCLUDED_MARKETS.some(excluded => lower.includes(excluded));
+}
+
+/**
+ * Fetch football odds from ALL markets (excluding corners & goal scorers)
+ */
+async function fetchFootballAllMarkets(
+  apiKey: string,
+  date: string,
+  minConfidence: number,
+): Promise<AccCandidateBet[]> {
+  console.log(`[ACC] 🎯 Fetching football odds for ${date} (min confidence: ${minConfidence}%)...`);
+  
+  // 1. Get fixtures with team logos
+  const fixturesRes = await fetch(
+    `https://v3.football.api-sports.io/fixtures?date=${date}&timezone=Africa/Lagos`,
+    { headers: { "x-apisports-key": apiKey } },
+  );
+  if (!fixturesRes.ok) throw new Error(`Fixtures API error: ${fixturesRes.status}`);
+  
+  const fixturesJson = await fixturesRes.json() as {
+    response?: Array<{
+      fixture: { id: number; date: string };
+      league: { id: number; name: string; country: string };
+      teams: { 
+        home: { name: string; logo: string }; 
+        away: { name: string; logo: string } 
+      };
+    }>;
+  };
+  
+  const fixtures = new Map<number, { 
+    home: string; 
+    away: string; 
+    homeLogo: string;
+    awayLogo: string;
+    league: string; 
+    leagueId: number; 
+    kickoff: string;
+  }>();
+  
+  for (const f of fixturesJson.response ?? []) {
+    fixtures.set(f.fixture.id, {
+      home: f.teams.home.name,
+      away: f.teams.away.name,
+      homeLogo: f.teams.home.logo,
+      awayLogo: f.teams.away.logo,
+      league: `${f.league.name} - ${f.league.country}`,
+      leagueId: f.league.id,
+      kickoff: f.fixture.date,
+    });
   }
   
-  confidence = Math.min(100, confidence);
+  console.log(`[ACC] Fetched ${fixtures.size} football fixtures`);
   
-  const impliedProbPercent = impliedProb * 100;
-  
-  console.log(`[CONFIDENCE] Odds: ${odds.toFixed(2)} | Bookies: ${bookmakerCount} | Implied: ${impliedProbPercent.toFixed(1)}% | Fair: ${(fairProb * 100).toFixed(1)}% | Top: ${isTopLeague} → ${Math.round(confidence)}%`);
-  
-  return Math.round(confidence);
-}
-
-function label(market: string, raw: string, home: string, away: string): string {
-  if (market === "Match Winner")
-    return raw === "Home" ? `${home} to win` : raw === "Away" ? `${away} to win` : "Draw";
-  if (market === "Double Chance")
-    return raw === "Home/Draw"
-      ? `${home} win or draw`
-      : raw === "Home/Away"
-        ? `${home} or ${away} (no draw)`
-        : `${away} win or draw`;
-  if (market === "Draw No Bet")
-    return raw === "Home" ? `${home} (draw no bet)` : `${away} (draw no bet)`;
-  if (market === "Home Team To Score")
-    return raw === "Yes" ? `${home} to score` : `${home} not to score`;
-  if (market === "Away Team To Score")
-    return raw === "Yes" ? `${away} to score` : `${away} not to score`;
-  if (market === "Goals Over/Under")
-    return raw; // "Over 2.5" or "Under 3.5"
-  return raw;
-}
-
-export async function fetchTodaysAccOdds(
-  apiKey: string, 
-  date: string, 
-  minConfidence: number = DEFAULT_MIN_CONFIDENCE
-): Promise<AccCandidateBet[]> {
-  console.log(`[ACC] 🎯 Starting smart odds fetch for ${date} (min confidence: ${minConfidence}%)...`);
-  
-  const fixtures = await fetchFixturesWithLeagues(apiKey, date);
-
-  // Fetch multiple pages of odds data (10 results per page)
+  // 2. Get odds (up to 7 pages)
   const allOddsData: Array<{
-    fixture: { id: number; date: string };
-    league: { name: string; country: string };
+    fixture: { id: number };
     bookmakers?: Array<{
       name: string;
-      bets?: Array<{ name: string; values?: Array<{ value: string; odd: string }> }>;
+      bets?: Array<{ 
+        id: number;
+        name: string; 
+        values?: Array<{ value: string; odd: string }> 
+      }>;
     }>;
   }> = [];
   
-  const maxPages = 7; // Fetch up to 7 pages (70 games)
+  const maxPages = 7;
   let currentPage = 1;
   
   while (currentPage <= maxPages) {
     console.log(`[ACC] Fetching odds page ${currentPage}...`);
     
-    const res = await fetch(
+    const oddsRes = await fetch(
       `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos&page=${currentPage}`,
       { headers: { "x-apisports-key": apiKey } },
     );
     
-    if (!res.ok) throw new Error(`Odds API error: ${res.status}`);
+    if (!oddsRes.ok) throw new Error(`Odds API error: ${oddsRes.status}`);
     
-    const json = await res.json() as {
+    const oddsJson = await oddsRes.json() as {
       response?: Array<{
-        fixture: { id: number; date: string };
-        league: { name: string; country: string };
+        fixture: { id: number };
         bookmakers?: Array<{
           name: string;
-          bets?: Array<{ name: string; values?: Array<{ value: string; odd: string }> }>;
+          bets?: Array<{ 
+            id: number;
+            name: string; 
+            values?: Array<{ value: string; odd: string }> 
+          }>;
         }>;
       }>;
-      paging?: {
-        current: number;
-        total: number;
-      };
+      paging?: { current: number; total: number };
     };
     
-    // Add results to our collection
-    if (json.response && json.response.length > 0) {
-      allOddsData.push(...json.response);
-      console.log(`[ACC] Page ${currentPage}: Got ${json.response.length} games (total so far: ${allOddsData.length})`);
+    if (oddsJson.response && oddsJson.response.length > 0) {
+      allOddsData.push(...oddsJson.response);
+      console.log(`[ACC] Page ${currentPage}: Got ${oddsJson.response.length} games (total: ${allOddsData.length})`);
     }
     
-    // Check if there are more pages
-    if (!json.paging || currentPage >= json.paging.total) {
-      console.log(`[ACC] Reached last page (${currentPage} of ${json.paging?.total ?? currentPage})`);
+    if (!oddsJson.paging || currentPage >= oddsJson.paging.total) {
+      console.log(`[ACC] Reached last page (${currentPage})`);
       break;
     }
     
     currentPage++;
-    
-    // Small delay between requests to avoid rate limiting
-    if (currentPage <= maxPages) {
-      await new Promise(resolve => setTimeout(resolve, 300)); // 300ms delay
-    }
+    await new Promise(resolve => setTimeout(resolve, 300));
   }
   
-  console.log(`[ACC] Fetched ${allOddsData.length} games with odds data across ${currentPage} pages`);
-
+  console.log(`[ACC] Processing ${allOddsData.length} football games...`);
+  
   const candidates: AccCandidateBet[] = [];
-
-  console.log(`[ACC] Processing ${allOddsData.length} games with odds data...`);
-
+  let skippedTooSoon = 0;
+  let skippedNoBookmakers = 0;
+  let excludedMarkets = 0;
+  let processedMarkets = 0;
+  
   for (const item of allOddsData) {
     const fixtureInfo = fixtures.get(item.fixture.id);
     if (!fixtureInfo) continue;
     
-    const { home, away, league, leagueId, kickoff } = fixtureInfo;
+    const { home, away, homeLogo, awayLogo, league, leagueId, kickoff } = fixtureInfo;
     
-    // Filter out games that already started or starting within 1 hour
+    // Skip games starting within 1 hour
     const now = new Date();
     const kickoffTime = new Date(kickoff);
-    const minBuffer = 60 * 60 * 1000; // 1 hour in milliseconds
+    const minBuffer = 60 * 60 * 1000;
     
     if (kickoffTime.getTime() - now.getTime() < minBuffer) {
-      console.log(`[ACC] ⏭️ Skipping ${home} vs ${away} - Game starts too soon (${kickoffTime.toLocaleString('en-US', { timeZone: 'Africa/Lagos' })})`);
+      skippedTooSoon++;
       continue;
     }
     
-    const isTopLeague = TOP_LEAGUES.some(tl => league.includes(tl));
-    
-    if (!item.bookmakers || item.bookmakers.length < 5) {
-      // Skip games with too few bookmakers (unreliable)
+    if (!item.bookmakers || item.bookmakers.length < 3) {
+      skippedNoBookmakers++;
       continue;
     }
-
-    const preferred = [
-      "Match Winner", 
-      "Double Chance", 
-      "Draw No Bet", 
-      "Goals Over/Under",
-      "Home Team To Score",
-      "Away Team To Score",
-    ];
     
-    // Collect ALL odds from ALL bookmakers for each market
-    const marketOdds = new Map<string, Map<string, number[]>>(); // market -> selection -> [odds]
-    
+    // Process ALL markets (excluding corners & goal scorers)
     for (const bookmaker of item.bookmakers) {
-      for (const betName of preferred) {
-        const bet = bookmaker.bets?.find((b) => b.name === betName);
-        if (!bet?.values) continue;
-        
-        for (const v of bet.values) {
-          const odd = parseFloat(v.odd);
-          if (!Number.isFinite(odd) || odd < 1.12 || odd > 1.65) continue;
-          
-          if (!marketOdds.has(betName)) {
-            marketOdds.set(betName, new Map());
-          }
-          const selectionMap = marketOdds.get(betName)!;
-          if (!selectionMap.has(v.value)) {
-            selectionMap.set(v.value, []);
-          }
-          selectionMap.get(v.value)!.push(odd);
-        }
-      }
-    }
-    
-    // Now analyze each market/selection combination
-    for (const [marketName, selections] of marketOdds) {
-      for (const [selectionValue, oddsArray] of selections) {
-        if (oddsArray.length < 3) continue; // Need at least 3 bookies
-        
-        // Calculate consensus odds (median for stability)
-        const sortedOdds = [...oddsArray].sort((a, b) => a - b);
-        const medianOdds = sortedOdds[Math.floor(sortedOdds.length / 2)]!;
-        
-        // Calculate edge (consensus vs best available)
-        const bestOdds = Math.max(...oddsArray);
-        const edge = ((bestOdds - medianOdds) / medianOdds) * 100;
-        
-        // Calculate confidence using fair probability
-        const confidence = calculateConfidence(
-          medianOdds,
-          oddsArray.length,
-          isTopLeague
-        );
-        
-        // Only keep high-confidence picks
-        if (confidence < minConfidence) {
-          console.log(`[ACC] ❌ Filtered out: ${home} vs ${away} (${confidence}% < ${minConfidence}%)`);
+      if (!bookmaker.bets) continue;
+      
+      for (const bet of bookmaker.bets) {
+        // Skip excluded markets
+        if (isMarketExcluded(bet.name)) {
+          excludedMarkets++;
           continue;
         }
         
-        const impliedProb = (1 / medianOdds) * 100;
-        const selection = label(marketName, selectionValue, home, away);
+        if (!bet.values || bet.values.length === 0) continue;
         
-        candidates.push({
-          fixtureId: item.fixture.id,
-          home,
-          away,
-          league,
-          leagueId,
-          kickoff: item.fixture.date,
-          market: marketName,
-          selection,
-          odds: medianOdds,
-          confidence,
-          bookmakerCount: oddsArray.length,
-          impliedProbability: impliedProb,
-          edge,
-          reason: `${confidence}% confidence | ${oddsArray.length} bookmakers agree on ${medianOdds.toFixed(2)} odds (${impliedProb.toFixed(1)}% implied probability). ${isTopLeague ? "Top league fixture." : ""} ${edge > 2 ? `${edge.toFixed(1)}% edge available.` : ""}`,
-        });
+        processedMarkets++;
+        
+        // Process each selection in this market
+        for (const selection of bet.values) {
+          const odds = parseFloat(selection.odd);
+          if (!Number.isFinite(odds)) continue;
+          
+          // Filter by odds range for individual picks
+          if (odds < MIN_SINGLE_ODDS || odds > MAX_SINGLE_ODDS) continue;
+          
+          // Simple confidence based on odds + bookmaker count
+          const confidence = calculateConfidence(odds, item.bookmakers.length);
+          
+          if (confidence < minConfidence) continue;
+          
+          candidates.push({
+            fixtureId: item.fixture.id,
+            home,
+            away,
+            homeLogoUrl: homeLogo,
+            awayLogoUrl: awayLogo,
+            league,
+            leagueId,
+            kickoff,
+            market: bet.name,
+            selection: selection.value,
+            odds,
+            bookmaker: bookmaker.name,
+            confidence,
+            reasoning: `${confidence}% confidence based on ${item.bookmakers.length} bookmakers`,
+            bookmakerCount: item.bookmakers.length,
+          });
+        }
       }
     }
   }
-
-  // Dedupe: keep highest confidence pick per fixture
-  const byFixture = new Map<number, AccCandidateBet>();
-  for (const c of candidates) {
-    const existing = byFixture.get(c.fixtureId);
-    if (!existing || c.confidence > existing.confidence) {
-      byFixture.set(c.fixtureId, c);
-    }
-  }
   
-  const result = [...byFixture.values()].sort((a, b) => b.confidence - a.confidence);
+  console.log(`[ACC] 📊 Summary:`);
+  console.log(`[ACC]    Total games fetched: ${allOddsData.length}`);
+  console.log(`[ACC]    Skipped (too soon): ${skippedTooSoon}`);
+  console.log(`[ACC]    Skipped (no bookmakers): ${skippedNoBookmakers}`);
+  console.log(`[ACC]    Excluded markets (corners/scorers): ${excludedMarkets}`);
+  console.log(`[ACC]    Processed markets: ${processedMarkets}`);
+  console.log(`[ACC] ✅ Found ${candidates.length} candidates`);
   
-  console.log(`[ACC] ✅ Found ${result.length} high-confidence candidates (${minConfidence}%+ confidence)`);
-  if (result.length > 0) {
-    console.log(`[ACC] 🏆 Top 5 confidence scores: ${result.slice(0, 5).map(r => r.confidence).join(", ")}`);
-  }
-  
-  return result;
+  return candidates;
 }
 
-/** 
- * Build optimal combo prioritizing CONFIDENCE over just hitting target odds
- * Strategy: Start with highest confidence picks, build towards 2.0 target
+/**
+ * Main function: Fetch football odds from all markets
+ */
+export async function fetchTodaysAccOdds(
+  apiKey: string, 
+  date: string, 
+  minConfidence: number = DEFAULT_MIN_CONFIDENCE
+): Promise<AccCandidateBet[]> {
+  console.log(`[ACC] 🎯 Starting ACC generation for ${date} (min confidence: ${minConfidence}%)...`);
+  
+  const candidates = await fetchFootballAllMarkets(apiKey, date, minConfidence);
+  
+  if (candidates.length === 0) {
+    console.log(`[ACC] ❌ No candidates found`);
+  }
+  
+  return candidates;
+}
+
+/**
+ * Build 3-game combo with total odds 1.99-2.70
+ * Select combo with highest combined confidence
  */
 export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBet[] {
-  if (candidates.length === 0) return [];
+  if (candidates.length < COMBO_SIZE) {
+    console.log(`[ACC] ❌ Not enough candidates (need ${COMBO_SIZE}, have ${candidates.length})`);
+    return [];
+  }
+  
+  console.log(`[ACC] 🔨 Building 3-game combos from ${candidates.length} candidates...`);
   
   // Sort by confidence (highest first)
   const sorted = [...candidates].sort((a, b) => b.confidence - a.confidence);
   
-  console.log(`[ACC COMBO] Building from ${sorted.length} candidates (confidence: ${sorted[0]?.confidence}-${sorted[sorted.length-1]?.confidence})`);
+  // Try to find best combo
+  let bestCombo: AccCandidateBet[] = [];
+  let bestTotalConfidence = 0;
+  let bestTotalOdds = 0;
   
-  let best: AccCandidateBet[] = [];
-  let bestDiff = Number.POSITIVE_INFINITY;
-  let bestAvgConfidence = 0;
-  let fallback: AccCandidateBet[] = [];
-  let fallbackDiff = Number.POSITIVE_INFINITY;
-
-  const consider = (combo: AccCandidateBet[], product: number) => {
-    const diff = Math.abs(TARGET_TOTAL - product);
-    const avgConfidence = combo.reduce((sum, c) => sum + c.confidence, 0) / combo.length;
-    
-    if (product >= MIN_TOTAL && product <= MAX_TOTAL) {
-      // In target range - prefer higher confidence if odds are similar
-      if (diff < bestDiff || (Math.abs(diff - bestDiff) < 0.05 && avgConfidence > bestAvgConfidence)) {
-        bestDiff = diff;
-        bestAvgConfidence = avgConfidence;
-        best = [...combo];
+  // Try combinations (limit search to avoid timeout)
+  const maxCombos = 10000;
+  let tested = 0;
+  
+  for (let i = 0; i < sorted.length && tested < maxCombos; i++) {
+    for (let j = i + 1; j < sorted.length && tested < maxCombos; j++) {
+      for (let k = j + 1; k < sorted.length && tested < maxCombos; k++) {
+        tested++;
+        
+        const combo = [sorted[i]!, sorted[j]!, sorted[k]!];
+        
+        // Skip if same fixture appears twice
+        const fixtureIds = combo.map(c => c.fixtureId);
+        if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
+        
+        const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
+        const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
+        
+        if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
+          if (totalConfidence > bestTotalConfidence) {
+            bestCombo = combo;
+            bestTotalConfidence = totalConfidence;
+            bestTotalOdds = totalOdds;
+          }
+        }
       }
-    } else if (diff < fallbackDiff && product >= 1.4) {
-      // Fallback - outside range but close
-      fallbackDiff = diff;
-      fallback = [...combo];
-    }
-  };
-
-  // Try building combos starting from highest confidence picks
-  for (let i = 0; i < Math.min(sorted.length, 15); i++) {
-    const first = sorted[i];
-    if (!first) continue;
-    
-    const combo: AccCandidateBet[] = [first];
-    let product = first.odds;
-    consider(combo, product);
-    
-    // Try adding more picks (up to 15 total)
-    for (let j = i + 1; j < sorted.length && combo.length < 15; j++) {
-      const leg = sorted[j];
-      if (!leg) continue;
-      
-      const next = product * leg.odds;
-      
-      // Skip if way over target
-      if (next > MAX_TOTAL + 0.5) continue;
-      
-      combo.push(leg);
-      product = next;
-      consider(combo, product);
-      
-      // Stop if we're in the sweet spot
-      if (product >= MIN_TOTAL && product <= TARGET_TOTAL + 0.1) break;
     }
   }
-
-  const result = best.length > 0 ? best : fallback;
   
-  if (result.length > 0) {
-    const totalOdds = result.reduce((acc, c) => acc * c.odds, 1);
-    const avgConfidence = result.reduce((sum, c) => sum + c.confidence, 0) / result.length;
-    const minConfidence = Math.min(...result.map(c => c.confidence));
+  if (bestCombo.length === 0) {
+    console.log(`[ACC] ⚠️ No combo found in 1.99-2.70 range (tested ${tested} combinations)`);
+    console.log(`[ACC] 🔄 Fallback: Picking best 3-game combo regardless of total odds...`);
     
-    console.log(`[ACC COMBO] ✅ Built combo: ${result.length} picks`);
-    console.log(`[ACC COMBO]    Total odds: ${totalOdds.toFixed(2)}`);
-    console.log(`[ACC COMBO]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
-    console.log(`[ACC COMBO]    Min confidence: ${minConfidence}%`);
-    console.log(`[ACC COMBO]    Picks: ${result.map(r => `${r.confidence}%`).join(", ")}`);
-  } else {
-    console.log(`[ACC COMBO] ❌ Could not build a valid combo from available picks`);
+    // Fallback: Pick top 3 by confidence from different fixtures
+    const fallbackCombo: AccCandidateBet[] = [];
+    const usedFixtures = new Set<number>();
+    
+    for (const candidate of sorted) {
+      if (!usedFixtures.has(candidate.fixtureId)) {
+        fallbackCombo.push(candidate);
+        usedFixtures.add(candidate.fixtureId);
+      }
+      if (fallbackCombo.length === COMBO_SIZE) break;
+    }
+    
+    if (fallbackCombo.length < COMBO_SIZE) {
+      console.log(`[ACC] ❌ Not enough fixtures to build fallback combo`);
+      return [];
+    }
+    
+    const fallbackOdds = fallbackCombo.reduce((acc, c) => acc * c.odds, 1);
+    const fallbackConfidence = fallbackCombo.reduce((acc, c) => acc + c.confidence, 0);
+    
+    console.log(`[ACC] ✅ Fallback combo (outside target range):`);
+    console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.70)`);
+    console.log(`[ACC]    Total confidence: ${fallbackConfidence}`);
+    fallbackCombo.forEach((pick, idx) => {
+      console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+    });
+    
+    return fallbackCombo;
   }
   
-  return result;
+  console.log(`[ACC] ✅ Best combo found (tested ${tested} combinations):`);
+  console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
+  console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
+  bestCombo.forEach((pick, idx) => {
+    console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+  });
+  
+  return bestCombo;
 }
