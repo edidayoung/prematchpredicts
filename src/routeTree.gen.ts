@@ -17,7 +17,6 @@ import { Route as DashboardAccumulatorsRouteImport } from './routes/dashboard/ac
 import { Route as DashboardAdminRouteImport } from './routes/dashboard/admin'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
 import { Route as DashboardFutureRouteImport } from './routes/dashboard/future'
-import { Route as DashboardHandicapsRouteImport } from './routes/dashboard/handicaps'
 import { Route as DashboardHitsRouteImport } from './routes/dashboard/hits'
 import { Route as DashboardPredictionsRouteImport } from './routes/dashboard/predictions'
 import { Route as DashboardEdidangleIndexRouteImport } from './routes/dashboard/edidangle/index'
@@ -63,11 +62,6 @@ const DashboardFutureRoute = DashboardFutureRouteImport.update({
   path: '/future',
   getParentRoute: () => DashboardRoute,
 } as any)
-const DashboardHandicapsRoute = DashboardHandicapsRouteImport.update({
-  id: '/handicaps',
-  path: '/handicaps',
-  getParentRoute: () => DashboardRoute,
-} as any)
 const DashboardHitsRoute = DashboardHitsRouteImport.update({
   id: '/hits',
   path: '/hits',
@@ -98,7 +92,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/handicaps': typeof DashboardHandicapsRoute
   '/dashboard/hits': typeof DashboardHitsRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -112,7 +105,6 @@ export interface FileRoutesByTo {
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/handicaps': typeof DashboardHandicapsRoute
   '/dashboard/hits': typeof DashboardHitsRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -128,7 +120,6 @@ export interface FileRoutesById {
   '/dashboard/admin': typeof DashboardAdminRoute
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/handicaps': typeof DashboardHandicapsRoute
   '/dashboard/hits': typeof DashboardHitsRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -145,7 +136,6 @@ export interface FileRouteTypes {
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/future'
-    | '/dashboard/handicaps'
     | '/dashboard/hits'
     | '/dashboard/predictions'
     | '/dashboard/'
@@ -159,7 +149,6 @@ export interface FileRouteTypes {
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/future'
-    | '/dashboard/handicaps'
     | '/dashboard/hits'
     | '/dashboard/predictions'
     | '/dashboard'
@@ -174,7 +163,6 @@ export interface FileRouteTypes {
     | '/dashboard/admin'
     | '/dashboard/analytics'
     | '/dashboard/future'
-    | '/dashboard/handicaps'
     | '/dashboard/hits'
     | '/dashboard/predictions'
     | '/dashboard/'
@@ -246,13 +234,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardFutureRouteImport
       parentRoute: typeof DashboardRoute
     }
-    '/dashboard/handicaps': {
-      id: '/dashboard/handicaps'
-      path: '/handicaps'
-      fullPath: '/dashboard/handicaps'
-      preLoaderRoute: typeof DashboardHandicapsRouteImport
-      parentRoute: typeof DashboardRoute
-    }
     '/dashboard/hits': {
       id: '/dashboard/hits'
       path: '/hits'
@@ -289,7 +270,6 @@ interface DashboardRouteChildren {
   DashboardAdminRoute: typeof DashboardAdminRoute
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardFutureRoute: typeof DashboardFutureRoute
-  DashboardHandicapsRoute: typeof DashboardHandicapsRoute
   DashboardHitsRoute: typeof DashboardHitsRoute
   DashboardPredictionsRoute: typeof DashboardPredictionsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
@@ -302,7 +282,6 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAdminRoute: DashboardAdminRoute,
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardFutureRoute: DashboardFutureRoute,
-  DashboardHandicapsRoute: DashboardHandicapsRoute,
   DashboardHitsRoute: DashboardHitsRoute,
   DashboardPredictionsRoute: DashboardPredictionsRoute,
   DashboardIndexRoute: DashboardIndexRoute,

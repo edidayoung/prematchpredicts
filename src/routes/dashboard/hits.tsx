@@ -234,8 +234,8 @@ function HitsPage() {
           onClick={() => setActiveTab("2odds")}
           className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
             activeTab === "2odds"
-              ? "bg-[#10B981] text-white shadow-md"
-              : "bg-card border border-border text-muted-foreground hover:bg-secondary/40"
+              ? "bg-cyan-600 text-white shadow-md"
+              : "bg-cyan-600/10 border border-cyan-600/30 text-cyan-600 hover:bg-cyan-600/20"
           }`}
         >
           <span className="hidden sm:inline">2-Odds Hits</span>
@@ -336,7 +336,7 @@ function HitsPage() {
                 } ${isToday ? "ring-2 ring-[#10B981] ring-offset-2" : ""}`}
                 title={
                   pick
-                    ? `${pick.away_team} @ ${pick.home_team} - ${pick.status.toUpperCase()}`
+                    ? `${pick.home_team} vs ${pick.away_team} - ${pick.status.toUpperCase()}`
                     : ""
                 }
               >
@@ -363,7 +363,7 @@ function HitsPage() {
                 {pick && (
                   <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
                     <p className="text-xs font-semibold text-foreground">
-                      {pick.away_team} @ {pick.home_team}
+                      {pick.home_team} vs {pick.away_team}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {pick.selection} {Number(pick.line)} @ {Number(pick.odds).toFixed(2)}
@@ -390,30 +390,30 @@ function HitsPage() {
       </div>
 
       {/* Legend */}
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-4 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-success bg-success/20">
-            <span className="text-lg font-bold text-success">✓</span>
+      <div className="mt-6 flex flex-nowrap items-center justify-center gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-success bg-success/20 flex-shrink-0">
+            <span className="text-sm font-bold text-success">✓</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Win</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Win</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-destructive bg-destructive/20">
-            <span className="text-lg font-bold text-destructive">✗</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-destructive bg-destructive/20 flex-shrink-0">
+            <span className="text-sm font-bold text-destructive">✗</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Loss</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Loss</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-border bg-muted">
-            <span className="text-lg font-bold text-muted-foreground">−</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-border bg-muted flex-shrink-0">
+            <span className="text-sm font-bold text-muted-foreground">−</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Push</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Push</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#10B981] bg-[#10B981]/20">
-            <span className="text-lg font-bold text-[#10B981]">⋯</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-[#10B981] bg-[#10B981]/20 flex-shrink-0">
+            <span className="text-sm font-bold text-[#10B981]">⋯</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Pending</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Pending</span>
         </div>
       </div>
 
@@ -459,28 +459,20 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
   
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl">
-            {pick.away_team} <span className="text-muted-foreground">at</span> {pick.home_team}
-          </DialogTitle>
-        </DialogHeader>
-        
-        <div className="space-y-6">
-          {/* Status and Date */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
-              pick.status === "won" ? "bg-success/15 text-success border-success/30" :
-              pick.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
-              pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground border-border" :
-              "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
-            }`}>
-              {pick.status.toUpperCase()}
-            </span>
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">
-              {pick.sport_title}
-            </span>
-            <span className="text-sm text-muted-foreground">
+      <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
+        {/* Custom Header */}
+        <div className="pb-10 flex items-center justify-center gap-3 relative mb-6">
+          <button
+            onClick={onClose}
+            className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0 top-0"
+          >
+            Back
+          </button>
+          <div className="flex-1 text-center">
+            <h2 className="text-sm sm:text-base font-bold text-foreground">
+              {pick.home_team} vs {pick.away_team}
+            </h2>
+            <p className="text-xs text-muted-foreground mt-1">
               {new Date(pick.commence_time).toLocaleString(undefined, {
                 weekday: "short",
                 month: "short",
@@ -488,61 +480,72 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
                 hour: "2-digit",
                 minute: "2-digit",
               })}
-            </span>
-          </div>
-
-          {/* Selection Details */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-secondary/40 p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Selection</p>
-              <p className="mt-1 font-mono text-xl font-bold text-foreground">
-                {pick.selection} {Number(pick.line)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/40 p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Odds</p>
-              <p className="mt-1 font-mono text-xl font-bold text-success">{Number(pick.odds).toFixed(2)}</p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/40 p-4">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Stake</p>
-              <p className="mt-1 font-mono text-xl font-bold text-foreground">₦{Number(pick.stake).toFixed(2)}</p>
-            </div>
-          </div>
-
-          {/* Final Score & Result */}
-          {pick.status !== "pending" && finalTotal !== null && (
-            <div className="rounded-xl border border-border bg-secondary/20 p-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Final Total</p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-foreground">{finalTotal}</p>
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Profit/Loss</p>
-                  <p className={`mt-1 font-mono text-2xl font-bold ${
-                    profit && profit > 0 ? "text-success" : profit && profit < 0 ? "text-destructive" : "text-muted-foreground"
-                  }`}>
-                    {profit !== null ? `${profit > 0 ? '+' : ''}₦${profit.toFixed(2)}` : '₦0.00'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Analysis */}
-          <div className="rounded-xl border border-border bg-secondary/20 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Analysis</p>
-            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-              {pick.reasoning}
             </p>
           </div>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 top-0 ${
+            pick.status === "won" ? "bg-success/15 text-success" :
+            pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+            pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground" :
+            "bg-cyan-600/15 text-cyan-600"
+          }`}>
+            {pick.status.toUpperCase()}
+          </span>
+        </div>
 
-          {/* Bookmaker */}
-          <div className="rounded-xl border border-border bg-secondary/20 p-4">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">Bookmaker</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">{pick.bookmaker}</p>
+        {/* Selection Details - 3 Column Grid */}
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          <div className="bg-secondary/40 rounded-lg p-2 text-center">
+            <p className="text-xs text-muted-foreground mb-0.5">Selection</p>
+            <p className="text-base font-bold text-foreground">{pick.selection} {Number(pick.line)}</p>
+          </div>
+          <div className="bg-secondary/40 rounded-lg p-2 text-center">
+            <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
+            <p className="text-lg font-bold text-cyan-400">{Number(pick.odds).toFixed(2)}</p>
+          </div>
+          <div className="bg-secondary/40 rounded-lg p-2 text-center">
+            <p className="text-xs text-muted-foreground mb-0.5">Stake</p>
+            <p className="text-base font-bold text-foreground">₦{Number(pick.stake).toFixed(2)}</p>
           </div>
         </div>
+
+        {/* Sport & Bookmaker */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="bg-secondary/40 rounded-lg p-2 text-center">
+            <p className="text-xs text-muted-foreground mb-0.5">Sport</p>
+            <p className="text-xs font-bold text-foreground">{pick.sport_title}</p>
+          </div>
+          <div className="bg-secondary/40 rounded-lg p-2 text-center">
+            <p className="text-xs text-muted-foreground mb-0.5">Bookmaker</p>
+            <p className="text-xs font-bold text-foreground truncate">{pick.bookmaker}</p>
+          </div>
+        </div>
+
+        {/* Final Result (if settled) */}
+        {pick.status !== "pending" && finalTotal !== null && (
+          <div className="grid grid-cols-2 gap-2 mb-4">
+            <div className="bg-secondary/40 rounded-lg p-2 text-center">
+              <p className="text-xs text-muted-foreground mb-0.5">Final Total</p>
+              <p className="text-lg font-bold text-foreground">{finalTotal}</p>
+            </div>
+            <div className="bg-secondary/40 rounded-lg p-2 text-center">
+              <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
+              <p className={`text-lg font-bold ${
+                profit && profit > 0 ? "text-success" : profit && profit < 0 ? "text-destructive" : "text-muted-foreground"
+              }`}>
+                {profit !== null ? `${profit > 0 ? '+' : ''}₦${profit.toFixed(2)}` : '₦0.00'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Analysis */}
+        {pick.reasoning && (
+          <div className="bg-secondary/30 rounded-lg p-2.5 text-xs">
+            <p className="text-muted-foreground whitespace-pre-wrap">
+              {pick.reasoning.replace(/✅/g, '').trim()}
+            </p>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -753,116 +756,114 @@ function AccCalendar({
       </div>
 
       {/* Legend */}
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-4 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-success bg-success/20">
-            <span className="text-lg font-bold text-success">✓</span>
+      <div className="mt-6 flex flex-nowrap items-center justify-center gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-success bg-success/20 flex-shrink-0">
+            <span className="text-sm font-bold text-success">✓</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Won</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Won</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-destructive bg-destructive/20">
-            <span className="text-lg font-bold text-destructive">✗</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-destructive bg-destructive/20 flex-shrink-0">
+            <span className="text-sm font-bold text-destructive">✗</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Lost</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Lost</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#10B981] bg-[#10B981]/20">
-            <span className="text-lg font-bold text-[#10B981]">⋯</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-[#10B981] bg-[#10B981]/20 flex-shrink-0">
+            <span className="text-sm font-bold text-[#10B981]">⋯</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Pending</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Pending</span>
         </div>
       </div>
 
       {/* ACC Slate Detail Modal */}
       {selectedAccSlate && (
         <Dialog open={!!selectedAccSlate} onOpenChange={() => setSelectedAccSlate(null)}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-2xl">
-                ACC Slate - {new Date(selectedAccSlate.slate_date).toLocaleDateString()}
-              </DialogTitle>
-            </DialogHeader>
-            
-            <div className="space-y-6">
-              {/* Status */}
-              <div className="flex items-center gap-3">
-                <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
-                  selectedAccSlate.status === "won" ? "bg-success/15 text-success border-success/30" :
-                  selectedAccSlate.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
-                  "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30"
-                }`}>
-                  {selectedAccSlate.status.toUpperCase()}
-                </span>
+          <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
+            {/* Custom Header - No automatic close button */}
+            <div className="pb-3 flex items-center justify-center gap-3 relative mb-4">
+              <button
+                onClick={() => setSelectedAccSlate(null)}
+                className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0"
+              >
+                Back
+              </button>
+              <div className="flex-1 text-center">
+                <h2 className="text-lg sm:text-xl font-bold text-foreground">ACC Slate</h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {new Date(selectedAccSlate.slate_date).toLocaleDateString('en-US', { 
+                    weekday: 'short', 
+                    month: 'short', 
+                    day: 'numeric' 
+                  })}
+                </p>
               </div>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 ${
+                selectedAccSlate.status === "won" ? "bg-success/15 text-success" :
+                selectedAccSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
+                "bg-green-600/15 text-green-600"
+              }`}>
+                {selectedAccSlate.status.toUpperCase()}
+              </span>
+            </div>
 
-              {/* Slate Details */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Odds</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-success">{Number(selectedAccSlate.total_odds).toFixed(2)}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Picks</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-foreground">{selectedAccSlate.acc_picks?.length || 0}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Profit/Loss</p>
-                  <p className={`mt-1 font-mono text-xl font-bold ${
-                    selectedAccSlate.profit && selectedAccSlate.profit > 0 ? "text-success" :
-                    selectedAccSlate.profit && selectedAccSlate.profit < 0 ? "text-destructive" :
-                    "text-muted-foreground"
-                  }`}>
-                    {selectedAccSlate.profit ? `${selectedAccSlate.profit > 0 ? '+' : ''}₦${Number(selectedAccSlate.profit).toFixed(0)}` : '₦0'}
+            {/* Summary Stats - 3 Column Grid */}
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
+                <p className="text-lg font-bold text-green-600">{Number(selectedAccSlate.total_odds).toFixed(2)}</p>
+              </div>
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
+                <p className="text-lg font-bold text-foreground">{selectedAccSlate.acc_picks?.length || 0}</p>
+              </div>
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
+                <p className={`text-lg font-bold ${
+                  selectedAccSlate.profit && selectedAccSlate.profit > 0 ? "text-success" :
+                  selectedAccSlate.profit && selectedAccSlate.profit < 0 ? "text-destructive" :
+                  "text-muted-foreground"
+                }`}>
+                  {selectedAccSlate.profit ? `${selectedAccSlate.profit > 0 ? '+' : ''}₦${Number(selectedAccSlate.profit).toFixed(0)}` : '₦0'}
+                </p>
+              </div>
+            </div>
+
+            {/* Individual Picks - Compact List */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Selections</p>
+              {selectedAccSlate.acc_picks?.map((pick: any, index: number) => (
+                <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-foreground truncate">
+                        {index + 1}. {pick.home_team} vs {pick.away_team}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                      </p>
+                    </div>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap flex-shrink-0 ${
+                      pick.status === "won" ? "bg-success/15 text-success" :
+                      pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+                      "bg-muted text-muted-foreground"
+                    }`}>
+                      {pick.status === "won" ? "✓" : pick.status === "lost" ? "✕" : "..."}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground text-xs">{Number(pick.confidence)}% • {pick.league}</p>
+                  <p className="text-muted-foreground text-xs mt-0.5">
+                    {new Date(pick.kickoff).toLocaleString('en-US', { 
+                      month: 'short', 
+                      day: 'numeric', 
+                      hour: 'numeric', 
+                      minute: '2-digit',
+                      hour12: true 
+                    })}
                   </p>
                 </div>
-              </div>
-
-              {/* Individual Picks */}
-              <div className="space-y-3">
-                <h3 className="font-semibold text-foreground">Individual Picks</h3>
-                {selectedAccSlate.acc_picks?.map((pick: any, index: number) => (
-                  <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1">
-                        <p className="font-semibold text-foreground">
-                          Pick {index + 1}: {pick.home_team} vs {pick.away_team}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {pick.league}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {new Date(pick.kickoff).toLocaleString('en-US', { 
-                            month: 'short', 
-                            day: 'numeric', 
-                            hour: 'numeric', 
-                            minute: '2-digit',
-                            hour12: true 
-                          })}
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-foreground">
-                          {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Confidence: {pick.confidence}%
-                        </p>
-                        {pick.reason && (
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {pick.reason}
-                          </p>
-                        )}
-                      </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                        pick.status === "won" ? "bg-success/15 text-success" :
-                        pick.status === "lost" ? "bg-destructive/15 text-destructive" :
-                        "bg-muted text-muted-foreground"
-                      }`}>
-                        {pick.status.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              ))}
             </div>
           </DialogContent>
         </Dialog>
@@ -1076,116 +1077,114 @@ function TenOddsCalendar({
       </div>
 
       {/* Legend */}
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-4 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-success bg-success/20">
-            <span className="text-lg font-bold text-success">✓</span>
+      <div className="mt-6 flex flex-nowrap items-center justify-center gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-success bg-success/20 flex-shrink-0">
+            <span className="text-sm font-bold text-success">✓</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Won</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Won</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-destructive bg-destructive/20">
-            <span className="text-lg font-bold text-destructive">✗</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-destructive bg-destructive/20 flex-shrink-0">
+            <span className="text-sm font-bold text-destructive">✗</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Lost</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Lost</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-purple-600 bg-purple-600/20">
-            <span className="text-lg font-bold text-purple-600">⋯</span>
+        <div className="flex items-center gap-1.5 flex-nowrap">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-purple-600 bg-purple-600/20 flex-shrink-0">
+            <span className="text-sm font-bold text-purple-600">⋯</span>
           </div>
-          <span className="text-sm font-medium text-foreground">Pending</span>
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">Pending</span>
         </div>
       </div>
 
       {/* Expert Pick Slate Detail Modal */}
       {selectedTenOddsSlate && (
         <Dialog open={!!selectedTenOddsSlate} onOpenChange={() => setSelectedTenOddsSlate(null)}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-2xl">
-                Expert Pick Slate - {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString()}
-              </DialogTitle>
-            </DialogHeader>
-            
-            <div className="space-y-6">
-              {/* Status */}
-              <div className="flex items-center gap-3">
-                <span className={`rounded-full px-4 py-1.5 text-sm font-bold border ${
-                  selectedTenOddsSlate.status === "won" ? "bg-success/15 text-success border-success/30" :
-                  selectedTenOddsSlate.status === "lost" ? "bg-destructive/15 text-destructive border-destructive/30" :
-                  "bg-purple-600/15 text-purple-600 border-purple-600/30"
-                }`}>
-                  {selectedTenOddsSlate.status.toUpperCase()}
-                </span>
+          <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
+            {/* Custom Header */}
+            <div className="pb-3 flex items-center justify-center gap-3 relative mb-4">
+              <button
+                onClick={() => setSelectedTenOddsSlate(null)}
+                className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0"
+              >
+                Back
+              </button>
+              <div className="flex-1 text-center">
+                <h2 className="text-lg sm:text-xl font-bold text-foreground">Expert Pick Slate</h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString('en-US', { 
+                    weekday: 'short', 
+                    month: 'short', 
+                    day: 'numeric' 
+                  })}
+                </p>
               </div>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 ${
+                selectedTenOddsSlate.status === "won" ? "bg-success/15 text-success" :
+                selectedTenOddsSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
+                "bg-purple-600/15 text-purple-600"
+              }`}>
+                {selectedTenOddsSlate.status.toUpperCase()}
+              </span>
+            </div>
 
-              {/* Slate Details */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Odds</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-purple-600">{Number(selectedTenOddsSlate.total_odds).toFixed(2)}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Total Picks</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-foreground">{selectedTenOddsSlate.ten_odds_picks?.length || 0}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">Profit/Loss</p>
-                  <p className={`mt-1 font-mono text-xl font-bold ${
-                    selectedTenOddsSlate.profit && selectedTenOddsSlate.profit > 0 ? "text-success" :
-                    selectedTenOddsSlate.profit && selectedTenOddsSlate.profit < 0 ? "text-destructive" :
-                    "text-muted-foreground"
-                  }`}>
-                    {selectedTenOddsSlate.profit ? `${selectedTenOddsSlate.profit > 0 ? '+' : ''}₦${Number(selectedTenOddsSlate.profit).toFixed(0)}` : '₦0'}
+            {/* Summary Stats - 3 Column Grid */}
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
+                <p className="text-lg font-bold text-purple-600">{Number(selectedTenOddsSlate.total_odds).toFixed(2)}</p>
+              </div>
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
+                <p className="text-lg font-bold text-foreground">{selectedTenOddsSlate.ten_odds_picks?.length || 0}</p>
+              </div>
+              <div className="bg-secondary/40 rounded-lg p-2 text-center">
+                <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
+                <p className={`text-lg font-bold ${
+                  selectedTenOddsSlate.profit && selectedTenOddsSlate.profit > 0 ? "text-success" :
+                  selectedTenOddsSlate.profit && selectedTenOddsSlate.profit < 0 ? "text-destructive" :
+                  "text-muted-foreground"
+                }`}>
+                  {selectedTenOddsSlate.profit ? `${selectedTenOddsSlate.profit > 0 ? '+' : ''}₦${Number(selectedTenOddsSlate.profit).toFixed(0)}` : '₦0'}
+                </p>
+              </div>
+            </div>
+
+            {/* Individual Picks - Compact List */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Selections</p>
+              {selectedTenOddsSlate.ten_odds_picks?.map((pick: any, index: number) => (
+                <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-foreground truncate">
+                        {index + 1}. {pick.home_team} vs {pick.away_team}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
+                      </p>
+                    </div>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap flex-shrink-0 ${
+                      pick.status === "won" ? "bg-success/15 text-success" :
+                      pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+                      "bg-muted text-muted-foreground"
+                    }`}>
+                      {pick.status === "won" ? "✓" : pick.status === "lost" ? "✕" : "..."}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground text-xs">{Number(pick.confidence)}% • {pick.league}</p>
+                  <p className="text-muted-foreground text-xs mt-0.5">
+                    {new Date(pick.kickoff).toLocaleString('en-US', { 
+                      month: 'short', 
+                      day: 'numeric', 
+                      hour: 'numeric', 
+                      minute: '2-digit',
+                      hour12: true 
+                    })}
                   </p>
                 </div>
-              </div>
-
-              {/* Individual Picks */}
-              <div className="space-y-3">
-                <h3 className="font-semibold text-foreground">Individual Picks</h3>
-                {selectedTenOddsSlate.ten_odds_picks?.map((pick: any, index: number) => (
-                  <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1">
-                        <p className="font-semibold text-foreground">
-                          Pick {index + 1}: {pick.home_team} vs {pick.away_team}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {pick.league}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {new Date(pick.kickoff).toLocaleString('en-US', { 
-                            month: 'short', 
-                            day: 'numeric', 
-                            hour: 'numeric', 
-                            minute: '2-digit',
-                            hour12: true 
-                          })}
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-foreground">
-                          {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Confidence: {pick.confidence}%
-                        </p>
-                        {pick.reason && (
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {pick.reason}
-                          </p>
-                        )}
-                      </div>
-                      <span className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                        pick.status === "won" ? "bg-success/15 text-success" :
-                        pick.status === "lost" ? "bg-destructive/15 text-destructive" :
-                        "bg-muted text-muted-foreground"
-                      }`}>
-                        {pick.status.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              ))}
             </div>
           </DialogContent>
         </Dialog>
