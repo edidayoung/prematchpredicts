@@ -84,6 +84,23 @@ function AdminPage() {
   const [edidangleDeleteConfirmation, setEdidangleDeleteConfirmation] = useState("");
   const [deletingEdidangle, setDeletingEdidangle] = useState(false);
 
+  // Regeneration delete states
+  const [deletingDaily, setDeletingDaily] = useState(false);
+  const [deletingAcc, setDeletingAcc] = useState(false);
+  const [deletingTenOdds, setDeletingTenOdds] = useState(false);
+  const [regenerationMessage, setRegenerationMessage] = useState<string | null>(null);
+  const [regenerationError, setRegenerationError] = useState<string | null>(null);
+  const [regenerationConfirm, setRegenerationConfirm] = useState<string | null>(null);
+
+  // Get current dates for display
+  const [todayDisplay, setTodayDisplay] = useState("");
+
+  useEffect(() => {
+    const today = new Date();
+    const displayDate = today.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+    setTodayDisplay(displayDate);
+  }, []);
+
   // ONLY daily picks for manual settlement (not ACC or Expert Picks)
   const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
@@ -258,6 +275,93 @@ function AdminPage() {
     }
   };
 
+  const handleDeleteDailyPick = async () => {
+    setDeletingDaily(true);
+    setRegenerationError(null);
+    setRegenerationMessage(null);
+
+    try {
+      const response = await fetch("/api/picks/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete" }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setRegenerationMessage(`Daily pick for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
+        setRegenerationConfirm(null);
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setRegenerationError(result.error || "Failed to delete daily pick");
+      }
+    } catch (err: any) {
+      console.error("Delete daily pick error:", err);
+      setRegenerationError(err.message || "Failed to delete daily pick");
+    } finally {
+      setDeletingDaily(false);
+    }
+  };
+
+  const handleDeleteAccSlate = async () => {
+    setDeletingAcc(true);
+    setRegenerationError(null);
+    setRegenerationMessage(null);
+
+    try {
+      const response = await fetch("/api/acc/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete" }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setRegenerationMessage(`ACC slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
+        setRegenerationConfirm(null);
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setRegenerationError(result.error || "Failed to delete ACC slate");
+      }
+    } catch (err: any) {
+      console.error("Delete ACC slate error:", err);
+      setRegenerationError(err.message || "Failed to delete ACC slate");
+    } finally {
+      setDeletingAcc(false);
+    }
+  };
+
+  const handleDeleteTenOddsSlate = async () => {
+    setDeletingTenOdds(true);
+    setRegenerationError(null);
+    setRegenerationMessage(null);
+
+    try {
+      const response = await fetch("/api/ten-odds/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete" }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setRegenerationMessage(`Expert Pick slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
+        setRegenerationConfirm(null);
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        setRegenerationError(result.error || "Failed to delete Expert Pick slate");
+      }
+    } catch (err: any) {
+      console.error("Delete Expert Pick slate error:", err);
+      setRegenerationError(err.message || "Failed to delete Expert Pick slate");
+    } finally {
+      setDeletingTenOdds(false);
+    }
+  };
+
   // PIN entry screen
   if (!isAuthorized) {
     return (
@@ -344,6 +448,117 @@ function AdminPage() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* REGENERATION CONTROLS */}
+      <section className="mb-6 rounded-2xl border border-amber-600/30 bg-amber-600/5 p-4 sm:p-6 shadow-lg">
+        <div className="flex items-center gap-3 mb-4">
+          <span className="text-2xl">↻</span>
+          <div>
+            <h2 className="text-lg font-bold text-foreground">Regeneration Controls</h2>
+            <p className="text-xs text-muted-foreground">Delete today's picks to regenerate • Date: {todayDisplay}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {/* Daily Pick Delete */}
+          <AlertDialog open={regenerationConfirm === "daily"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
+            <button
+              className="rounded-xl border-2 border-cyan-600/30 bg-cyan-600/10 px-4 py-3 font-semibold text-cyan-600 transition-all hover:bg-cyan-600/20 disabled:opacity-50"
+              onClick={() => setRegenerationConfirm("daily")}
+            >
+              Delete Daily Pick
+            </button>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Today's Daily Pick?</AlertDialogTitle>
+                <AlertDialogDescription className="pt-3">
+                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the pick for <span className="text-cyan-600">{todayDisplay}</span>?</p>
+                  <p className="text-sm text-muted-foreground">This will allow regeneration on next page load.</p>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteDailyPick}
+                  disabled={deletingDaily}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  {deletingDaily ? "Deleting..." : "Delete Pick"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* ACC Delete */}
+          <AlertDialog open={regenerationConfirm === "acc"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
+            <button
+              className="rounded-xl border-2 border-green-600/30 bg-green-600/10 px-4 py-3 font-semibold text-green-600 transition-all hover:bg-green-600/20 disabled:opacity-50"
+              onClick={() => setRegenerationConfirm("acc")}
+            >
+              Delete ACC Slate
+            </button>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Today's ACC Slate?</AlertDialogTitle>
+                <AlertDialogDescription className="pt-3">
+                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the ACC slate for <span className="text-green-600">{todayDisplay}</span>?</p>
+                  <p className="text-sm text-muted-foreground">This will delete all picks in the slate and allow regeneration on next page load.</p>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteAccSlate}
+                  disabled={deletingAcc}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  {deletingAcc ? "Deleting..." : "Delete Slate"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Expert Picks Delete */}
+          <AlertDialog open={regenerationConfirm === "ten-odds"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
+            <button
+              className="rounded-xl border-2 border-purple-600/30 bg-purple-600/10 px-4 py-3 font-semibold text-purple-600 transition-all hover:bg-purple-600/20 disabled:opacity-50"
+              onClick={() => setRegenerationConfirm("ten-odds")}
+            >
+              Delete Expert Picks
+            </button>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Today's Expert Picks Slate?</AlertDialogTitle>
+                <AlertDialogDescription className="pt-3">
+                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the Expert Picks slate for <span className="text-purple-600">{todayDisplay}</span>?</p>
+                  <p className="text-sm text-muted-foreground">This will delete all picks in the slate and allow regeneration on next page load.</p>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteTenOddsSlate}
+                  disabled={deletingTenOdds}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  {deletingTenOdds ? "Deleting..." : "Delete Slate"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        {regenerationMessage && (
+          <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+            {regenerationMessage}
+          </div>
+        )}
+        {regenerationError && (
+          <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+            {regenerationError}
+          </div>
+        )}
       </section>
 
       {/* TABS */}

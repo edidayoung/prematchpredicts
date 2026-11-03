@@ -10,10 +10,21 @@ function todayWAT(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
 }
 
+function formatDateForDisplay(dateStr: string): string {
+  // Convert YYYY-MM-DD to MM-DD-YYYY
+  const [year, month, day] = dateStr.split('-');
+  return `${month}-${day}-${year}`;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Allow both GET and POST for flexibility
   if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  // Handle DELETE action
+  if (req.method === "POST" && req.body?.action === "delete") {
+    return handleDeleteTenOddsSlate(req, res);
   }
 
   try {
@@ -146,6 +157,81 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({
       success: false,
       error: error.message || "Internal server error",
+    });
+  }
+}
+
+async function handleDeleteTenOddsSlate(req: VercelRequest, res: VercelResponse) {
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Missing Supabase credentials");
+      return res.status(500).json({ error: "Server configuration error" });
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+
+    const date = todayWAT();
+    const displayDate = formatDateForDisplay(date);
+
+    console.log(`[DELETE_TEN_ODDS] Attempting to delete Expert Pick slate for ${date}...`);
+
+    // Get the slate to check if it exists
+    const { data: existingSlate } = await supabase
+      .from("ten_odds_slates")
+      .select("id")
+      .eq("slate_date", date)
+      .maybeSingle();
+
+    if (!existingSlate) {
+      console.log(`[DELETE_TEN_ODDS] ℹ️ No Expert Pick slate found for ${date}`);
+      return res.status(200).json({
+        success: true,
+        message: `No Expert Pick slate found for ${displayDate}`,
+        deletedDate: date,
+        displayDate,
+      });
+    }
+
+    // Delete picks first (foreign key constraint)
+    const { error: deletePicksError } = await supabase
+      .from("ten_odds_picks")
+      .delete()
+      .eq("slate_id", existingSlate.id);
+
+    if (deletePicksError) throw deletePicksError;
+
+    // Delete slate
+    const { error: deleteSlateError } = await supabase
+      .from("ten_odds_slates")
+      .delete()
+      .eq("slate_date", date);
+
+    if (deleteSlateError) throw deleteSlateError;
+
+    const deletedAt = new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' });
+
+    console.log(`[DELETE_TEN_ODDS] ✅ Deleted Expert Pick slate for ${date} at ${deletedAt}`);
+
+    return res.status(200).json({
+      success: true,
+      message: `Expert Pick slate for ${displayDate} deleted successfully`,
+      deletedDate: date,
+      displayDate,
+      deletedAt,
+    });
+  } catch (error: any) {
+    console.error("[DELETE_TEN_ODDS] ❌ ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      error: error.message || "Failed to delete Expert Pick slate",
     });
   }
 }

@@ -10,9 +10,20 @@ function todayWAT(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
 }
 
+function formatDateForDisplay(dateStr: string): string {
+  // Convert YYYY-MM-DD to MM-DD-YYYY
+  const [year, month, day] = dateStr.split('-');
+  return `${month}-${day}-${year}`;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  // Handle DELETE action
+  if (req.method === "POST" && req.body?.action === "delete") {
+    return handleDeleteAccSlate(req, res);
   }
 
   try {
@@ -149,6 +160,81 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({
       success: false,
       error: error.message || "Internal server error",
+    });
+  }
+}
+
+async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Missing Supabase credentials");
+      return res.status(500).json({ error: "Server configuration error" });
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+
+    const date = todayWAT();
+    const displayDate = formatDateForDisplay(date);
+
+    console.log(`[DELETE_ACC] Attempting to delete ACC slate for ${date}...`);
+
+    // Get the slate to check if it exists
+    const { data: existingSlate } = await supabase
+      .from("acc_slates")
+      .select("id")
+      .eq("slate_date", date)
+      .maybeSingle();
+
+    if (!existingSlate) {
+      console.log(`[DELETE_ACC] ℹ️ No ACC slate found for ${date}`);
+      return res.status(200).json({
+        success: true,
+        message: `No ACC slate found for ${displayDate}`,
+        deletedDate: date,
+        displayDate,
+      });
+    }
+
+    // Delete picks first (foreign key constraint)
+    const { error: deletePicksError } = await supabase
+      .from("acc_picks")
+      .delete()
+      .eq("slate_id", existingSlate.id);
+
+    if (deletePicksError) throw deletePicksError;
+
+    // Delete slate
+    const { error: deleteSlateError } = await supabase
+      .from("acc_slates")
+      .delete()
+      .eq("slate_date", date);
+
+    if (deleteSlateError) throw deleteSlateError;
+
+    const deletedAt = new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' });
+
+    console.log(`[DELETE_ACC] ✅ Deleted ACC slate for ${date} at ${deletedAt}`);
+
+    return res.status(200).json({
+      success: true,
+      message: `ACC slate for ${displayDate} deleted successfully`,
+      deletedDate: date,
+      displayDate,
+      deletedAt,
+    });
+  } catch (error: any) {
+    console.error("[DELETE_ACC] ❌ ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      error: error.message || "Failed to delete ACC slate",
     });
   }
 }

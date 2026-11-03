@@ -12,10 +12,21 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function formatDateForDisplay(dateStr: string): string {
+  // Convert YYYY-MM-DD to MM-DD-YYYY
+  const [year, month, day] = dateStr.split('-');
+  return `${month}-${day}-${year}`;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Allow both GET and POST for flexibility
   if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  // Handle DELETE action
+  if (req.method === "POST" && req.body?.action === "delete") {
+    return handleDeleteDailyPick(req, res);
   }
 
   try {
@@ -126,6 +137,71 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({
       success: false,
       error: error.message || "Internal server error",
+    });
+  }
+}
+
+async function handleDeleteDailyPick(req: VercelRequest, res: VercelResponse) {
+  try {
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Missing Supabase credentials");
+      return res.status(500).json({ error: "Server configuration error" });
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+
+    const day = todayIso();
+    const displayDate = formatDateForDisplay(day);
+
+    console.log(`[DELETE_DAILY_PICK] Attempting to delete pick for ${day}...`);
+
+    const { data: existingPick } = await supabase
+      .from("daily_picks")
+      .select("*")
+      .eq("pick_date", day)
+      .maybeSingle();
+
+    if (!existingPick) {
+      console.log(`[DELETE_DAILY_PICK] ℹ️ No pick found for ${day}`);
+      return res.status(200).json({
+        success: true,
+        message: `No pick found for ${displayDate}`,
+        deletedDate: day,
+        displayDate,
+      });
+    }
+
+    const { error: deleteError } = await supabase
+      .from("daily_picks")
+      .delete()
+      .eq("pick_date", day);
+
+    if (deleteError) throw deleteError;
+
+    const deletedAt = new Date().toLocaleString('en-US', { timeZone: 'UTC' });
+
+    console.log(`[DELETE_DAILY_PICK] ✅ Deleted daily pick for ${day} at ${deletedAt}`);
+
+    return res.status(200).json({
+      success: true,
+      message: `Daily pick for ${displayDate} deleted successfully`,
+      deletedDate: day,
+      displayDate,
+      deletedAt,
+    });
+  } catch (error: any) {
+    console.error("[DELETE_DAILY_PICK] ❌ ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      error: error.message || "Failed to delete daily pick",
     });
   }
 }
