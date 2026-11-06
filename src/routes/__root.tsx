@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, useState, useEffect } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
+import { PreQictChat } from "@/components/site/preqict-chat";
 
 import appCss from "../styles.css?url";
 
@@ -161,6 +162,8 @@ function RootComponent() {
       <QueryClientProvider client={queryClient}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
+        {/* PreQict - Intelligent Sports Research Assistant */}
+        <PreQictChat />
       </QueryClientProvider>
     </div>
   );

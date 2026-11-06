@@ -1,0 +1,345 @@
+/**
+ * PreQict Chat Interface
+ * Intelligent conversational AI assistant for sports betting
+ */
+
+import { useState, useRef, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { MessageCircle, X, Send, Loader, Sparkles, ExternalLink, Search, Bot } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { preQictChat } from "@/lib/preqict.functions";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+type Message = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: Date;
+  sources?: Array<{ title: string; url: string; source: string }>;
+  searchPerformed?: boolean;
+};
+
+export function PreQictChat() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-scroll
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // Focus input when opened
+  useEffect(() => {
+    if (isOpen && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [isOpen]);
+
+  const handleSendMessage = async () => {
+    const message = input.trim();
+    if (!message || isLoading) return;
+
+    // Prevent duplicate submission
+    setInput("");
+    setIsLoading(true);
+
+    // Add user message
+    const userMsg: Message = {
+      id: `msg-${Date.now()}`,
+      role: "user",
+      content: message,
+      timestamp: new Date(),
+    };
+    setMessages((prev) => [...prev, userMsg]);
+
+    try {
+      // Call PreQict with proper data structure
+      const result = await preQictChat({
+        data: {
+          message,
+          history: messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+        },
+      });
+
+      const assistantMsg: Message = {
+        id: `msg-${Date.now()}-resp`,
+        role: "assistant",
+        content: result.status === "ok" ? result.reply : `Error: ${result.reply}`,
+        timestamp: new Date(),
+        sources: result.sources,
+        searchPerformed: result.searchPerformed,
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch (error) {
+      const errorMsg: Message = {
+        id: `msg-${Date.now()}-error`,
+        role: "assistant",
+        content: `Sorry, I ran into an issue: ${error instanceof Error ? error.message : "Unknown error"}`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMsg]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage();
+    }
+  };
+
+  return (
+    <>
+      {/* Floating Button */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={cn(
+          "fixed bottom-6 right-6 p-4 rounded-full shadow-lg transition-all hover:scale-110 z-40",
+          isOpen
+            ? "bg-red-500 hover:bg-red-600"
+            : "bg-teal-500 hover:bg-teal-600"
+        )}
+        title={isOpen ? "Close PreQict" : "Open PreQict - Sports Intelligence Assistant"}
+        aria-label={isOpen ? "Close chat" : "Open chat"}
+      >
+        {isOpen ? (
+          <X className="h-6 w-6 text-white" />
+        ) : (
+          <Bot className="h-6 w-6 text-white" />
+        )}
+      </button>
+
+      {/* Chat Window */}
+      {isOpen && (
+        <Card className="fixed bottom-0 right-0 left-0 md:bottom-24 md:right-6 md:left-auto md:w-96 h-[100dvh] md:h-auto md:max-h-[32rem] shadow-xl z-40 flex flex-col bg-background border-0 md:border md:border-border md:rounded-lg">
+          {/* Header */}
+          <div className="bg-gradient-to-r from-teal-600 to-teal-700 text-white p-4 md:rounded-t-lg border-b">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bot className="h-5 w-5" />
+                <div>
+                  <h3 className="font-semibold">PreQict</h3>
+                  <p className="text-xs text-teal-100">
+                    Sports research & betting insights
+                  </p>
+                </div>
+              </div>
+              {/* Mobile close button */}
+              <button
+                onClick={() => setIsOpen(false)}
+                className="md:hidden p-2 hover:bg-teal-800 rounded-full transition-colors"
+                aria-label="Close chat"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+            {messages.length === 0 ? (
+              <div className="text-center text-muted-foreground text-sm py-8">
+                <Bot className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p className="font-medium">Hey there! 👋</p>
+                <p className="text-xs mt-2 opacity-70">
+                  Ask me about sports, betting trends, upcoming matches, or your
+                  performance.
+                </p>
+              </div>
+            ) : (
+              <>
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "flex flex-col gap-2",
+                      msg.role === "user" ? "items-end" : "items-start"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "max-w-[85%] px-3 py-2 rounded-lg text-sm",
+                        msg.role === "user"
+                          ? "bg-teal-600 text-white rounded-br-none"
+                          : "bg-muted text-foreground rounded-bl-none"
+                      )}
+                    >
+                      {msg.searchPerformed && (
+                        <div className="flex items-center gap-1 text-xs opacity-70 mb-1">
+                          <Search className="h-3 w-3" />
+                          <span>Researched current information</span>
+                        </div>
+                      )}
+                      <div className="whitespace-pre-wrap">
+                        {msg.role === "assistant" ? (
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                              // Headings
+                              h1: ({ node, ...props }) => (
+                                <h1 className="text-lg font-bold mt-4 mb-2" {...props} />
+                              ),
+                              h2: ({ node, ...props }) => (
+                                <h2 className="text-base font-bold mt-3 mb-2" {...props} />
+                              ),
+                              h3: ({ node, ...props }) => (
+                                <h3 className="text-sm font-bold mt-2 mb-1" {...props} />
+                              ),
+                              h4: ({ node, ...props }) => (
+                                <h4 className="text-sm font-semibold mt-2 mb-1" {...props} />
+                              ),
+                              // Paragraphs
+                              p: ({ node, ...props }) => (
+                                <p className="mb-2 last:mb-0" {...props} />
+                              ),
+                              // Links
+                              a: ({ node, ...props }) => (
+                                <a
+                                  className="text-teal-600 hover:text-teal-700 underline"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  {...props}
+                                />
+                              ),
+                              // Lists
+                              ul: ({ node, ...props }) => (
+                                <ul className="list-disc list-inside mb-2 space-y-1" {...props} />
+                              ),
+                              ol: ({ node, ...props }) => (
+                                <ol className="list-decimal list-inside mb-2 space-y-1" {...props} />
+                              ),
+                              li: ({ node, ...props }) => (
+                                <li className="ml-2" {...props} />
+                              ),
+                              // Blockquotes
+                              blockquote: ({ node, ...props }) => (
+                                <blockquote
+                                  className="border-l-4 border-muted pl-3 italic my-2"
+                                  {...props}
+                                />
+                              ),
+                              // Code
+                              code: ({ node, inline, ...props }) =>
+                                inline ? (
+                                  <code
+                                    className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono"
+                                    {...props}
+                                  />
+                                ) : (
+                                  <code
+                                    className="block bg-muted p-2 rounded text-xs font-mono overflow-x-auto my-2"
+                                    {...props}
+                                  />
+                                ),
+                              // Tables
+                              table: ({ node, ...props }) => (
+                                <div className="overflow-x-auto my-2">
+                                  <table
+                                    className="min-w-full border-collapse border border-border text-xs"
+                                    {...props}
+                                  />
+                                </div>
+                              ),
+                              thead: ({ node, ...props }) => (
+                                <thead className="bg-muted" {...props} />
+                              ),
+                              th: ({ node, ...props }) => (
+                                <th className="border border-border px-2 py-1 text-left font-semibold" {...props} />
+                              ),
+                              td: ({ node, ...props }) => (
+                                <td className="border border-border px-2 py-1" {...props} />
+                              ),
+                              // Strong and emphasis
+                              strong: ({ node, ...props }) => (
+                                <strong className="font-bold" {...props} />
+                              ),
+                              em: ({ node, ...props }) => (
+                                <em className="italic" {...props} />
+                              ),
+                            }}
+                          >
+                            {msg.content}
+                          </ReactMarkdown>
+                        ) : (
+                          msg.content
+                        )}
+                      </div>
+                      {msg.sources && msg.sources.length > 0 && (
+                        <div className="mt-2 pt-2 border-t border-border/50">
+                          <p className="text-xs opacity-70 mb-1">Sources:</p>
+                          <div className="space-y-1">
+                            {msg.sources.map((source, idx) => (
+                              <a
+                                key={idx}
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1 text-xs hover:underline opacity-80 hover:opacity-100"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span className="truncate">
+                                  {source.title} ({source.source})
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {isLoading && (
+                  <div className="flex gap-2">
+                    <div className="bg-muted text-foreground px-3 py-2 rounded-lg text-sm rounded-bl-none flex items-center gap-2">
+                      <Loader className="h-4 w-4 animate-spin" />
+                      <span>Thinking...</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </>
+            )}
+          </div>
+
+          {/* Input */}
+          <div className="border-t border-border p-3 bg-muted/50 md:rounded-b-lg">
+            <div className="flex gap-2">
+              <Input
+                ref={inputRef}
+                placeholder="Ask me anything..."
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={isLoading}
+                className="text-sm"
+                maxLength={1000}
+                aria-label="Message input"
+              />
+              <Button
+                size="sm"
+                onClick={handleSendMessage}
+                disabled={!input.trim() || isLoading}
+                className="bg-teal-600 hover:bg-teal-700 shrink-0"
+                aria-label="Send message"
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
