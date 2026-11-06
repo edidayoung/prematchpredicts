@@ -1,5 +1,312 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
+// ============================================================================
+// PREQICT HELPER FUNCTIONS (Inlined to avoid import issues in Vercel)
+// ============================================================================
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+type SearchResult = {
+  title: string;
+  url: string;
+  snippet: string;
+  source: string;
+  date?: string;
+};
+
+type IntentDetection = {
+  type:
+    | "greeting"
+    | "small_talk"
+    | "general_question"
+    | "sports_research"
+    | "betting_stats"
+    | "recent_performance"
+    | "todays_picks"
+    | "pick_analysis"
+    | "specific_sport";
+  needsWebSearch: boolean;
+  needsBettingData: boolean;
+  needsTodaysPicks: boolean;
+  confidence: "high" | "medium" | "low";
+  context?: string;
+};
+
+/**
+ * Estimate token count (rough approximation: 1 token ≈ 4 characters)
+ */
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+/**
+ * Truncate conversation history to fit within token budget
+ */
+function truncateHistory(
+  history: ChatMessage[],
+  maxTokens: number = 1500
+): ChatMessage[] {
+  const truncated: ChatMessage[] = [];
+  let currentTokens = 0;
+
+  for (let i = history.length - 1; i >= 0; i--) {
+    const msgTokens = estimateTokens(history[i].content);
+    if (currentTokens + msgTokens > maxTokens) {
+      break;
+    }
+    truncated.unshift(history[i]);
+    currentTokens += msgTokens;
+  }
+
+  return truncated;
+}
+
+/**
+ * Chat with AI using Groq
+ */
+async function chatWithAI(
+  systemPrompt: string,
+  userMessage: string,
+  groqApiKey: string,
+  history: ChatMessage[] = []
+): Promise<string> {
+  const MAX_INPUT_TOKENS = 6000;
+  const MAX_OUTPUT_TOKENS = 500;
+
+  const systemTokens = estimateTokens(systemPrompt);
+  const userTokens = estimateTokens(userMessage);
+
+  const availableForHistory = MAX_INPUT_TOKENS - systemTokens - userTokens - 200;
+  const truncatedHistory = truncateHistory(history, Math.max(0, availableForHistory));
+
+  const messages = [
+    { role: "system" as const, content: systemPrompt },
+    ...truncatedHistory.map((msg) => ({
+      role: msg.role,
+      content: msg.content,
+    })),
+    { role: "user" as const, content: userMessage },
+  ];
+
+  const response = await fetch(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${groqApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-120b",
+        messages,
+        temperature: 0.7,
+        max_tokens: MAX_OUTPUT_TOKENS,
+        top_p: 0.9,
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`[PREQICT_AI] ❌ Groq error ${response.status}:`, errorText);
+
+    if (errorText.includes("rate_limit") || errorText.includes("TPM")) {
+      throw new Error("rate_limit");
+    }
+
+    throw new Error(`Groq API error: ${response.status}`);
+  }
+
+  const data = (await response.json()) as any;
+  return String(
+    data.choices?.[0]?.message?.content || "I couldn't generate a response."
+  );
+}
+
+/**
+ * Detect user intent from message
+ */
+function detectIntent(
+  message: string,
+  history: ChatMessage[] = []
+): IntentDetection {
+  const lower = message.toLowerCase().trim();
+
+  // Greetings
+  const greetings = ["hey", "hi", "hello", "good morning", "good afternoon", "good evening", "sup", "yo"];
+  if (
+    greetings.some((g) => lower === g || lower === g + "!") ||
+    lower === "how are you" ||
+    lower === "how are you?"
+  ) {
+    return {
+      type: "greeting",
+      needsWebSearch: false,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: "high",
+    };
+  }
+
+  // Identity questions
+  const identityQuestions = [
+    "what can you do",
+    "what can you help",
+    "who are you",
+    "tell me about yourself",
+  ];
+  if (identityQuestions.some((q) => lower.includes(q))) {
+    return {
+      type: "small_talk",
+      needsWebSearch: false,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: "high",
+    };
+  }
+
+  // Today's picks
+  const todaysPickKeywords = [
+    "today's pick",
+    "todays pick",
+    "today pick",
+    "what's today",
+    "whats today",
+    "pick today",
+    "our pick",
+    "the pick",
+  ];
+
+  if (todaysPickKeywords.some((kw) => lower.includes(kw))) {
+    return {
+      type: "todays_picks",
+      needsWebSearch: false,
+      needsBettingData: false,
+      needsTodaysPicks: true,
+      confidence: "high",
+    };
+  }
+
+  // Performance/stats questions
+  const performanceWords = [
+    "win", "wins", "winning", "won",
+    "lose", "loss", "losses",
+    "profit", "roi", "record", "stats",
+    "performance", "history", "results",
+  ];
+
+  const personalContext = 
+    lower.includes("my ") ||
+    lower.includes("our ") ||
+    lower.includes("platform") ||
+    lower.includes("here");
+
+  const hasPerformanceWord = performanceWords.some((w) => lower.includes(w));
+
+  if (personalContext && hasPerformanceWord) {
+    return {
+      type: "betting_stats",
+      needsWebSearch: false,
+      needsBettingData: true,
+      needsTodaysPicks: false,
+      confidence: "high",
+    };
+  }
+
+  // Direct search requests
+  const directSearchRequests = [
+    "search for",
+    "google",
+    "look up",
+    "find info about",
+    "research",
+  ];
+
+  if (directSearchRequests.some((req) => lower.includes(req))) {
+    return {
+      type: "sports_research",
+      needsWebSearch: true,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: "high",
+    };
+  }
+
+  // Default
+  return {
+    type: "general_question",
+    needsWebSearch: false,
+    needsBettingData: false,
+    needsTodaysPicks: false,
+    confidence: "low",
+  };
+}
+
+/**
+ * Search web using Tavily API
+ */
+async function searchWeb(
+  query: string,
+  history: ChatMessage[] = []
+): Promise<SearchResult[]> {
+  const tavilyApiKey = process.env["TAVILY_API_KEY"];
+
+  if (!tavilyApiKey) {
+    console.log("[PREQICT_SEARCH] ⚠️ TAVILY_API_KEY not configured");
+    return [];
+  }
+
+  try {
+    const response = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        api_key: tavilyApiKey,
+        query,
+        max_results: 5,
+        include_answer: false,
+        include_images: false,
+        search_depth: "basic",
+      }),
+    });
+
+    if (!response.ok) {
+      console.error(`[PREQICT_SEARCH] ❌ API error: ${response.status}`);
+      return [];
+    }
+
+    const data = (await response.json()) as any;
+
+    if (!data.results || data.results.length === 0) {
+      console.log("[PREQICT_SEARCH] ⚠️ No results found");
+      return [];
+    }
+
+    const results: SearchResult[] = data.results.map((result: any) => ({
+      title: result.title || "Untitled",
+      url: result.url || "",
+      snippet: (result.content || "").substring(0, 200),
+      source: result.url ? new URL(result.url).hostname : "Unknown",
+      date: result.published_date,
+    }));
+
+    console.log(`[PREQICT_SEARCH] ✅ Found ${results.length} results`);
+    return results;
+  } catch (error) {
+    console.error("[PREQICT_SEARCH] ❌ Error:", error);
+    return [];
+  }
+}
+
+// ============================================================================
+// MAIN HANDLER
+// ============================================================================
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -367,10 +674,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      // Import modules dynamically
-      const { detectIntent, searchWeb, formatSearchResults } = await import("../src/lib/preqict.server");
-      const { chatWithAI } = await import("../src/lib/preqict-ai.server");
-
       // STEP 1: Detect intent
       const intent = detectIntent(message, history);
       console.log(`[PREQICT_API] Intent: ${intent.type} | Confidence: ${intent.confidence}`);
