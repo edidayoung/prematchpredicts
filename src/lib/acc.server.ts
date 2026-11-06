@@ -2,7 +2,7 @@
  * ACC System - Football Multi-Market 4-Game Accumulator
  * 
  * Strategy:
- * 1. Fetch odds from ~90 football markets (excluding corners & goal scorers)
+ * 1. Fetch odds from football markets (excluding corners, goal scorers, player singles, home/away)
  * 2. Find individual picks with 1.20-2.00 odds each
  * 3. Build 4-game combos that multiply to 1.99-2.20 total odds
  * 4. Select combo with highest combined confidence
@@ -15,7 +15,7 @@ const MAX_SINGLE_ODDS = 2.00; // Increased from 1.90 to allow bigger individual 
 const DEFAULT_MIN_CONFIDENCE = 70;
 const COMBO_SIZE = 4;
 
-// Markets to EXCLUDE (corners & goal scorers)
+// Markets to EXCLUDE (corners, goal scorers, player singles, home/away)
 const EXCLUDED_MARKETS = [
   "corners",
   "corner",
@@ -24,7 +24,36 @@ const EXCLUDED_MARKETS = [
   "last goal scorer",
   "anytime goal scorer",
   "player shots",
+  "player",
+  "home",
+  "away",
 ];
+
+const PREFERRED_MARKETS = [
+  "asian handicap",
+  "handicap",
+  "both teams to score",
+  "btts",
+  "double chance",
+];
+
+function getMarketTier(marketName: string): number {
+  const lower = marketName.toLowerCase();
+  const isPreferred = PREFERRED_MARKETS.some(preferred => lower.includes(preferred));
+  return isPreferred ? 1 : 0;
+}
+
+function isFixtureVoided(status: string): boolean {
+  const voidedStatuses = [
+    "PST",
+    "CAN",
+    "ABD", 
+    "TBD", 
+    "VOID", 
+  ];
+  
+  return voidedStatuses.includes(status.toUpperCase());
+}
 
 export type AccCandidateBet = {
   fixtureId: number;
@@ -42,6 +71,7 @@ export type AccCandidateBet = {
   confidence: number;
   reasoning: string;
   bookmakerCount: number;
+  marketTier: number
 };
 
 /**
@@ -89,7 +119,7 @@ async function fetchFootballAllMarkets(
   
   const fixturesJson = await fixturesRes.json() as {
     response?: Array<{
-      fixture: { id: number; date: string };
+      fixture: { id: number; date: string; status: { short: string } };
       league: { id: number; name: string; country: string };
       teams: { 
         home: { name: string; logo: string }; 
@@ -106,6 +136,7 @@ async function fetchFootballAllMarkets(
     league: string; 
     leagueId: number; 
     kickoff: string;
+    status: string;
   }>();
   
   for (const f of fixturesJson.response ?? []) {
@@ -117,6 +148,7 @@ async function fetchFootballAllMarkets(
       league: `${f.league.name} - ${f.league.country}`,
       leagueId: f.league.id,
       kickoff: f.fixture.date,
+      status: f.fixture.status.short,
     });
   }
   
@@ -182,6 +214,7 @@ async function fetchFootballAllMarkets(
   const candidates: AccCandidateBet[] = [];
   let skippedTooSoon = 0;
   let skippedNoBookmakers = 0;
+  let skippedVoided = 0;
   let excludedMarkets = 0;
   let processedMarkets = 0;
   
@@ -189,7 +222,13 @@ async function fetchFootballAllMarkets(
     const fixtureInfo = fixtures.get(item.fixture.id);
     if (!fixtureInfo) continue;
     
-    const { home, away, homeLogo, awayLogo, league, leagueId, kickoff } = fixtureInfo;
+    const { home, away, homeLogo, awayLogo, league, leagueId, kickoff, status } = fixtureInfo;
+
+    if (isFixtureVoided(status)) {
+      console.log(`[ACC] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
+      skippedVoided++;
+      continue;
+    }
     
     // Skip games starting within 1 hour
     const now = new Date();
@@ -250,6 +289,7 @@ async function fetchFootballAllMarkets(
             confidence,
             reasoning: `${confidence}% confidence based on ${item.bookmakers.length} bookmakers`,
             bookmakerCount: item.bookmakers.length,
+            marketTier: getMarketTier(bet.name),
           });
         }
       }
@@ -260,7 +300,8 @@ async function fetchFootballAllMarkets(
   console.log(`[ACC]    Total games fetched: ${allOddsData.length}`);
   console.log(`[ACC]    Skipped (too soon): ${skippedTooSoon}`);
   console.log(`[ACC]    Skipped (no bookmakers): ${skippedNoBookmakers}`);
-  console.log(`[ACC]    Excluded markets (corners/scorers): ${excludedMarkets}`);
+  console.log(`[ACC]    Skipped (voided/cancelled): ${skippedVoided}`);
+  console.log(`[ACC]    Excluded markets (corners/scorers/players/home-away): ${excludedMarkets}`);
   console.log(`[ACC]    Processed markets: ${processedMarkets}`);
   console.log(`[ACC] ✅ Found ${candidates.length} candidates`);
   
@@ -298,25 +339,79 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
   
   console.log(`[ACC] 🔨 Building 4-game combos from ${candidates.length} candidates...`);
   
-  // Sort by confidence (highest first)
-  const sorted = [...candidates].sort((a, b) => b.confidence - a.confidence);
+  const preferredCandidates = candidates.filter(c => c.marketTier === 1);
+  const fallbackCandidates = candidates.filter(c => c.marketTier === 0);
   
-  // Try to find best combo
+  console.log(`[ACC]    Preferred markets: ${preferredCandidates.length}`);
+  console.log(`[ACC]    Fallback markets: ${fallbackCandidates.length}`);
+
+  const sortedPreferred = [...preferredCandidates].sort((a, b) => b.confidence - a.confidence);
+  const sortedFallback = [...fallbackCandidates].sort((a, b) => b.confidence - a.confidence);
+  
+  // Try to find best comb0
   let bestCombo: AccCandidateBet[] = [];
   let bestTotalConfidence = 0;
   let bestTotalOdds = 0;
+  let bestComboTier = 0;
   
   // Try combinations (limit search to avoid timeout)
   const maxCombos = 10000;
   let tested = 0;
+
+  console.log(`[ACC] 🎯 Phase 1: Trying to build from PREFERRED markets...`);
   
-  for (let i = 0; i < sorted.length && tested < maxCombos; i++) {
-    for (let j = i + 1; j < sorted.length && tested < maxCombos; j++) {
-      for (let k = j + 1; k < sorted.length && tested < maxCombos; k++) {
-        for (let l = k + 1; l < sorted.length && tested < maxCombos; l++) {
+  for (let i = 0; i < sortedPreferred.length && tested < maxCombos; i++) {
+    for (let j = i + 1; j < sortedPreferred.length && tested < maxCombos; j++) {
+      for (let k = j + 1; k < sortedPreferred.length && tested < maxCombos; k++) {
+        for (let l = k + 1; l < sortedPreferred.length && tested < maxCombos; l++) {
           tested++;
           
-          const combo = [sorted[i]!, sorted[j]!, sorted[k]!, sorted[l]!];
+          const combo = [sortedPreferred[i]!, sortedPreferred[j]!, sortedPreferred[k]!, sortedPreferred[l]!];
+          
+          const fixtureIds = combo.map(c => c.fixtureId);
+          if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
+          
+          const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
+          const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
+          
+          if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
+            if (totalConfidence > bestTotalConfidence) {
+              bestCombo = combo;
+              bestTotalConfidence = totalConfidence;
+              bestTotalOdds = totalOdds;
+              bestComboTier = 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  
+  if (bestCombo.length > 0) {
+    console.log(`[ACC] ✅ Found preferred combo in Phase 1 (tested ${tested} combinations)`);
+    console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
+    console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
+    bestCombo.forEach((pick, idx) => {
+      console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+    });
+    return bestCombo;
+  }
+  
+  console.log(`[ACC] ⚠️ No combo found in preferred markets. Phase 2: Trying mixed (preferred + fallback)...`);
+  tested = 0;
+  
+  const allSorted = [...candidates].sort((a, b) => {
+    if (b.marketTier !== a.marketTier) return b.marketTier - a.marketTier;
+    return b.confidence - a.confidence;
+  });
+  
+  for (let i = 0; i < allSorted.length && tested < maxCombos; i++) {
+    for (let j = i + 1; j < allSorted.length && tested < maxCombos; j++) {
+      for (let k = j + 1; k < allSorted.length && tested < maxCombos; k++) {
+        for (let l = k + 1; l < allSorted.length && tested < maxCombos; l++) {
+          tested++;
+          
+          const combo = [allSorted[i]!, allSorted[j]!, allSorted[k]!, allSorted[l]!];
           
           // Skip if same fixture appears twice
           const fixtureIds = combo.map(c => c.fixtureId);
@@ -330,6 +425,7 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
               bestCombo = combo;
               bestTotalConfidence = totalConfidence;
               bestTotalOdds = totalOdds;
+              bestComboTier = combo.filter(c => c.marketTier === 1).length;
             }
           }
         }
@@ -337,46 +433,50 @@ export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBe
     }
   }
   
-  if (bestCombo.length === 0) {
-    console.log(`[ACC] ⚠️ No combo found in 1.99-2.20 range (tested ${tested} combinations)`);
-    console.log(`[ACC] 🔄 Fallback: Picking best 4-game combo regardless of total odds...`);
-    
-    // Fallback: Pick top 4 by confidence from different fixtures
-    const fallbackCombo: AccCandidateBet[] = [];
-    const usedFixtures = new Set<number>();
-    
-    for (const candidate of sorted) {
-      if (!usedFixtures.has(candidate.fixtureId)) {
-        fallbackCombo.push(candidate);
-        usedFixtures.add(candidate.fixtureId);
-      }
-      if (fallbackCombo.length === COMBO_SIZE) break;
-    }
-    
-    if (fallbackCombo.length < COMBO_SIZE) {
-      console.log(`[ACC] ❌ Not enough fixtures to build fallback combo`);
-      return [];
-    }
-    
-    const fallbackOdds = fallbackCombo.reduce((acc, c) => acc * c.odds, 1);
-    const fallbackConfidence = fallbackCombo.reduce((acc, c) => acc + c.confidence, 0);
-    
-    console.log(`[ACC] ✅ Fallback combo (outside target range):`);
-    console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.20)`);
-    console.log(`[ACC]    Total confidence: ${fallbackConfidence}`);
-    fallbackCombo.forEach((pick, idx) => {
-      console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+  if (bestCombo.length > 0) {
+    console.log(`[ACC] ✅ Found mixed combo in Phase 2 (tested ${tested} combinations)`);
+    console.log(`[ACC]    Preferred picks: ${bestComboTier}/4`);
+    console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
+    console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
+    bestCombo.forEach((pick, idx) => {
+      const tier = pick.marketTier === 1 ? "⭐ PREFERRED" : "📊 FALLBACK";
+      console.log(`[ACC]    ${idx + 1}. [${tier}] ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
     });
-    
-    return fallbackCombo;
+    return bestCombo;
   }
   
-  console.log(`[ACC] ✅ Best combo found (tested ${tested} combinations):`);
-  console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
-  console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
-  bestCombo.forEach((pick, idx) => {
-    console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+  console.log(`[ACC] ⚠️ No combo found in target range (tested ${tested} combinations in Phase 2)`);
+  console.log(`[ACC] 🔄 Fallback: Picking best 4-game combo regardless of total odds...`);
+  
+  // Fallback: Pick top 4 by tier priority + confidence from different fixtures
+  const fallbackCombo: AccCandidateBet[] = [];
+  const usedFixtures = new Set<number>();
+  
+  for (const candidate of allSorted) {
+    if (!usedFixtures.has(candidate.fixtureId)) {
+      fallbackCombo.push(candidate);
+      usedFixtures.add(candidate.fixtureId);
+    }
+    if (fallbackCombo.length === COMBO_SIZE) break;
+  }
+  
+  if (fallbackCombo.length < COMBO_SIZE) {
+    console.log(`[ACC] ❌ Not enough fixtures to build fallback combo`);
+    return [];
+  }
+  
+  const fallbackOdds = fallbackCombo.reduce((acc, c) => acc * c.odds, 1);
+  const fallbackConfidence = fallbackCombo.reduce((acc, c) => acc + c.confidence, 0);
+  const preferredCount = fallbackCombo.filter(c => c.marketTier === 1).length;
+  
+  console.log(`[ACC] ✅ Fallback combo (outside target range):`);
+  console.log(`[ACC]    Preferred picks: ${preferredCount}/4`);
+  console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.20)`);
+  console.log(`[ACC]    Total confidence: ${fallbackConfidence}`);
+  fallbackCombo.forEach((pick, idx) => {
+    const tier = pick.marketTier === 1 ? "⭐ PREFERRED" : "📊 FALLBACK";
+    console.log(`[ACC]    ${idx + 1}. [${tier}] ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
   });
   
-  return bestCombo;
+  return fallbackCombo;
 }

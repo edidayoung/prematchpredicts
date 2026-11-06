@@ -126,6 +126,18 @@ function calculateExpectedValue(fairProbability: number, bestOdds: number): numb
   return (fairProbability * bestOdds) - 1;
 }
 
+function isFixtureVoided(status: string): boolean {
+  const voidedStatuses = [
+    "PST", // Postponed
+    "CAN", // Cancelled
+    "ABD", // Abandoned
+    "TBD", // To Be Determined
+    "VOID", // Voided
+  ];
+  
+  return voidedStatuses.includes(status.toUpperCase());
+}
+
 /**
  * Check price consistency across bookmakers
  * 
@@ -172,13 +184,13 @@ async function fetchFootballMarkets(
   
   const fixturesJson = await fixturesRes.json() as {
     response?: Array<{
-      fixture: { id: number; date: string };
+      fixture: { id: number; date: string; status: { short: string } };
       league: { id: number; name: string; country: string };
       teams: { home: { name: string }; away: { name: string } };
     }>;
   };
   
-  const fixtures = new Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string }>();
+  const fixtures = new Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string; status: string }>();
   for (const f of fixturesJson.response ?? []) {
     fixtures.set(f.fixture.id, {
       home: f.teams.home.name,
@@ -186,6 +198,7 @@ async function fetchFootballMarkets(
       league: `${f.league.country} — ${f.league.name}`,
       leagueId: f.league.id,
       kickoff: f.fixture.date,
+      status: f.fixture.status.short,
     });
   }
   
@@ -257,7 +270,11 @@ async function fetchFootballMarkets(
     const fixtureInfo = fixtures.get(item.fixture.id);
     if (!fixtureInfo) continue;
     
-    const { home, away, league, leagueId, kickoff } = fixtureInfo;
+    const { home, away, league, leagueId, kickoff, status } = fixtureInfo;
+    if (isFixtureVoided(status)) {
+      console.log(`[EXPERT_PICKS] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
+      continue;
+    }
     
     // Filter out games that already started or starting within 1 hour
     const now = new Date();
@@ -711,11 +728,17 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
   
   // Build combo by adding picks one by one
   const combo: ExpertPickCandidate[] = [];
+  const usedFixtures = new Set<number>();
   let product = 1.0;
   
   for (let i = 0; i < sorted.length && combo.length < 10; i++) {
     const pick = sorted[i];
     if (!pick) continue;
+    
+    if (usedFixtures.has(pick.fixtureId)) {
+      console.log(`[EXPERT_PICKS COMBO] ⏭️ Skipping duplicate fixture: ${pick.home} vs ${pick.away}`);
+      continue;
+    }
     
     const nextTotal = product * pick.odds;
     
@@ -733,6 +756,7 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     
     // Add this pick
     combo.push(pick);
+    usedFixtures.add(pick.fixtureId);
     product = nextTotal;
     
     console.log(`[EXPERT_PICKS COMBO] ➕ Pick ${combo.length}: ${pick.selection} (${pick.home} vs ${pick.away}) @ ${pick.odds.toFixed(2)} → Total: ${product.toFixed(2)}`);
