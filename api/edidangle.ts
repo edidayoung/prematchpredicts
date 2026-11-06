@@ -127,7 +127,8 @@ async function chatWithAI(
 }
 
 /**
- * Detect user intent from message
+ * Intelligent intent detection with proper conversation context
+ * Determines what the user wants without unnecessary data fetching
  */
 function detectIntent(
   message: string,
@@ -135,12 +136,14 @@ function detectIntent(
 ): IntentDetection {
   const lower = message.toLowerCase().trim();
 
-  // Greetings
+  // STEP 1: Check for greetings FIRST (most specific)
   const greetings = ["hey", "hi", "hello", "good morning", "good afternoon", "good evening", "sup", "yo"];
   if (
     greetings.some((g) => lower === g || lower === g + "!") ||
     lower === "how are you" ||
-    lower === "how are you?"
+    lower === "how are you?" ||
+    lower === "what's up" ||
+    lower === "whats up"
   ) {
     return {
       type: "greeting",
@@ -151,12 +154,21 @@ function detectIntent(
     };
   }
 
-  // Identity questions
+  // STEP 2: Check for identity/about PreQict questions (small talk)
   const identityQuestions = [
     "what can you do",
     "what can you help",
+    "how can you help",
+    "what are you",
     "who are you",
     "tell me about yourself",
+    "what's your name",
+    "whats your name",
+    "your name",
+    "who named you",
+    "who created you",
+    "who made you",
+    "where are you from",
   ];
   if (identityQuestions.some((q) => lower.includes(q))) {
     return {
@@ -168,15 +180,25 @@ function detectIntent(
     };
   }
 
-  // Today's picks
+  // STEP 3: Check for questions about today's picks BEFORE general follow-ups
   const todaysPickKeywords = [
     "today's pick",
     "todays pick",
     "today pick",
+    "today's prediction",
+    "todays prediction",
+    "today prediction",
+    "show me today",
     "what's today",
     "whats today",
     "pick today",
+    "prediction today",
+    "pick on here",
+    "picks on here",
+    "prediction on here",
+    "predictions on here",
     "our pick",
+    "our picks",
     "the pick",
   ];
 
@@ -190,23 +212,86 @@ function detectIntent(
     };
   }
 
-  // Performance/stats questions
-  const performanceWords = [
-    "win", "wins", "winning", "won",
-    "lose", "loss", "losses",
-    "profit", "roi", "record", "stats",
-    "performance", "history", "results",
+  // Check for questions analyzing today's outcome/performance
+  const analysisKeywords = [
+    "today's outcome",
+    "todays outcome",
+    "outcome today",
+    "what do you think",
+    "your opinion",
+    "your thoughts",
+    "how confident",
+    "good pick",
+    "bad pick",
   ];
 
-  const personalContext = 
-    lower.includes("my ") ||
-    lower.includes("our ") ||
-    lower.includes("platform") ||
-    lower.includes("here");
+  // Only treat as pick_analysis if NOT asking about "this app" in general
+  if (
+    analysisKeywords.some((kw) => lower.includes(kw)) &&
+    !lower.includes("this app") &&
+    !lower.includes("the app")
+  ) {
+    return {
+      type: "pick_analysis",
+      needsWebSearch: false,
+      needsBettingData: true, // Include historical for context
+      needsTodaysPicks: true,
+      confidence: "high",
+    };
+  }
 
-  const hasPerformanceWord = performanceWords.some((w) => lower.includes(w));
+  // STEP 4: Check conversation context for follow-up questions
+  let previousTopic: "betting" | "sports" | "general" | null = null;
+  if (history.length >= 2) {
+    // Look at last 2 assistant messages to understand context
+    const recentAssistant = history
+      .slice(-4)
+      .filter((m) => m.role === "assistant")
+      .slice(-2);
 
-  if (personalContext && hasPerformanceWord) {
+    const recentContent = recentAssistant.map((m) => m.content.toLowerCase()).join(" ");
+
+    // Check if recent conversation was about user's betting
+    if (
+      recentContent.includes("win rate") ||
+      recentContent.includes("your picks") ||
+      recentContent.includes("your performance") ||
+      recentContent.includes("your predictions") ||
+      recentContent.includes("prediction app") ||
+      recentContent.includes("betting")
+    ) {
+      previousTopic = "betting";
+    } else if (
+      recentContent.includes("fixture") ||
+      recentContent.includes("match") ||
+      recentContent.includes("game") ||
+      recentContent.includes("arsenal") ||
+      recentContent.includes("team")
+    ) {
+      previousTopic = "sports";
+    }
+  }
+
+  // STEP 5: Handle follow-up clarifications
+  const isClarification =
+    lower.startsWith("i mean") ||
+    lower.startsWith("i meant") ||
+    lower.startsWith("no,") ||
+    lower.startsWith("actually") ||
+    lower === "yes" ||
+    lower === "no";
+
+  if (isClarification && previousTopic === "betting") {
+    // If clarifying about betting/prediction app, retrieve today's picks
+    if (lower.includes("app") || lower.includes("prediction") || lower.includes("here")) {
+      return {
+        type: "todays_picks",
+        needsWebSearch: false,
+        needsBettingData: true,
+        needsTodaysPicks: true,
+        confidence: "high",
+      };
+    }
     return {
       type: "betting_stats",
       needsWebSearch: false,
@@ -216,16 +301,294 @@ function detectIntent(
     };
   }
 
-  // Direct search requests
+  // STEP 6: Handle simple follow-ups like "what about X?"
+  const isFollowUp =
+    lower.startsWith("what about") ||
+    lower.startsWith("and ") ||
+    lower.startsWith("how about") ||
+    lower.includes("what about");
+
+  if (isFollowUp) {
+    // Check specifically for "today's picks" in the follow-up
+    if (lower.includes("today") && (lower.includes("pick") || lower.includes("prediction"))) {
+      return {
+        type: "todays_picks",
+        needsWebSearch: false,
+        needsBettingData: false,
+        needsTodaysPicks: true,
+        confidence: "high",
+      };
+    }
+
+    // Check if it's continuing a betting conversation
+    if (previousTopic === "betting" || lower.includes("my ")) {
+      return {
+        type: "recent_performance",
+        needsWebSearch: false,
+        needsBettingData: true,
+        needsTodaysPicks: false,
+        confidence: "high",
+      };
+    }
+    // Check if it's continuing a sports research conversation
+    if (previousTopic === "sports" || lower.includes("their") || lower.includes("they")) {
+      return {
+        type: "sports_research",
+        needsWebSearch: true,
+        needsBettingData: false,
+        needsTodaysPicks: false,
+        confidence: "high",
+      };
+    }
+  }
+
+  // STEP 7: Check for personal betting statistics queries
+  // Comprehensive detection of performance-related questions
+  
+  // Personal/Platform Context Detection (who/where)
+  const personalContext = 
+    lower.includes("my ") ||
+    lower.includes("our ") ||
+    lower.includes("we ") ||
+    lower.includes("us ") ||
+    lower.includes("i ") ||
+    lower.includes("me ") ||
+    lower.includes("platform") ||
+    lower.includes("app") ||
+    lower.includes("site") ||
+    lower.includes("website") ||
+    lower.includes("here") ||
+    lower.includes("this ") ||
+    lower.includes("the ") ||
+    lower.includes("system");
+
+  // Performance Keywords (statistical + casual)
+  const performanceWords = [
+    // Statistical terms
+    "win", "wins", "winning", "won",
+    "lose", "loss", "losses", "losing", "lost",
+    "profit", "profits", "profitable",
+    "roi", "return", "returns",
+    "pick", "picks", "prediction", "predictions", "bet", "bets", "betting",
+    "record", "stat", "stats", "statistic", "statistics",
+    "performance", "performing",
+    "history", "historical",
+    "result", "results",
+    "accuracy", "accurate",
+    "rate",
+    "streak", "streaks", "run",
+    "bankroll", "balance", "money",
+    "edge", "value",
+    "confidence", "confident",
+    "odds",
+    
+    // Casual/conversational terms
+    "strong", "stronger", "strongest", "strength",
+    "good", "better", "best", "well",
+    "bad", "worse", "worst", "badly",
+    "doing", "done", "did",
+    "going", "gone", "went",
+    "looking", "look", "looks",
+    "hitting", "hit", "hits",
+    "crushing", "crushed",
+    "killing", "killed",
+    "nailing", "nailed",
+    "smashing", "smashed",
+    "hot", "cold", "fire",
+    "solid", "consistent",
+    "improving", "improved", "improvement", "improve",
+    "trending", "trend", "trends",
+    "tracking", "track",
+    "progress", "progressing",
+    "succeeding", "success", "successful",
+    "failing", "failure", "failed",
+    "struggling", "struggle",
+    "dominating", "dominated",
+    "reliable", "trust", "trustworthy",
+    "sharp",
+    "effective", "effectiveness",
+    "efficient", "efficiency",
+    "quality",
+    
+    // Status/outcome terms
+    "status", "situation",
+    "position", "standing", "standings",
+    "ranking", "rank",
+    "score", "scoring",
+    "earnings", "earned", "earn",
+    "gains", "gained",
+    "growth", "growing", "grew",
+    "decline", "declining", "declined",
+    "change", "changed", "changing",
+    "difference",
+    "comparison", "compare", "compared",
+    
+    // Outcome terms
+    "missed", "missing", "miss",
+    "cashed", "cash", "cashing",
+    "busted", "bust",
+    "push", "pushed", "void", "voided",
+    "settled", "settle", "settlement",
+    "pending", "waiting", "wait",
+    "completed", "complete",
+    "finished", "finish",
+    
+    // Confidence/trust terms
+    "certain", "certainty",
+    "reliability",
+    "trusted",
+    "safe", "safety", "secure",
+    "risk", "risky", "risking",
+    "guaranteed", "guarantee",
+    
+    // Emotional/slang terms
+    "beast", "beasting", "monster",
+    "trash", "garbage", "terrible",
+    "amazing", "incredible", "awesome",
+    "insane", "crazy", "wild",
+    "disappointing", "disappointed",
+    "frustrating", "frustrated",
+    "exciting", "excited",
+    "worried", "worry", "concerning"
+  ];
+
+  // Time References (when)
+  const timeReferences = [
+    "recent", "recently", "lately",
+    "last", "past", "previous",
+    "today", "yesterday", "tomorrow",
+    "day", "days", "daily",
+    "week", "weeks", "weekly",
+    "month", "months", "monthly",
+    "year", "years", "yearly",
+    "now", "right now", "currently", "current",
+    "so far", "to date", "till now",
+    "overall", "total", "all time", "entire",
+    "since", "from"
+  ];
+
+  // Check if question is about betting performance
+  const hasPerformanceWord = performanceWords.some((w) => lower.includes(w));
+  const hasTimeReference = timeReferences.some((t) => lower.includes(t));
+
+  // Match: personal/platform context + performance word
+  if (personalContext && hasPerformanceWord) {
+    // Check if asking about specific sport
+    const sports = ["football", "soccer", "hockey", "basketball", "tennis", "volleyball"];
+    const mentionedSport = sports.find((s) => lower.includes(s));
+
+    // If time reference is mentioned, it's recent performance
+    if (hasTimeReference) {
+      return {
+        type: "recent_performance",
+        needsWebSearch: false,
+        needsBettingData: true,
+        needsTodaysPicks: false,
+        confidence: "high",
+        context: mentionedSport,
+      };
+    }
+
+    return {
+      type: "betting_stats",
+      needsWebSearch: false,
+      needsBettingData: true,
+      needsTodaysPicks: false,
+      confidence: "high",
+      context: mentionedSport,
+    };
+  }
+
+  // Also catch direct performance questions even without explicit personal context
+  // e.g., "how strong are we now?" or "are we improving?"
+  const questionStarters = [
+    "how are", "how am", "how is", "how's", "hows",
+    "are we", "am i", "is the", "is it",
+    "show me", "show my", "show our",
+    "tell me", "tell my", "tell our",
+    "what's my", "what's our", "what's the", "whats",
+    "where's my", "where's our", "wheres"
+  ];
+
+  const startsWithQuestion = questionStarters.some((q) => lower.startsWith(q) || lower.includes(q));
+  
+  if (startsWithQuestion && hasPerformanceWord) {
+    // Check if asking about specific sport
+    const sports = ["football", "soccer", "hockey", "basketball", "tennis", "volleyball"];
+    const mentionedSport = sports.find((s) => lower.includes(s));
+
+    // If time reference is mentioned, it's recent performance
+    if (hasTimeReference) {
+      return {
+        type: "recent_performance",
+        needsWebSearch: false,
+        needsBettingData: true,
+        needsTodaysPicks: false,
+        confidence: "high",
+        context: mentionedSport,
+      };
+    }
+
+    return {
+      type: "betting_stats",
+      needsWebSearch: false,
+      needsBettingData: true,
+      needsTodaysPicks: false,
+      confidence: "high",
+      context: mentionedSport,
+    };
+  }
+
+  // STEP 8: Check for DIRECT search requests (highest priority for web search)
   const directSearchRequests = [
     "search for",
+    "search online",
     "google",
     "look up",
     "find info about",
+    "find information about",
     "research",
+    "can you search",
+    "do a search",
+    "web search",
+    "internet search",
+    "look online"
   ];
 
   if (directSearchRequests.some((req) => lower.includes(req))) {
+    return {
+      type: "sports_research",
+      needsWebSearch: true,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: "high", // User explicitly asked for web search
+    };
+  }
+
+  // STEP 9: Check for explicit current sports research
+  // Only trigger web search for clearly time-sensitive or external queries
+  const explicitResearchKeywords = [
+    "today's",
+    "tonight's",
+    "tomorrow's",
+    "this week",
+    "this weekend",
+    "next match",
+    "next game",
+    "next fixture",
+    "upcoming",
+    "fixtures for",
+    "schedule",
+    "injury news",
+    "team news",
+    "latest news",
+    "what's happening in",
+    "whats happening in",
+    "league table",
+    "current standings",
+  ];
+
+  if (explicitResearchKeywords.some((kw) => lower.includes(kw))) {
     return {
       type: "sports_research",
       needsWebSearch: true,
@@ -235,18 +598,84 @@ function detectIntent(
     };
   }
 
-  // Default
+  // STEP 10: Smart team/match detection (NO hardcoded teams!)
+  // Detect match-up patterns like "Team A vs Team B" or questions about games
+  const hasVsPattern = /\b\w+\s+vs\s+\w+/i.test(message) || /\b\w+\s+@\s+\w+/i.test(message);
+  const hasCapitalizedTeamPattern = /\b[A-Z][a-z]+(\s+[A-Z][a-z]+){0,2}\b/.test(message); // e.g., "Calgary Flames", "Los Angeles"
+  
+  const matchKeywords = [
+    "match", "game", "fixture", "playing", "play",
+    "vs", "versus", "against", "@",
+    "tonight", "today", "tomorrow",
+    "score", "result", "final", "live"
+  ];
+
+  const hasMatchKeyword = matchKeywords.some((kw) => lower.includes(kw));
+
+  // Trigger search if:
+  // 1. Message has "vs" or "@" pattern (e.g., "Calgary vs Anaheim")
+  // 2. Message has capitalized team names + match keywords
+  // 3. Message contains "this match" or "the match"
+  if (
+    hasVsPattern ||
+    (hasCapitalizedTeamPattern && hasMatchKeyword) ||
+    lower.includes("this match") ||
+    lower.includes("the match") ||
+    lower.includes("this game") ||
+    lower.includes("the game")
+  ) {
+    return {
+      type: "sports_research",
+      needsWebSearch: true,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: "medium", // Pattern matching - might be ambiguous
+    };
+  }
+
+  // STEP 11: General knowledge questions (no search unless about current events)
+  const generalKnowledge = [
+    "what is",
+    "what are",
+    "explain",
+    "how does",
+    "tell me about",
+    "difference between",
+    "why is",
+    "meaning of",
+  ];
+
+  if (generalKnowledge.some((kw) => lower.startsWith(kw))) {
+    // Only search if explicitly about current/recent events
+    const needsCurrentInfo =
+      lower.includes("current") ||
+      lower.includes("right now") ||
+      lower.includes("this season") ||
+      lower.includes("today");
+
+    return {
+      type: "general_question",
+      needsWebSearch: needsCurrentInfo,
+      needsBettingData: false,
+      needsTodaysPicks: false,
+      confidence: needsCurrentInfo ? "medium" : "high",
+    };
+  }
+
+  // STEP 12: Default to general conversation (NO automatic search)
+  // Only conversations explicitly requiring external data should trigger search
   return {
     type: "general_question",
     needsWebSearch: false,
     needsBettingData: false,
     needsTodaysPicks: false,
-    confidence: "low",
+    confidence: "low", // We're unsure what the user wants
   };
 }
 
 /**
- * Search web using Tavily API
+ * Search the web using Tavily API with improved error handling
+ * Returns clean search results with sources or empty array on failure
  */
 async function searchWeb(
   query: string,
@@ -260,6 +689,27 @@ async function searchWeb(
   }
 
   try {
+    // Enhance query with context from history if available
+    let enhancedQuery = query;
+    if (history.length > 0) {
+      const lastAssistantMsg = history
+        .slice()
+        .reverse()
+        .find((m) => m.role === "assistant");
+      if (lastAssistantMsg && lastAssistantMsg.content.length < 200) {
+        // Use recent context to improve search
+        const contextWords = lastAssistantMsg.content
+          .split(" ")
+          .filter((w) => w.length > 5)
+          .slice(0, 3);
+        if (contextWords.length > 0) {
+          enhancedQuery = `${query} ${contextWords.join(" ")}`;
+        }
+      }
+    }
+
+    console.log(`[PREQICT_SEARCH] Searching: "${enhancedQuery}"`);
+
     const response = await fetch("https://api.tavily.com/search", {
       method: "POST",
       headers: {
@@ -267,7 +717,7 @@ async function searchWeb(
       },
       body: JSON.stringify({
         api_key: tavilyApiKey,
-        query,
+        query: enhancedQuery,
         max_results: 5,
         include_answer: false,
         include_images: false,
@@ -290,7 +740,7 @@ async function searchWeb(
     const results: SearchResult[] = data.results.map((result: any) => ({
       title: result.title || "Untitled",
       url: result.url || "",
-      snippet: (result.content || "").substring(0, 200),
+      snippet: (result.content || "").substring(0, 200), // Truncate for token efficiency
       source: result.url ? new URL(result.url).hostname : "Unknown",
       date: result.published_date,
     }));
@@ -299,7 +749,7 @@ async function searchWeb(
     return results;
   } catch (error) {
     console.error("[PREQICT_SEARCH] ❌ Error:", error);
-    return [];
+    return []; // Return empty array, not throw
   }
 }
 
@@ -826,23 +1276,107 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      // STEP 3: Build system prompt (truncated for brevity - using short version)
-      let systemPrompt = `You are PreQict, a friendly sports research assistant. When unsure, ask clarifying questions. Never invent statistics.
+      // STEP 3: Build complete system prompt with full context
+      let systemPrompt = `You are PreQict, a friendly and intelligent sports research assistant built into this sports prediction platform.
 
-Identity: PreQict, built by Edidiong Ekaette.
-Admin contact: [Contact Admin on WhatsApp](https://wa.me/2349039147130) for access/technical issues only.
+Your personality:
+- Conversational and natural (like chatting with a knowledgeable friend)
+- Ask clarifying questions when needed
+- Honest about what you don't know
+- Never invent statistics or make up current information
+- NEVER claim you were created by or named by anyone unless you actually know this
 
-CRITICAL: Never invent team names or match details. Only use data provided below.`;
+**IMPORTANT CLARIFICATION BEHAVIOR:**
+- When you're unsure what the user wants, ASK them to clarify before answering
+- Pay attention to their previous answers and remember their preferences
+- If a question could mean multiple things, present options: "Are you asking about A or B?"
+- Examples of when to ask:
+  * User mentions a match/game → Ask: "Should I search the web for info, or check our platform's pick?"
+  * Ambiguous performance question → Ask: "Are you asking about our predictions or general team performance?"
+  * Unclear time reference → Ask: "Do you mean today's picks or historical data?"
+- Once the user clarifies, REMEMBER and apply that preference for the rest of the conversation
 
-      // Add context
+Identity questions:
+- Your name is **PreQict**
+- You were built by **Edidiong Ekaette**
+- If someone asks who built, created, or developed you: "I was built by Edidiong Ekaette!"
+- If someone asks who named you or about your name: "My name is PreQict"
+- Mention your creator naturally and confidently when relevant
+- Don't force creator info into unrelated conversations
+- Be friendly, confident, and conversational also be honest and straightforward about your purpose
+
+Admin contact:
+- If users need admin access, passwords, permissions, or have technical issues, provide this WhatsApp contact
+- Format as clickable link: [Contact Admin on WhatsApp](https://wa.me/2349039147130)
+- Use naturally: "You can reach the admin here: [Contact Admin on WhatsApp](https://wa.me/2349039147130)"
+- Don't share for general questions - only for admin-related needs (access, permissions, technical problems)
+
+Platform understanding:
+- When users say "my prediction app", "this app", "on here", "today's pick(s)", or "our picks", they mean THIS PLATFORM
+- You have access to this platform's actual predictions stored in the database
+- NEVER ask which app they mean - you ARE part of their prediction platform
+- When showing today's picks, present them confidently as "our picks" or "today's predictions"
+
+Platform features and navigation:
+1. **Overview (Dashboard)** - Main stats summary: win rate, ROI, bankroll, streak, today's pick status
+2. **Predictions Tab** - Shows all three daily pick types:
+   - Daily Pick (2.0 odds, 85%+ confidence, single game)
+   - ACC (Accumulator ~2.0 odds combo, 70%+ confidence, football only)
+   - Expert Picks (1.4-1.8 odds combo, 50%+ confidence, 12 markets)
+3. **Hits Tab** - Complete historical results for all three pick types with detailed records
+4. **Analytics Tab** - Advanced performance metrics, charts, trend analysis by time range
+5. **Accumulators Tab** - Dedicated ACC (safe-pick combos) page with today's slate and history
+6. **Future Tab** - Monte Carlo simulation showing probability projections for win rates, profits, streaks
+7. **Edidangle Tab** - Progressive doubling staking system tracker (6 levels, automatic application)
+8. **Admin Tab** - Settlement controls, tracker management, regeneration tools (admin only)
+
+When users ask about features:
+- "Where can I see X?" → Direct them to the correct tab
+- "How does X work?" → Explain the feature based on platform knowledge
+- "What's the difference between ACC and Expert Picks?" → Explain odds ranges, confidence levels, markets
+- Questions about Edidangle, Kelly, Monte Carlo → You know these features exist
+
+Analysis rules:
+- You can analyze predictions using HISTORICAL DATA to explain likelihood
+- Distinguish between: historical analysis ("similar picks won 70% of the time") vs future prediction ("this will win")
+- NEVER invent team statistics, head-to-head records, or league percentages
+- If you don't have the data, say so honestly
+- Use phrases like "historically", "based on past performance", "similar picks have..."
+
+CRITICAL ANTI-HALLUCINATION RULES:
+- You receive a SAMPLE of recent detailed picks when stats are fetched
+- If asked for specific matches/teams, ONLY use picks from the sample provided
+- NEVER invent team names, match dates, or specific fixtures
+- If the sample doesn't contain what the user asks for, say: "I don't have those specific details in my current context. Check the Hits tab and filter by [competition] to see all matches."
+- Better to admit you don't have details than to make them up
+- When showing examples, clearly label them: "Here are some examples from the recent picks:"
+
+CRITICAL RULES:
+1. Greetings (hey, hi, hello) → respond naturally as a friend
+2. Small talk → be conversational, NO data dumps
+3. ONLY discuss betting stats when explicitly asked
+4. ONLY mention research when relevant to the question
+5. Keep responses concise and focused
+6. Use follow-up context from conversation history
+7. NEVER fabricate statistics or percentages
+8. Present DATABASE stats clearly as "your historical data shows..."
+9. Present WEB RESEARCH clearly with sources
+10. Present ANALYSIS as analysis, not guaranteed fact
+11. Use proper Markdown formatting (NOT escaped): **bold**, *italic*, lists, tables
+12. NEVER escape Markdown with backslashes (NO \\*\\*, use **)`;
+
+      // Add today's picks context
       if (todaysPicksResult) {
-        if (todaysPicksResult.status === "success") {
+        if (todaysPicksResult.status === "success" && todaysPicksResult.picks.length > 0) {
           systemPrompt += `\n\n📅 Today's Picks (${todaysPicksResult.picks.length}):\n`;
           systemPrompt += todaysPicksResult.picks.map((p: any, i: number) =>
-            `${i + 1}. ${p.sport_title} | ${p.home_team} vs ${p.away_team} - ${p.selection} ${p.line} @ ${p.odds}`
-          ).join("\n");
+            `${i + 1}. ${p.sport_title} | ${p.home_team} vs ${p.away_team}
+   Pick: ${p.selection} ${p.line} @ ${p.odds}
+   Confidence: ${p.confidence}% | Edge: ${p.edge?.toFixed(1) || "N/A"}%
+   Status: ${p.status.toUpperCase()}${p.profit ? ` (₦${p.profit.toFixed(0)})` : ""}`
+          ).join("\n\n");
         } else {
-          systemPrompt += `\n\n📅 ${todaysPicksResult.message}`;
+          systemPrompt += `\n\n📅 Today's Picks: ${todaysPicksResult.message}`;
         }
       }
 
@@ -852,17 +1386,21 @@ CRITICAL: Never invent team names or match details. Only use data provided below
           .map(([sport, data]: any) => `${sport}: ${data.wins}W-${data.losses}L (${data.winRate.toFixed(0)}%)`)
           .join(", ");
 
-        systemPrompt += `\n\n📊 ${rangeLabel} Performance:
-• Record: ${bettingStats.wins}W-${bettingStats.losses}L-${bettingStats.pushes}P
-• Win Rate: ${bettingStats.winRate.toFixed(1)}%
-• ROI: ${bettingStats.roi.toFixed(1)}%
+        systemPrompt += `\n\n📊 ${rangeLabel} Performance (${bettingStats.totalPicks} total picks):
+• Record: ${bettingStats.wins}W-${bettingStats.losses}L-${bettingStats.pushes}P (${bettingStats.settledPicks} decisive, ${bettingStats.pendingPicks} pending)
+• Win Rate: ${bettingStats.winRate.toFixed(1)}% (based on ${bettingStats.settledPicks} decisive picks, excluding pushes)
+• Avg Odds: ${bettingStats.avgOdds.toFixed(2)} | Avg Confidence: ${bettingStats.avgConfidence.toFixed(0)}%
+• Total Profit: ₦${bettingStats.totalProfit.toFixed(0)} | ROI: ${bettingStats.roi.toFixed(1)}%
 • By Sport: ${sportBreakdown}`;
 
         if (detailedPicks.length > 0) {
-          systemPrompt += `\n\n📝 Sample Picks (${detailedPicks.length}):\n`;
+          systemPrompt += `\n\n📝 Sample Picks (${detailedPicks.length} most recent):\n`;
           systemPrompt += detailedPicks.map((p: any, i: number) =>
-            `${i + 1}. ${p.pick_date} | ${p.sport_title} - ${p.home_team} vs ${p.away_team} @ ${p.odds} (${p.status})`
-          ).join("\n");
+            `${i + 1}. ${p.pick_date} | ${p.sport_title} | ${p.home_team} vs ${p.away_team}
+   ${p.selection} ${p.line} @ ${p.odds} | Confidence: ${p.confidence}% | ${p.status.toUpperCase()}${
+              p.profit ? ` (₦${p.profit.toFixed(0)})` : ""
+            }`
+          ).join("\n\n");
         }
       }
 
@@ -875,9 +1413,17 @@ CRITICAL: Never invent team names or match details. Only use data provided below
 
       // Add clarification hints
       if (intent.confidence === "low") {
-        systemPrompt += `\n\n⚠️ CLARIFICATION NEEDED: Ask the user to clarify what they want.`;
+        systemPrompt += `\n\n⚠️ CLARIFICATION NEEDED: You're unsure what the user wants. Ask them to clarify with options before proceeding.`;
       } else if (intent.confidence === "medium") {
-        systemPrompt += `\n\n💡 This question might be ambiguous. Consider asking for clarification.`;
+        systemPrompt += `\n\n💡 HINT: This question might be ambiguous. If you're not confident in your answer, ask for clarification.`;
+      }
+
+      // Add user preference context
+      if (userPreferences.prefersWebSearch) {
+        systemPrompt += `\n\n📌 USER PREFERENCE: This user has previously requested web searches. Consider web-based answers when applicable.`;
+      }
+      if (userPreferences.prefersLocalData) {
+        systemPrompt += `\n\n📌 USER PREFERENCE: This user has previously asked about platform data. Prioritize local picks/stats when applicable.`;
       }
 
       // STEP 4: Call AI
