@@ -378,7 +378,7 @@ export const preQictChat = createServerFn({ method: "POST" }).handler(
       if (!validation.valid) {
         console.error("[PREQICT] Validation error:", validation.error);
         return {
-          status: "error",
+          status: "error" as const,
           reply: validation.error || "Invalid input",
           searchPerformed: false,
         };
@@ -392,7 +392,7 @@ export const preQictChat = createServerFn({ method: "POST" }).handler(
       const groqApiKey = process.env["GROQ_API_KEY"];
       if (!groqApiKey) {
         return {
-          status: "error",
+          status: "error" as const,
           reply: "AI service is not configured. Please contact support.",
           searchPerformed: false,
         };
@@ -595,11 +595,20 @@ CRITICAL RULES:
           source: r.source,
         }));
 
+      // Return response with proper JSON serialization
+      if (sources.length > 0) {
+        return {
+          status: "ok" as const,
+          reply,
+          searchPerformed: searchResults.length > 0,
+          sources,
+        };
+      }
+
       return {
-        status: "ok",
+        status: "ok" as const,
         reply,
         searchPerformed: searchResults.length > 0,
-        sources: sources.length > 0 ? sources : undefined,
       };
     } catch (error: any) {
       console.error("[PREQICT] Fatal error:", error);
@@ -607,14 +616,14 @@ CRITICAL RULES:
       // Check for specific Groq errors
       if (error.message?.includes("rate_limit") || error.message?.includes("TPM")) {
         return {
-          status: "error",
+          status: "error" as const,
           reply: "I'm getting too many requests right now. Please try again in a moment.",
           searchPerformed: false,
         };
       }
 
       return {
-        status: "error",
+        status: "error" as const,
         reply: "I ran into an issue. Please try rephrasing your question.",
         searchPerformed: false,
       };
