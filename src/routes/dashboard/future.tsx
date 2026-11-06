@@ -128,7 +128,7 @@ function FuturePage() {
       </Alert>
 
       {/* Historical Summary */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mb-6">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Settled Bets</CardTitle>
@@ -209,7 +209,7 @@ function FuturePage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-4 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <div className="rounded-lg border border-border bg-secondary/20 p-4">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">Win Rate &gt; 50%</p>
                   <p className="mt-2 text-3xl font-bold text-foreground">
@@ -252,7 +252,7 @@ function FuturePage() {
               <CardDescription>What your win rate might be after 1,000 more bets</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
                 <div className="text-center">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">10th Percentile</p>
                   <p className="text-2xl font-bold mt-1">{results.winRateP10.toFixed(1)}%</p>
@@ -282,7 +282,7 @@ function FuturePage() {
               <CardDescription>Your bankroll after 1,000 more bets</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
                 <div className="text-center">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">10th Percentile</p>
                   <p className={`text-2xl font-bold mt-1 ${results.profitP10 >= 0 ? 'text-success' : 'text-destructive'}`}>
@@ -318,7 +318,7 @@ function FuturePage() {
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
                     Probability of experiencing each streak
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="grid gap-2 grid-cols-2 lg:grid-cols-6">
                     {[4, 5, 6, 7, 8, 9].map((n) => {
                       const prob = results.probLosingStreak[n as keyof typeof results.probLosingStreak] ?? 0;
                       return (
@@ -342,7 +342,7 @@ function FuturePage() {
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
                     Expected times you'll see this streak in 1,000 bets
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="grid gap-2 grid-cols-2 lg:grid-cols-6">
                     {[4, 5, 6, 7, 8, 9].map((n) => {
                       const times = results.expectedStreakTimes[n as keyof typeof results.expectedStreakTimes] ?? 0;
                       return (
