@@ -325,7 +325,303 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Simulation failed",
       });
     }
+  } else if (action === "preqict") {
+    // PREQICT CHAT
+    const { message, history = [] } = req.body;
+
+    console.log(`[PREQICT_API] User: "${message?.substring(0, 100)}"`);
+
+    // Validate input
+    if (!message || typeof message !== "string") {
+      return res.status(400).json({
+        status: "error",
+        reply: "Message is required",
+        searchPerformed: false,
+      });
+    }
+
+    if (message.length > 1000) {
+      return res.status(400).json({
+        status: "error",
+        reply: "Message is too long (max 1000 characters)",
+        searchPerformed: false,
+      });
+    }
+
+    if (!Array.isArray(history)) {
+      return res.status(400).json({
+        status: "error",
+        reply: "Invalid history format",
+        searchPerformed: false,
+      });
+    }
+
+    // Check API keys
+    const groqApiKey = process.env.GROQ_API_KEY;
+    if (!groqApiKey) {
+      return res.status(500).json({
+        status: "error",
+        reply: "AI service is not configured. Please contact support.",
+        searchPerformed: false,
+      });
+    }
+
+    try {
+      // Import modules dynamically
+      const { detectIntent, searchWeb, formatSearchResults } = await import("../src/lib/preqict.server");
+      const { chatWithAI } = await import("../src/lib/preqict-ai.server");
+
+      // STEP 1: Detect intent
+      const intent = detectIntent(message, history);
+      console.log(`[PREQICT_API] Intent: ${intent.type} | Confidence: ${intent.confidence}`);
+
+      // STEP 1.5: Extract user preferences
+      const userPreferences = {
+        prefersWebSearch: history.some((m: any) =>
+          m.role === "user" &&
+          (m.content.toLowerCase().includes("search") ||
+           m.content.toLowerCase().includes("google") ||
+           m.content.toLowerCase().includes("look up"))
+        ),
+        prefersLocalData: history.some((m: any) =>
+          m.role === "user" &&
+          (m.content.toLowerCase().includes("our picks") ||
+           m.content.toLowerCase().includes("platform") ||
+           m.content.toLowerCase().includes("dashboard"))
+        ),
+      };
+
+      let searchResults: any[] = [];
+      let bettingStats: any = null;
+      let detailedPicks: any[] = [];
+      let todaysPicksResult: any = null;
+      let daysPast: number | undefined = undefined;
+
+      // STEP 2: Fetch data based on intent
+      if (intent.needsWebSearch) {
+        console.log("[PREQICT_API] 🔍 Performing web search...");
+        searchResults = await searchWeb(message, history);
+      }
+
+      if (intent.needsTodaysPicks) {
+        console.log("[PREQICT_API] 📅 Fetching today's picks...");
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+        const today = `${year}-${month}-${day}`;
+
+        const { data, error } = await supabase
+          .from("daily_picks")
+          .select("pick_date, sport_title, home_team, away_team, selection, line, odds, confidence, status, profit, edge, commence_time")
+          .eq("pick_date", today);
+
+        if (!error && data && data.length > 0) {
+          todaysPicksResult = {
+            picks: data,
+            status: "success",
+            message: `Successfully retrieved ${data.length} pick(s) for today.`,
+          };
+        } else {
+          todaysPicksResult = {
+            picks: [],
+            status: "empty",
+            message: "No picks available for today yet.",
+          };
+        }
+      }
+
+      if (intent.needsBettingData) {
+        console.log("[PREQICT_API] 📊 Fetching betting statistics...");
+        
+        // Extract date range
+        const daysMatch = message.match(/(?:past|last)\s+(\d+)\s+days?/i);
+        daysPast = daysMatch ? parseInt(daysMatch[1], 10) : undefined;
+
+        // Build query
+        let query = supabase
+          .from("daily_picks")
+          .select("status, odds, confidence, edge, profit, stake, sport_title, pick_date")
+          .order("pick_date", { ascending: false });
+
+        if (daysPast) {
+          const now = new Date();
+          const cutoffDate = new Date(now);
+          cutoffDate.setDate(now.getDate() - daysPast);
+          const cutoff = cutoffDate.toISOString().slice(0, 10);
+          query = query.gte("pick_date", cutoff);
+        }
+
+        const { data: allPicks } = await query;
+
+        if (allPicks && allPicks.length > 0) {
+          const settledPicks = allPicks.filter((p: any) => p.status === "won" || p.status === "lost");
+          const wins = allPicks.filter((p: any) => p.status === "won").length;
+          const losses = allPicks.filter((p: any) => p.status === "lost").length;
+          const pushes = allPicks.filter((p: any) => p.status === "push" || p.status === "void").length;
+          const pendingPicks = allPicks.filter((p: any) => p.status === "pending").length;
+
+          const winRate = settledPicks.length > 0 ? (wins / settledPicks.length) * 100 : 0;
+
+          const picksWithOdds = allPicks.filter((p: any) => p.odds && p.odds > 0);
+          const avgOdds = picksWithOdds.length > 0
+            ? picksWithOdds.reduce((sum: number, p: any) => sum + p.odds, 0) / picksWithOdds.length
+            : 0;
+
+          const picksWithConfidence = allPicks.filter((p: any) => p.confidence && p.confidence > 0);
+          const avgConfidence = picksWithConfidence.length > 0
+            ? picksWithConfidence.reduce((sum: number, p: any) => sum + p.confidence, 0) / picksWithConfidence.length
+            : 0;
+
+          const totalProfit = allPicks.reduce((sum: number, p: any) => sum + (p.profit || 0), 0);
+          const totalStaked = settledPicks.reduce((sum: number, p: any) => sum + (p.stake || 0), 0);
+          const roi = totalStaked > 0 ? (totalProfit / totalStaked) * 100 : 0;
+
+          const bySport: any = {};
+          allPicks.forEach((p: any) => {
+            if (!bySport[p.sport_title]) {
+              bySport[p.sport_title] = { wins: 0, losses: 0, winRate: 0 };
+            }
+            if (p.status === "won") bySport[p.sport_title].wins++;
+            if (p.status === "lost") bySport[p.sport_title].losses++;
+          });
+
+          Object.keys(bySport).forEach((sport) => {
+            const total = bySport[sport].wins + bySport[sport].losses;
+            bySport[sport].winRate = total > 0 ? (bySport[sport].wins / total) * 100 : 0;
+          });
+
+          bettingStats = {
+            totalPicks: allPicks.length,
+            settledPicks: settledPicks.length,
+            wins,
+            losses,
+            pushes,
+            pendingPicks,
+            winRate,
+            avgOdds,
+            avgConfidence,
+            totalProfit,
+            roi,
+            bySport,
+          };
+
+          // Fetch sample picks
+          const sampleSize = intent.type === "pick_analysis" ? 10 : 5;
+          let sampleQuery = supabase
+            .from("daily_picks")
+            .select("pick_date, sport_title, home_team, away_team, selection, line, odds, confidence, status, profit, edge")
+            .order("pick_date", { ascending: false })
+            .limit(sampleSize);
+
+          if (intent.context) {
+            sampleQuery = sampleQuery.eq("sport_title", intent.context);
+          }
+
+          const { data: samples } = await sampleQuery;
+          detailedPicks = samples || [];
+        }
+      }
+
+      // STEP 3: Build system prompt (truncated for brevity - using short version)
+      let systemPrompt = `You are PreQict, a friendly sports research assistant. When unsure, ask clarifying questions. Never invent statistics.
+
+Identity: PreQict, built by Edidiong Ekaette.
+Admin contact: [Contact Admin on WhatsApp](https://wa.me/2349039147130) for access/technical issues only.
+
+CRITICAL: Never invent team names or match details. Only use data provided below.`;
+
+      // Add context
+      if (todaysPicksResult) {
+        if (todaysPicksResult.status === "success") {
+          systemPrompt += `\n\n📅 Today's Picks (${todaysPicksResult.picks.length}):\n`;
+          systemPrompt += todaysPicksResult.picks.map((p: any, i: number) =>
+            `${i + 1}. ${p.sport_title} | ${p.home_team} vs ${p.away_team} - ${p.selection} ${p.line} @ ${p.odds}`
+          ).join("\n");
+        } else {
+          systemPrompt += `\n\n📅 ${todaysPicksResult.message}`;
+        }
+      }
+
+      if (bettingStats) {
+        const rangeLabel = daysPast ? `Past ${daysPast} Days` : "Complete Historical";
+        const sportBreakdown = Object.entries(bettingStats.bySport)
+          .map(([sport, data]: any) => `${sport}: ${data.wins}W-${data.losses}L (${data.winRate.toFixed(0)}%)`)
+          .join(", ");
+
+        systemPrompt += `\n\n📊 ${rangeLabel} Performance:
+• Record: ${bettingStats.wins}W-${bettingStats.losses}L-${bettingStats.pushes}P
+• Win Rate: ${bettingStats.winRate.toFixed(1)}%
+• ROI: ${bettingStats.roi.toFixed(1)}%
+• By Sport: ${sportBreakdown}`;
+
+        if (detailedPicks.length > 0) {
+          systemPrompt += `\n\n📝 Sample Picks (${detailedPicks.length}):\n`;
+          systemPrompt += detailedPicks.map((p: any, i: number) =>
+            `${i + 1}. ${p.pick_date} | ${p.sport_title} - ${p.home_team} vs ${p.away_team} @ ${p.odds} (${p.status})`
+          ).join("\n");
+        }
+      }
+
+      if (searchResults.length > 0) {
+        systemPrompt += `\n\n📰 Web Search Results:\n`;
+        systemPrompt += searchResults.map((r: any, i: number) =>
+          `${i + 1}. ${r.title} (${r.source})\n${r.snippet}\n${r.url}`
+        ).join("\n\n");
+      }
+
+      // Add clarification hints
+      if (intent.confidence === "low") {
+        systemPrompt += `\n\n⚠️ CLARIFICATION NEEDED: Ask the user to clarify what they want.`;
+      } else if (intent.confidence === "medium") {
+        systemPrompt += `\n\n💡 This question might be ambiguous. Consider asking for clarification.`;
+      }
+
+      // STEP 4: Call AI
+      const reply = await chatWithAI(systemPrompt, message, groqApiKey, history);
+
+      // STEP 5: Prepare response
+      const sources = searchResults
+        .slice(0, 3)
+        .map((r: any) => ({
+          title: r.title,
+          url: r.url,
+          source: r.source,
+        }));
+
+      if (sources.length > 0) {
+        return res.status(200).json({
+          status: "ok",
+          reply,
+          searchPerformed: searchResults.length > 0,
+          sources,
+        });
+      }
+
+      return res.status(200).json({
+        status: "ok",
+        reply,
+        searchPerformed: searchResults.length > 0,
+      });
+
+    } catch (error: any) {
+      console.error("[PREQICT_API] Fatal error:", error);
+
+      if (error.message?.includes("rate_limit") || error.message?.includes("TPM")) {
+        return res.status(429).json({
+          status: "error",
+          reply: "I'm getting too many requests right now. Please try again in a moment.",
+          searchPerformed: false,
+        });
+      }
+
+      return res.status(500).json({
+        status: "error",
+        reply: "I ran into an issue. Please try rephrasing your question.",
+        searchPerformed: false,
+      });
+    }
   } else {
-    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', or 'montecarlo'" });
+    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', or 'preqict'" });
   }
 }
