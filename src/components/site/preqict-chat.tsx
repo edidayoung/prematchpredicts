@@ -335,7 +335,7 @@ export function PreQictChat() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isLoading}
-            className="text-sm"
+            className="text-base md:text-sm"
             maxLength={1000}
             aria-label="Message input"
             autoComplete="off"
