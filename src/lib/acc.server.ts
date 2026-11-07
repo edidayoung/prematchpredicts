@@ -30,10 +30,14 @@ const EXCLUDED_MARKETS = [
 ];
 
 const PREFERRED_MARKETS = [
+  "first half - both teams score",
+  "second half - both teams score",
   "asian handicap",
   "handicap",
   "both teams to score",
   "btts",
+  "home team score",
+  "away team score",
   "double chance",
 ];
 
