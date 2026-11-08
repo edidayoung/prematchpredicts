@@ -59,42 +59,6 @@ function LoginPage() {
           </p>
         </div>
 
-        {/* Current Perks/Events Card */}
-        <div className="mb-6 rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 p-6 shadow-lg">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-[#10B981] animate-pulse" />
-              <h2 className="text-sm font-semibold text-[#10B981] uppercase tracking-wide">
-                Current Prematch Perks
-              </h2>
-            </div>
-            <div className="text-xs font-bold text-[#10B981] bg-[#10B981]/20 px-3 py-1 rounded-full">
-              83/100
-            </div>
-          </div>
-          
-          <div className="mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <p className="text-xs font-semibold text-amber-600 dark:text-amber-500">
-              Freemuim: Free access for first 100 users only!
-            </p>
-          </div>
-
-          <ul className="space-y-2 text-sm text-foreground">
-            <li className="flex items-start gap-2">
-              <span className="text-[#10B981] mt-0.5">✓</span>
-              <span><strong>Daily 2.0+ Odds</strong> with 90%+ confidence</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-[#10B981] mt-0.5">✓</span>
-              <span><strong>Edidangle Strategy:</strong> Progressive doubling system</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-[#10B981] mt-0.5">✓</span>
-              <span><strong>100% Free</strong> - No subscriptions, No bills</span>
-            </li>
-          </ul>
-        </div>
-
         {/* Login Form */}
         <div className="rounded-2xl border border-border bg-card p-8 shadow-lg">
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -118,12 +82,12 @@ function LoginPage() {
               <p className="text-xs text-muted-foreground pt-1">
                 Don't have access?{" "}
                 <a 
-                  href="https://x.com/prematchpredict?s=11" 
+                  href="https://wa.me/2349039147130" 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="text-[#10B981] hover:underline font-medium"
                 >
-                  Contact admin for password
+                  Contact admin on WhatsApp
                 </a>
               </p>
             </div>

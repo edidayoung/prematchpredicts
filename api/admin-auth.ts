@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createHash } from "crypto";
 
-// To generate: echo -n "your_text" | sha256sum
-const ADMIN_PIN_HASH = "d57db24fdd370321b60666c7ec59ab8a46d13bab67ab98acc2247cb240dfedda"; // SHA256 of admin PIN
-const SITE_PASSWORD_HASH = "206d19a2309f844e043aef621e15265189fcc80fbd6a51616524f48245d2c17b"; // SHA256 of site password
+// Load from environment variables (keep hashes private!)
+const ADMIN_PIN_HASH = process.env.ADMIN_PIN_HASH || "";
+const SITE_PASSWORD_HASH = process.env.SITE_PASSWORD_HASH || "";
 const ADMIN_SESSION_DURATION = 7 * 60 * 1000; // 7 minutes
 const SITE_SESSION_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 

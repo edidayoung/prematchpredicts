@@ -1,6 +1,16 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 // ============================================================================
+// PREQICT CACHE (Module-level - reduces DB reads)
+// ============================================================================
+
+let cachedGoodExamples: Array<{
+  user_message: string;
+  assistant_response: string;
+}> = [];
+let cacheExpiry = 0;
+
+// ============================================================================
 // PREQICT HELPER FUNCTIONS (Inlined to avoid import issues in Vercel)
 // ============================================================================
 
@@ -27,10 +37,12 @@ type IntentDetection = {
     | "recent_performance"
     | "todays_picks"
     | "pick_analysis"
+    | "deep_pick_analysis"  // NEW: Detailed team/market analysis
     | "specific_sport";
   needsWebSearch: boolean;
   needsBettingData: boolean;
   needsTodaysPicks: boolean;
+  needsDeepAnalysis: boolean;  // NEW: Trigger team history queries
   confidence: "high" | "medium" | "low";
   context?: string;
 };
@@ -74,7 +86,7 @@ async function chatWithAI(
   history: ChatMessage[] = []
 ): Promise<string> {
   const MAX_INPUT_TOKENS = 6000;
-  const MAX_OUTPUT_TOKENS = 500;
+  const MAX_OUTPUT_TOKENS = 1700;
 
   const systemTokens = estimateTokens(systemPrompt);
   const userTokens = estimateTokens(userMessage);
@@ -150,6 +162,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: false,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high",
     };
   }
@@ -176,6 +189,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: false,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high",
     };
   }
@@ -208,6 +222,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: false,
       needsTodaysPicks: true,
+      needsDeepAnalysis: false,
       confidence: "high",
     };
   }
@@ -225,6 +240,39 @@ function detectIntent(
     "bad pick",
   ];
 
+  // NEW: Deep analysis keywords (opinion on specific pick)
+  const deepAnalysisKeywords = [
+    "what do you think about",
+    "your opinion on",
+    "thoughts on",
+    "analysis of",
+    "feel about",
+    "should i trust",
+    "should i bet",
+    "would you bet",
+    "would you take",
+    "is this a good",
+    "is this worth",
+    "can i trust",
+    "confident are you",
+    "your take on",
+    "feeling good about",
+    "like this pick",
+    "like today",
+  ];
+
+  // Check if asking for deep analysis of today's pick
+  if (deepAnalysisKeywords.some((kw) => lower.includes(kw))) {
+    return {
+      type: "deep_pick_analysis",
+      needsWebSearch: false,
+      needsBettingData: false,
+      needsTodaysPicks: true,
+      needsDeepAnalysis: true,
+      confidence: "high",
+    };
+  }
+
   // Only treat as pick_analysis if NOT asking about "this app" in general
   if (
     analysisKeywords.some((kw) => lower.includes(kw)) &&
@@ -236,6 +284,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: true, // Include historical for context
       needsTodaysPicks: true,
+      needsDeepAnalysis: false,
       confidence: "high",
     };
   }
@@ -297,6 +346,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: true,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high",
     };
   }
@@ -327,6 +377,7 @@ function detectIntent(
         needsWebSearch: false,
         needsBettingData: true,
         needsTodaysPicks: false,
+        needsDeepAnalysis: false,
         confidence: "high",
       };
     }
@@ -484,6 +535,7 @@ function detectIntent(
         needsWebSearch: false,
         needsBettingData: true,
         needsTodaysPicks: false,
+        needsDeepAnalysis: false,
         confidence: "high",
         context: mentionedSport,
       };
@@ -494,6 +546,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: true,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high",
       context: mentionedSport,
     };
@@ -524,6 +577,7 @@ function detectIntent(
         needsWebSearch: false,
         needsBettingData: true,
         needsTodaysPicks: false,
+        needsDeepAnalysis: false,
         confidence: "high",
         context: mentionedSport,
       };
@@ -534,6 +588,7 @@ function detectIntent(
       needsWebSearch: false,
       needsBettingData: true,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high",
       context: mentionedSport,
     };
@@ -561,6 +616,7 @@ function detectIntent(
       needsWebSearch: true,
       needsBettingData: false,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "high", // User explicitly asked for web search
     };
   }
@@ -629,6 +685,7 @@ function detectIntent(
       needsWebSearch: true,
       needsBettingData: false,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: "medium", // Pattern matching - might be ambiguous
     };
   }
@@ -658,6 +715,7 @@ function detectIntent(
       needsWebSearch: needsCurrentInfo,
       needsBettingData: false,
       needsTodaysPicks: false,
+      needsDeepAnalysis: false,
       confidence: needsCurrentInfo ? "medium" : "high",
     };
   }
@@ -669,6 +727,7 @@ function detectIntent(
     needsWebSearch: false,
     needsBettingData: false,
     needsTodaysPicks: false,
+    needsDeepAnalysis: false,
     confidence: "low", // We're unsure what the user wants
   };
 }
@@ -751,6 +810,181 @@ async function searchWeb(
     console.error("[PREQICT_SEARCH] ❌ Error:", error);
     return []; // Return empty array, not throw
   }
+}
+
+/**
+ * Perform deep analysis of a specific pick using team history from database
+ */
+async function analyzePickInDepth(pick: any, supabase: any) {
+  const homeTeam = pick.home_team;
+  const awayTeam = pick.away_team;
+  const market = pick.selection; // "Over", "Under", etc.
+  const line = pick.line;
+  
+  console.log(`[DEEP_ANALYSIS] Analyzing: ${homeTeam} vs ${awayTeam} | ${market} ${line}`);
+
+  try {
+    // 1. Get home team history (all picks involving this team)
+    const { data: homeTeamPicks } = await supabase
+      .from("daily_picks")
+      .select("pick_date, home_team, away_team, selection, line, odds, confidence, status, profit, edge")
+      .or(`home_team.ilike.%${homeTeam}%,away_team.ilike.%${homeTeam}%`)
+      .order("pick_date", { ascending: false })
+      .limit(20);
+
+    // 2. Get away team history
+    const { data: awayTeamPicks } = await supabase
+      .from("daily_picks")
+      .select("pick_date, home_team, away_team, selection, line, odds, confidence, status, profit, edge")
+      .or(`home_team.ilike.%${awayTeam}%,away_team.ilike.%${awayTeam}%`)
+      .order("pick_date", { ascending: false })
+      .limit(20);
+
+    // 3. Check head-to-head history (these specific teams against each other)
+    const { data: h2hPicks } = await supabase
+      .from("daily_picks")
+      .select("pick_date, home_team, away_team, selection, line, odds, confidence, status, profit")
+      .or(
+        `and(home_team.ilike.%${homeTeam}%,away_team.ilike.%${awayTeam}%),` +
+        `and(home_team.ilike.%${awayTeam}%,away_team.ilike.%${homeTeam}%)`
+      )
+      .order("pick_date", { ascending: false });
+
+    // 4. Analyze home team performance
+    const homeAnalysis = analyzeTeamPerformance(homeTeamPicks || [], homeTeam, market);
+    
+    // 5. Analyze away team performance
+    const awayAnalysis = analyzeTeamPerformance(awayTeamPicks || [], awayTeam, market);
+
+    // 6. Build comprehensive analysis text
+    let analysisText = "";
+
+    if (homeAnalysis.totalPicks > 0) {
+      analysisText += `\n\n🏠 ${homeTeam} Analysis (${homeAnalysis.totalPicks} past picks):\n`;
+      analysisText += `• Overall Record: ${homeAnalysis.wins}W-${homeAnalysis.losses}L`;
+      if (homeAnalysis.pushes > 0) analysisText += `-${homeAnalysis.pushes}P`;
+      analysisText += ` (${homeAnalysis.winRate.toFixed(0)}% win rate)\n`;
+      
+      if (homeAnalysis.marketPicks > 0) {
+        analysisText += `• ${market} Bets: ${homeAnalysis.marketWins}W-${homeAnalysis.marketLosses}L`;
+        if (homeAnalysis.marketPushes > 0) analysisText += `-${homeAnalysis.marketPushes}P`;
+        analysisText += ` (${homeAnalysis.marketWinRate.toFixed(0)}% success)\n`;
+      }
+      
+      analysisText += `• Avg Odds: ${homeAnalysis.avgOdds.toFixed(2)} | Avg Confidence: ${homeAnalysis.avgConfidence.toFixed(0)}%\n`;
+      analysisText += `• Total Profit: ₦${homeAnalysis.totalProfit.toFixed(0)}\n`;
+      
+      if (homeAnalysis.lastPick) {
+        analysisText += `• Last Pick: ${homeAnalysis.lastPick.pick_date} | ${homeAnalysis.lastPick.selection} ${homeAnalysis.lastPick.line} @ ${homeAnalysis.lastPick.odds} → ${homeAnalysis.lastPick.status.toUpperCase()}\n`;
+      }
+    }
+
+    if (awayAnalysis.totalPicks > 0) {
+      analysisText += `\n✈️ ${awayTeam} Analysis (${awayAnalysis.totalPicks} past picks):\n`;
+      analysisText += `• Overall Record: ${awayAnalysis.wins}W-${awayAnalysis.losses}L`;
+      if (awayAnalysis.pushes > 0) analysisText += `-${awayAnalysis.pushes}P`;
+      analysisText += ` (${awayAnalysis.winRate.toFixed(0)}% win rate)\n`;
+      
+      if (awayAnalysis.marketPicks > 0) {
+        analysisText += `• ${market} Bets: ${awayAnalysis.marketWins}W-${awayAnalysis.marketLosses}L`;
+        if (awayAnalysis.marketPushes > 0) analysisText += `-${awayAnalysis.marketPushes}P`;
+        analysisText += ` (${awayAnalysis.marketWinRate.toFixed(0)}% success)\n`;
+      }
+      
+      analysisText += `• Avg Odds: ${awayAnalysis.avgOdds.toFixed(2)} | Avg Confidence: ${awayAnalysis.avgConfidence.toFixed(0)}%\n`;
+      analysisText += `• Total Profit: ₦${awayAnalysis.totalProfit.toFixed(0)}\n`;
+      
+      if (awayAnalysis.lastPick) {
+        analysisText += `• Last Pick: ${awayAnalysis.lastPick.pick_date} | ${awayAnalysis.lastPick.selection} ${awayAnalysis.lastPick.line} @ ${awayAnalysis.lastPick.odds} → ${awayAnalysis.lastPick.status.toUpperCase()}\n`;
+      }
+    }
+
+    if (h2hPicks && h2hPicks.length > 0) {
+      analysisText += `\n⚔️ Head-to-Head History (${h2hPicks.length} previous matchups):\n`;
+      h2hPicks.forEach((h2h, i) => {
+        analysisText += `${i + 1}. ${h2h.pick_date}: ${h2h.selection} ${h2h.line} @ ${h2h.odds} → ${h2h.status.toUpperCase()}`;
+        if (h2h.profit) analysisText += ` (₦${h2h.profit.toFixed(0)})`;
+        analysisText += `\n`;
+      });
+    }
+
+    console.log(`[DEEP_ANALYSIS] ✅ Generated analysis for ${homeTeam} vs ${awayTeam}`);
+    
+    return {
+      homeAnalysis,
+      awayAnalysis,
+      h2hPicks: h2hPicks || [],
+      analysisText,
+    };
+    
+  } catch (error) {
+    console.error("[DEEP_ANALYSIS] ❌ Error:", error);
+    return {
+      homeAnalysis: null,
+      awayAnalysis: null,
+      h2hPicks: [],
+      analysisText: "",
+    };
+  }
+}
+
+/**
+ * Analyze team performance from historical picks
+ */
+function analyzeTeamPerformance(picks: any[], teamName: string, targetMarket: string) {
+  const totalPicks = picks.length;
+  
+  if (totalPicks === 0) {
+    return {
+      totalPicks: 0,
+      wins: 0,
+      losses: 0,
+      pushes: 0,
+      winRate: 0,
+      marketPicks: 0,
+      marketWins: 0,
+      marketLosses: 0,
+      marketPushes: 0,
+      marketWinRate: 0,
+      avgOdds: 0,
+      avgConfidence: 0,
+      totalProfit: 0,
+      lastPick: null,
+    };
+  }
+
+  const wins = picks.filter(p => p.status === "won").length;
+  const losses = picks.filter(p => p.status === "lost").length;
+  const pushes = picks.filter(p => p.status === "push" || p.status === "void").length;
+  const winRate = (wins + losses) > 0 ? (wins / (wins + losses)) * 100 : 0;
+
+  // Market-specific analysis (Over/Under)
+  const marketPicks = picks.filter(p => p.selection.startsWith(targetMarket));
+  const marketWins = marketPicks.filter(p => p.status === "won").length;
+  const marketLosses = marketPicks.filter(p => p.status === "lost").length;
+  const marketPushes = marketPicks.filter(p => p.status === "push" || p.status === "void").length;
+  const marketWinRate = (marketWins + marketLosses) > 0 ? (marketWins / (marketWins + marketLosses)) * 100 : 0;
+
+  const avgOdds = picks.reduce((sum, p) => sum + (p.odds || 0), 0) / totalPicks;
+  const avgConfidence = picks.reduce((sum, p) => sum + (p.confidence || 0), 0) / totalPicks;
+  const totalProfit = picks.reduce((sum, p) => sum + (p.profit || 0), 0);
+
+  return {
+    totalPicks,
+    wins,
+    losses,
+    pushes,
+    winRate,
+    marketPicks: marketPicks.length,
+    marketWins,
+    marketLosses,
+    marketPushes,
+    marketWinRate,
+    avgOdds,
+    avgConfidence,
+    totalProfit,
+    lastPick: picks[0] || null,
+  };
 }
 
 // ============================================================================
@@ -1084,9 +1318,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } else if (action === "preqict") {
     // PREQICT CHAT
-    const { message, history = [] } = req.body;
+    const { message, history = [], sessionId } = req.body;
 
-    console.log(`[PREQICT_API] User: "${message?.substring(0, 100)}"`);
+    console.log(`[PREQICT_API] User: "${message?.substring(0, 100)}" | Session: ${sessionId?.substring(0, 20)}`);
 
     // Validate input
     if (!message || typeof message !== "string") {
@@ -1113,6 +1347,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    if (!sessionId || typeof sessionId !== "string") {
+      return res.status(400).json({
+        status: "error",
+        reply: "Session ID is required",
+        searchPerformed: false,
+      });
+    }
+
     // Check API keys
     const groqApiKey = process.env.GROQ_API_KEY;
     if (!groqApiKey) {
@@ -1122,6 +1364,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         searchPerformed: false,
       });
     }
+
+    const startTime = Date.now();
 
     try {
       // STEP 1: Detect intent
@@ -1149,6 +1393,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let detailedPicks: any[] = [];
       let todaysPicksResult: any = null;
       let daysPast: number | undefined = undefined;
+      let deepAnalysisResult: any = null;
 
       // STEP 2: Fetch data based on intent
       if (intent.needsWebSearch) {
@@ -1175,6 +1420,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: "success",
             message: `Successfully retrieved ${data.length} pick(s) for today.`,
           };
+
+          // STEP 2.5: If deep analysis requested, analyze today's pick
+          if (intent.needsDeepAnalysis && data.length > 0) {
+            console.log("[PREQICT_API] 🔬 Performing deep analysis on today's pick...");
+            deepAnalysisResult = await analyzePickInDepth(data[0], supabase);
+          }
         } else {
           todaysPicksResult = {
             picks: [],
@@ -1343,6 +1594,16 @@ Analysis rules:
 - If you don't have the data, say so honestly
 - Use phrases like "historically", "based on past performance", "similar picks have..."
 
+**GIVING OPINIONS ON PICKS:**
+- When asked "what do you think" about a pick, you WILL receive detailed team history
+- Analyze OUR historical data: team win rates, market performance, head-to-head records
+- Give data-driven opinions: "Based on our data, this looks strong/weak because..."
+- Be honest: if data shows poor performance in this market, say so
+- Use phrases: "Our data shows...", "Based on X past picks...", "Historically we've seen..."
+- NEVER say "I can't predict" when historical data is available
+- You CAN and SHOULD give opinions based on YOUR platform's betting history
+- Example: "Based on our 8 past Bayern picks (6W-2L, 75% win rate), and especially our 80% success rate on Bayern Overs, I feel good about this pick. The confidence aligns with our historical performance."
+
 CRITICAL ANTI-HALLUCINATION RULES:
 - You receive a SAMPLE of recent detailed picks when stats are fetched
 - If asked for specific matches/teams, ONLY use picks from the sample provided
@@ -1365,6 +1626,54 @@ CRITICAL RULES:
 11. Use proper Markdown formatting (NOT escaped): **bold**, *italic*, lists, tables
 12. NEVER escape Markdown with backslashes (NO \\*\\*, use **)`;
 
+      // STEP 3.5: Add examples from helpful past responses (CACHED)
+      const now = Date.now();
+      
+      // Refresh cache if expired or empty
+      if (now > cacheExpiry || cachedGoodExamples.length === 0) {
+        try {
+          console.log("[PREQICT_CACHE] 🔄 Refreshing helpful examples cache...");
+          
+          const { data: goodExamples } = await supabase
+            .from("preqict_conversations")
+            .select(`
+              user_message,
+              assistant_response,
+              preqict_feedback!inner(rating)
+            `)
+            .eq("preqict_feedback.rating", "helpful")
+            .order("created_at", { ascending: false })
+            .limit(5);
+
+          if (goodExamples && goodExamples.length > 0) {
+            cachedGoodExamples = goodExamples.map((ex: any) => ({
+              user_message: ex.user_message,
+              assistant_response: ex.assistant_response,
+            }));
+            cacheExpiry = now + (6 * 60 * 60 * 1000); // Cache for 6 hours
+            console.log(`[PREQICT_CACHE] ✅ Cached ${cachedGoodExamples.length} helpful examples (expires in 6h)`);
+          } else {
+            console.log("[PREQICT_CACHE] ⚠️ No helpful examples found yet");
+            cacheExpiry = now + (30 * 60 * 1000); // Retry in 30 min if empty
+          }
+        } catch (exampleError) {
+          console.warn("[PREQICT_CACHE] ⚠️ Could not fetch helpful examples:", exampleError);
+          cacheExpiry = now + (30 * 60 * 1000); // Retry in 30 min on error
+        }
+      } else {
+        console.log(`[PREQICT_CACHE] ✅ Using cached examples (${cachedGoodExamples.length} available)`);
+      }
+
+      // Add cached examples to system prompt
+      if (cachedGoodExamples.length > 0) {
+        systemPrompt += `\n\n📚 EXAMPLES OF HELPFUL RESPONSES (Learn from these):\n`;
+        cachedGoodExamples.forEach((ex, i: number) => {
+          const userMsg = ex.user_message.substring(0, 100);
+          const assistantResp = ex.assistant_response.substring(0, 200);
+          systemPrompt += `\n${i + 1}. User: "${userMsg}${ex.user_message.length > 100 ? '...' : ''}"\n   You responded: "${assistantResp}${ex.assistant_response.length > 200 ? '...' : ''}"\n   (This was marked helpful by the user)\n`;
+        });
+      }
+
       // Add today's picks context
       if (todaysPicksResult) {
         if (todaysPicksResult.status === "success" && todaysPicksResult.picks.length > 0) {
@@ -1375,6 +1684,13 @@ CRITICAL RULES:
    Confidence: ${p.confidence}% | Edge: ${p.edge?.toFixed(1) || "N/A"}%
    Status: ${p.status.toUpperCase()}${p.profit ? ` (₦${p.profit.toFixed(0)})` : ""}`
           ).join("\n\n");
+
+          // Add deep analysis if available
+          if (deepAnalysisResult && deepAnalysisResult.analysisText) {
+            systemPrompt += `\n\n🔬 DEEP ANALYSIS (Historical Team Performance):`;
+            systemPrompt += deepAnalysisResult.analysisText;
+            systemPrompt += `\n\n💭 GIVE YOUR OPINION: Based on this historical data from OUR past picks, provide a data-driven opinion. Be honest - if the data shows concerns, mention them. If it looks strong, say why. Use phrases like "Based on our X past picks with this team..." or "Historically when we bet this market..."`;
+          }
         } else {
           systemPrompt += `\n\n📅 Today's Picks: ${todaysPicksResult.message}`;
         }
@@ -1429,7 +1745,36 @@ CRITICAL RULES:
       // STEP 4: Call AI
       const reply = await chatWithAI(systemPrompt, message, groqApiKey, history);
 
-      // STEP 5: Prepare response
+      const responseTime = Date.now() - startTime;
+
+      // STEP 5: Save conversation to database
+      let conversationId: string | undefined;
+      try {
+        const { data: savedConvo, error: saveError } = await supabase
+          .from("preqict_conversations")
+          .insert({
+            session_id: sessionId,
+            user_message: message,
+            assistant_response: reply,
+            intent_type: intent.type,
+            search_performed: searchResults.length > 0,
+            response_time_ms: responseTime,
+          })
+          .select("id")
+          .single();
+
+        if (!saveError && savedConvo) {
+          conversationId = savedConvo.id;
+          console.log(`[PREQICT_API] ✅ Saved conversation: ${conversationId}`);
+        } else {
+          console.warn("[PREQICT_API] ⚠️ Failed to save conversation:", saveError);
+        }
+      } catch (saveErr) {
+        console.warn("[PREQICT_API] ⚠️ Conversation save error:", saveErr);
+        // Don't fail the request if logging fails
+      }
+
+      // STEP 6: Prepare response
       const sources = searchResults
         .slice(0, 3)
         .map((r: any) => ({
@@ -1444,6 +1789,7 @@ CRITICAL RULES:
           reply,
           searchPerformed: searchResults.length > 0,
           sources,
+          conversationId,
         });
       }
 
@@ -1451,6 +1797,7 @@ CRITICAL RULES:
         status: "ok",
         reply,
         searchPerformed: searchResults.length > 0,
+        conversationId,
       });
 
     } catch (error: any) {
@@ -1470,7 +1817,61 @@ CRITICAL RULES:
         searchPerformed: false,
       });
     }
+  } else if (action === "preqict_feedback") {
+    // PREQICT FEEDBACK
+    const { conversationId, rating, feedbackText } = req.body;
+
+    console.log(`[PREQICT_FEEDBACK] Conversation: ${conversationId} | Rating: ${rating}`);
+
+    // Validate input
+    if (!conversationId || typeof conversationId !== "string") {
+      return res.status(400).json({
+        success: false,
+        error: "Conversation ID is required",
+      });
+    }
+
+    if (!rating || !["helpful", "not_helpful"].includes(rating)) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid rating. Use 'helpful' or 'not_helpful'",
+      });
+    }
+
+    try {
+      const { error: feedbackError } = await supabase
+        .from("preqict_feedback")
+        .insert({
+          conversation_id: conversationId,
+          rating,
+          feedback_text: feedbackText || null,
+        });
+
+      if (feedbackError) {
+        console.error("[PREQICT_FEEDBACK] Database error:", feedbackError);
+        throw feedbackError;
+      }
+
+      console.log(`[PREQICT_FEEDBACK] ✅ Saved feedback for conversation ${conversationId}`);
+
+      // Invalidate cache if new helpful feedback added
+      if (rating === "helpful") {
+        cacheExpiry = 0; // Force refresh on next request
+        console.log("[PREQICT_CACHE] 🔄 Cache invalidated due to new helpful feedback");
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Feedback saved successfully",
+      });
+    } catch (error: any) {
+      console.error("[PREQICT_FEEDBACK] Fatal error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to save feedback",
+      });
+    }
   } else {
-    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', or 'preqict'" });
+    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', 'preqict', or 'preqict_feedback'" });
   }
 }

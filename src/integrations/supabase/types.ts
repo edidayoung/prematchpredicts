@@ -831,6 +831,70 @@ export type Database = {
         }
         Relationships: []
       }
+      preqict_conversations: {
+        Row: {
+          id: string
+          session_id: string
+          user_message: string
+          assistant_response: string
+          intent_type: string | null
+          search_performed: boolean
+          response_time_ms: number | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          session_id: string
+          user_message: string
+          assistant_response: string
+          intent_type?: string | null
+          search_performed?: boolean
+          response_time_ms?: number | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          session_id?: string
+          user_message?: string
+          assistant_response?: string
+          intent_type?: string | null
+          search_performed?: boolean
+          response_time_ms?: number | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      preqict_feedback: {
+        Row: {
+          id: string
+          conversation_id: string
+          rating: string
+          feedback_text: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          conversation_id: string
+          rating: string
+          feedback_text?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          conversation_id?: string
+          rating?: string
+          feedback_text?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "preqict_feedback_conversation_id_fkey"
+            columns: ["conversation_id"]
+            referencedRelation: "preqict_conversations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

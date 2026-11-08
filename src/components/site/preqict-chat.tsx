@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
-import { MessageCircle, X, Send, Loader, Sparkles, ExternalLink, Search, Bot } from "lucide-react";
+import { MessageCircle, X, Send, Loader, Sparkles, ExternalLink, Search, Bot, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { isAuthenticated } from "@/lib/auth";
 
 type Message = {
   id: string;
@@ -21,6 +22,8 @@ type Message = {
   timestamp: Date;
   sources?: Array<{ title: string; url: string; source: string }>;
   searchPerformed?: boolean;
+  conversationId?: string;
+  feedback?: "helpful" | "not_helpful" | null;
 };
 
 export function PreQictChat() {
@@ -31,6 +34,15 @@ export function PreQictChat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
+  const [sessionId] = useState(() => `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+
+  // Check if user is authenticated
+  const isLoggedIn = isAuthenticated();
+
+  // Don't render chat if not logged in
+  if (!isLoggedIn) {
+    return null;
+  }
 
   // Auto-scroll
   useEffect(() => {
@@ -71,6 +83,7 @@ export function PreQictChat() {
         body: JSON.stringify({
           action: "preqict",
           message,
+          sessionId,
           history: messages.map((m) => ({
             role: m.role,
             content: m.content,
@@ -88,13 +101,15 @@ export function PreQictChat() {
       let replyText: string;
       let sources: any[] | undefined;
       let searchPerformed: boolean = false;
+      let conversationId: string | undefined;
 
       if (typeof result === "object" && result !== null) {
-        // New format: { status: "ok", reply: "...", sources: [...], searchPerformed: true }
+        // New format: { status: "ok", reply: "...", sources: [...], searchPerformed: true, conversationId: "..." }
         if (result.status === "ok" || result.status === "error") {
           replyText = result.reply || "No response received";
           sources = result.sources;
           searchPerformed = result.searchPerformed || false;
+          conversationId = result.conversationId;
         } else {
           // Fallback for unexpected format
           replyText = JSON.stringify(result);
@@ -110,6 +125,8 @@ export function PreQictChat() {
         timestamp: new Date(),
         sources,
         searchPerformed,
+        conversationId,
+        feedback: null,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (error) {
@@ -122,6 +139,40 @@ export function PreQictChat() {
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleFeedback = async (messageId: string, rating: "helpful" | "not_helpful") => {
+    const message = messages.find((m) => m.id === messageId);
+    if (!message?.conversationId) return;
+
+    // Optimistically update UI
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId ? { ...m, feedback: rating } : m
+      )
+    );
+
+    try {
+      await fetch("/api/edidangle", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "preqict_feedback",
+          conversationId: message.conversationId,
+          rating,
+        }),
+      });
+    } catch (error) {
+      console.error("Failed to submit feedback:", error);
+      // Revert on error
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId ? { ...m, feedback: null } : m
+        )
+      );
     }
   };
 
@@ -310,6 +361,41 @@ export function PreQictChat() {
                     </div>
                   )}
                 </div>
+                {/* Feedback Buttons (only for assistant messages) */}
+                {msg.role === "assistant" && msg.conversationId && (
+                  <div className="flex items-center gap-2 mt-1">
+                    <button
+                      onClick={() => handleFeedback(msg.id, "helpful")}
+                      disabled={msg.feedback !== null}
+                      className={cn(
+                        "flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors",
+                        msg.feedback === "helpful"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+                          : "hover:bg-muted text-muted-foreground",
+                        msg.feedback !== null && msg.feedback !== "helpful" && "opacity-50"
+                      )}
+                      title="Helpful response"
+                    >
+                      <ThumbsUp className="h-3 w-3" />
+                      {msg.feedback === "helpful" && <span>Helpful</span>}
+                    </button>
+                    <button
+                      onClick={() => handleFeedback(msg.id, "not_helpful")}
+                      disabled={msg.feedback !== null}
+                      className={cn(
+                        "flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors",
+                        msg.feedback === "not_helpful"
+                          ? "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300"
+                          : "hover:bg-muted text-muted-foreground",
+                        msg.feedback !== null && msg.feedback !== "not_helpful" && "opacity-50"
+                      )}
+                      title="Not helpful"
+                    >
+                      <ThumbsDown className="h-3 w-3" />
+                      {msg.feedback === "not_helpful" && <span>Not helpful</span>}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {isLoading && (
@@ -352,7 +438,7 @@ export function PreQictChat() {
         </div>
       </div>
     </>
-  ), [messages, isLoading, input, isMobile, handleKeyDown, handleSendMessage]);
+  ), [messages, isLoading, input, isMobile, handleKeyDown, handleSendMessage, handleFeedback]);
 
   // Mobile: Drawer (bottom sheet)
   if (isMobile) {
