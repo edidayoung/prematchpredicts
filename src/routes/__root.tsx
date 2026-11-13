@@ -1,3 +1,4 @@
+import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -127,6 +128,11 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const [isReady, setIsReady] = useState(false);
   const [showContent, setShowContent] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   // Professional loading: ensure DOM is ready and minimum display time
   useEffect(() => {
@@ -163,7 +169,7 @@ function RootComponent() {
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         {/* PreQict - Intelligent Sports Research Assistant */}
-        <PreQictChat />
+        {isMounted && <PreQictChat />}
       </QueryClientProvider>
     </div>
   );

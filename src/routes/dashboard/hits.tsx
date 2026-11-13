@@ -461,18 +461,29 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
         {/* Custom Header */}
-        <div className="pb-10 flex items-center justify-center gap-3 relative mb-6">
-          <button
-            onClick={onClose}
-            className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0 top-0"
-          >
-            Back
-          </button>
-          <div className="flex-1 text-center">
-            <h2 className="text-sm sm:text-base font-bold text-foreground">
-              {pick.home_team} vs {pick.away_team}
+        <div className="mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <button
+              onClick={onClose}
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Back
+            </button>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+              pick.status === "won" ? "bg-success/15 text-success" :
+              pick.status === "lost" ? "bg-destructive/15 text-destructive" :
+              pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground" :
+              "bg-cyan-600/15 text-cyan-600"
+            }`}>
+              {pick.status.toUpperCase()}
+            </span>
+          </div>
+    
+          <div className="text-center">
+            <h2 className="text-base sm:text-lg font-bold text-foreground leading-tight">
+              {pick.away_team} at {pick.home_team}
             </h2>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-2">
               {new Date(pick.commence_time).toLocaleString(undefined, {
                 weekday: "short",
                 month: "short",
@@ -482,14 +493,6 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
               })}
             </p>
           </div>
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 top-0 ${
-            pick.status === "won" ? "bg-success/15 text-success" :
-            pick.status === "lost" ? "bg-destructive/15 text-destructive" :
-            pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground" :
-            "bg-cyan-600/15 text-cyan-600"
-          }`}>
-            {pick.status.toUpperCase()}
-          </span>
         </div>
 
         {/* Selection Details - 3 Column Grid */}
