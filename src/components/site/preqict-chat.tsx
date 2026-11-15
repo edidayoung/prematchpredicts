@@ -36,25 +36,21 @@ export function PreQictChat() {
   const isMobile = useIsMobile();
   const [sessionId] = useState(() => `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
 
-  // Check if user is authenticated
   const isLoggedIn = isAuthenticated();
 
-  // Don't render chat if not logged in
-  if (!isLoggedIn) {
-    return null;
-  }
-
-  // Auto-scroll
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Focus input when opened
   useEffect(() => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus();
     }
   }, [isOpen]);
+
+  if (!isLoggedIn) {
+    return null;
+  }
 
   const handleSendMessage = async () => {
     const message = input.trim();
