@@ -697,10 +697,10 @@ function AdminPage() {
             pendingAccSlates.map((accData: any) => (
               <section key={accData.slate.id} className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
                 <h2 className="text-xl font-bold text-foreground">
-                  ACC Slate - {new Date(accData.slate.slate_date).toLocaleDateString()}
+                  Rollover Slate - {new Date(accData.slate.slate_date).toLocaleDateString()}
                 </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  ALL picks must win for slate to win
+                  Single high-confidence pick settlement
                 </p>
 
                 <div className="mt-6 space-y-4">

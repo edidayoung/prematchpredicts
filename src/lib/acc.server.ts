@@ -1,51 +1,28 @@
 /**
- * ACC System - Football Multi-Market 4-Game Accumulator
+ * Rollover System - Single High-Confidence Football Pick
  * 
  * Strategy:
- * 1. Fetch odds from football markets (excluding corners, goal scorers, player singles, home/away)
- * 2. Find individual picks with 1.20-2.00 odds each
- * 3. Build 4-game combos that multiply to 1.99-2.20 total odds
- * 4. Select combo with highest combined confidence
+ * 1. Fetch odds from multiple football markets using margin-removal
+ * 2. Calculate fair probability (remove bookmaker margin)
+ * 3. Find picks with 1.30-1.50 odds
+ * 4. Select SINGLE game with highest odds among qualified candidates
+ * 
+ * Based on Expert Picks logic (which is on a 5-game winning streak)
  */
 
-const MIN_TOTAL_ODDS = 1.99;
-const MAX_TOTAL_ODDS = 2.20; // Reduced from 2.70 to 2.20
-const MIN_SINGLE_ODDS = 1.20; // Increased from 1.10 to avoid super safe picks
-const MAX_SINGLE_ODDS = 2.00; // Increased from 1.90 to allow bigger individual picks
+const MIN_PICK_ODDS = 1.30;
+const MAX_PICK_ODDS = 1.50;
 const DEFAULT_MIN_CONFIDENCE = 70;
-const COMBO_SIZE = 4;
 
-// Markets to EXCLUDE (corners, goal scorers, player singles, home/away)
-const EXCLUDED_MARKETS = [
-  "corners",
-  "corner",
-  "goal scorer",
-  "first goal scorer",
-  "last goal scorer",
-  "anytime goal scorer",
-  "player shots",
-  "player",
-  "home",
-  "away",
+const DEFAULT_MIN_BOOKMAKERS = 5;
+
+// Top leagues to prioritize
+const TOP_LEAGUES = [
+  "Premier League", "La Liga", "Serie A", "Bundesliga", "Ligue 1",
+  "Championship", "Eredivisie", "Liga Portugal", "Belgian Pro League",
+  "Major League Soccer", "Scottish Premiership", "UEFA Champions League",
+  "UEFA Europa League"
 ];
-
-const PREFERRED_MARKETS = [
-  "first half - both teams score",
-  "second half - both teams score",
-  "asian handicap",
-  "handicap",
-  "both teams to score",
-  "btts",
-  "home team score",
-  "away team score",
-  "double chance",
-];
-
-function getMarketTier(marketName: string): number {
-  const lower = marketName.toLowerCase();
-  const isPreferred = PREFERRED_MARKETS.some(preferred => lower.includes(preferred));
-  return isPreferred ? 1 : 0;
-}
 
 function isFixtureVoided(status: string): boolean {
   const voidedStatuses = [
@@ -68,51 +45,99 @@ export type AccCandidateBet = {
   league: string;
   leagueId: number;
   kickoff: string;
-  market: string; // e.g., "Goals Over/Under", "Both Teams Score", etc.
-  selection: string; // e.g., "Over 2.5", "Yes", "Home", etc.
+  market: string;
+  selection: string;
   odds: number;
   bookmaker: string;
   confidence: number;
   reasoning: string;
   bookmakerCount: number;
-  marketTier: number
+  impliedProbability: number;
+  edge: number;
 };
 
 /**
- * Calculate confidence for a single pick
- * Higher bookmaker consensus = higher confidence
+ * Remove bookmaker margin and calculate fair probability
  */
-function calculateConfidence(odds: number, bookmakerCount: number): number {
-  const impliedProb = (1 / odds) * 100;
+function removeBookmakerMargin(odds: number[]): number[] {
+  if (odds.length === 0) return [];
   
-  let confidence = impliedProb;
+  const rawProbs = odds.map(o => 1 / o);
+  const totalProb = rawProbs.reduce((sum, p) => sum + p, 0);
   
-  // Bonus for more bookmakers (consensus)
+  if (Math.abs(totalProb - 1) < 0.001) return rawProbs;
+  
+  const fairProbs = rawProbs.map(p => p / totalProb);
+  
+  return fairProbs;
+}
+
+/**
+ * Calculate confidence based on fair probability from market consensus
+ */
+function calculateMarketConfidence(
+  selectionOdds: number,
+  complementOdds: number,
+  bookmakerCount: number,
+  isTopLeague: boolean,
+): { confidence: number; fairProbability: number; impliedProb: number } {
+  const [fairSelectionProb, fairComplementProb] = removeBookmakerMargin([selectionOdds, complementOdds]);
+  
+  let confidence = (fairSelectionProb || 0) * 100;
+  
   if (bookmakerCount > 3) {
     const consensusBonus = Math.min(5, (bookmakerCount - 3) * 1);
     confidence += consensusBonus;
   }
   
-  return Math.min(100, Math.round(confidence));
+  if (isTopLeague) {
+    confidence += 2;
+  }
+  
+  confidence = Math.min(100, confidence);
+  
+  const impliedProb = (1 / selectionOdds) * 100;
+  
+  return {
+    confidence: Math.round(confidence),
+    fairProbability: fairSelectionProb || 0,
+    impliedProb,
+  };
 }
 
 /**
- * Check if market should be excluded
+ * Calculate expected value (EV) for a selection
  */
-function isMarketExcluded(marketName: string): boolean {
-  const lower = marketName.toLowerCase();
-  return EXCLUDED_MARKETS.some(excluded => lower.includes(excluded));
+function calculateExpectedValue(fairProbability: number, bestOdds: number): number {
+  return (fairProbability * bestOdds) - 1;
 }
 
 /**
- * Fetch football odds from ALL markets (excluding corners & goal scorers)
+ * Check price consistency across bookmakers
+ */
+function isPriceConsistent(odds: number[]): boolean {
+  if (odds.length < 3) return false;
+  
+  const mean = odds.reduce((sum, o) => sum + o, 0) / odds.length;
+  const variance = odds.reduce((sum, o) => sum + Math.pow(o - mean, 2), 0) / odds.length;
+  const stdDev = Math.sqrt(variance);
+  
+  const cv = stdDev / mean;
+  
+  return cv <= 0.10;
+}
+
+/**
+ * Fetch football odds from multiple markets using margin-removal strategy
+ * Same logic as Expert Picks (winning system)
  */
 async function fetchFootballAllMarkets(
   apiKey: string,
   date: string,
   minConfidence: number,
+  minBookmakers: number,
 ): Promise<AccCandidateBet[]> {
-  console.log(`[ACC] 🎯 Fetching football odds for ${date} (min confidence: ${minConfidence}%)...`);
+  console.log(`[ROLLOVER] 🎯 Fetching football odds for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
   
   // 1. Get fixtures with team logos
   const fixturesRes = await fetch(
@@ -149,14 +174,14 @@ async function fetchFootballAllMarkets(
       away: f.teams.away.name,
       homeLogo: f.teams.home.logo,
       awayLogo: f.teams.away.logo,
-      league: `${f.league.name} - ${f.league.country}`,
+      league: `${f.league.country} — ${f.league.name}`,
       leagueId: f.league.id,
       kickoff: f.fixture.date,
       status: f.fixture.status.short,
     });
   }
   
-  console.log(`[ACC] Fetched ${fixtures.size} football fixtures`);
+  console.log(`[ROLLOVER] Fetched ${fixtures.size} football fixtures`);
   
   // 2. Get odds (up to 7 pages)
   const allOddsData: Array<{
@@ -164,7 +189,6 @@ async function fetchFootballAllMarkets(
     bookmakers?: Array<{
       name: string;
       bets?: Array<{ 
-        id: number;
         name: string; 
         values?: Array<{ value: string; odd: string }> 
       }>;
@@ -175,7 +199,7 @@ async function fetchFootballAllMarkets(
   let currentPage = 1;
   
   while (currentPage <= maxPages) {
-    console.log(`[ACC] Fetching odds page ${currentPage}...`);
+    console.log(`[ROLLOVER] Fetching odds page ${currentPage}...`);
     
     const oddsRes = await fetch(
       `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos&page=${currentPage}`,
@@ -190,7 +214,6 @@ async function fetchFootballAllMarkets(
         bookmakers?: Array<{
           name: string;
           bets?: Array<{ 
-            id: number;
             name: string; 
             values?: Array<{ value: string; odd: string }> 
           }>;
@@ -201,11 +224,11 @@ async function fetchFootballAllMarkets(
     
     if (oddsJson.response && oddsJson.response.length > 0) {
       allOddsData.push(...oddsJson.response);
-      console.log(`[ACC] Page ${currentPage}: Got ${oddsJson.response.length} games (total: ${allOddsData.length})`);
+      console.log(`[ROLLOVER] Page ${currentPage}: Got ${oddsJson.response.length} games (total: ${allOddsData.length})`);
     }
     
     if (!oddsJson.paging || currentPage >= oddsJson.paging.total) {
-      console.log(`[ACC] Reached last page (${currentPage})`);
+      console.log(`[ROLLOVER] Reached last page (${currentPage})`);
       break;
     }
     
@@ -213,14 +236,9 @@ async function fetchFootballAllMarkets(
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   
-  console.log(`[ACC] Processing ${allOddsData.length} football games...`);
+  console.log(`[ROLLOVER] Processing ${allOddsData.length} football games...`);
   
   const candidates: AccCandidateBet[] = [];
-  let skippedTooSoon = 0;
-  let skippedNoBookmakers = 0;
-  let skippedVoided = 0;
-  let excludedMarkets = 0;
-  let processedMarkets = 0;
   
   for (const item of allOddsData) {
     const fixtureInfo = fixtures.get(item.fixture.id);
@@ -229,8 +247,7 @@ async function fetchFootballAllMarkets(
     const { home, away, homeLogo, awayLogo, league, leagueId, kickoff, status } = fixtureInfo;
 
     if (isFixtureVoided(status)) {
-      console.log(`[ACC] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
-      skippedVoided++;
+      console.log(`[ROLLOVER] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
       continue;
     }
     
@@ -240,247 +257,421 @@ async function fetchFootballAllMarkets(
     const minBuffer = 60 * 60 * 1000;
     
     if (kickoffTime.getTime() - now.getTime() < minBuffer) {
-      skippedTooSoon++;
       continue;
     }
     
-    if (!item.bookmakers || item.bookmakers.length < 3) {
-      skippedNoBookmakers++;
-      continue;
-    }
+    if (!item.bookmakers || item.bookmakers.length < 3) continue;
     
-    // Process ALL markets (excluding corners & goal scorers)
+    const isTopLeague = TOP_LEAGUES.some(tl => league.includes(tl));
+    
+    // Collect data for ALL supported markets (same as Expert Picks)
+    const overUnderLines = new Map<string, { overOdds: number[]; underOdds: number[] }>();
+    const bttsData = { yesOdds: [] as number[], noOdds: [] as number[] };
+    const matchWinnerData = { homeOdds: [] as number[], drawOdds: [] as number[], awayOdds: [] as number[] };
+    const doubleChanceData = { homeDrawOdds: [] as number[], homeAwayOdds: [] as number[], drawAwayOdds: [] as number[] };
+    const cleanSheetData = { homeOdds: [] as number[], awayOdds: [] as number[] };
+    const teamScoreData = { homeOdds: [] as number[], awayOdds: [] as number[] };
+    const firstHalfWinnerData = { homeOdds: [] as number[], drawOdds: [] as number[], awayOdds: [] as number[] };
+    const secondHalfWinnerData = { homeOdds: [] as number[], drawOdds: [] as number[], awayOdds: [] as number[] };
+    const oddEvenData = { oddOdds: [] as number[], evenOdds: [] as number[] };
+    const toWinEitherHalfData = { homeOdds: [] as number[], awayOdds: [] as number[] };
+    const teamScoreFirstData = { homeOdds: [] as number[], awayOdds: [] as number[] };
+    const winToNilData = { homeOdds: [] as number[], awayOdds: [] as number[] };
+    
     for (const bookmaker of item.bookmakers) {
-      if (!bookmaker.bets) continue;
-      
-      for (const bet of bookmaker.bets) {
-        // Skip excluded markets
-        if (isMarketExcluded(bet.name)) {
-          excludedMarkets++;
-          continue;
+      // 1. Goals Over/Under
+      const overUnder = bookmaker.bets?.find((b) => b.name === "Goals Over/Under");
+      if (overUnder?.values) {
+        for (const v of overUnder.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          
+          const isOver = v.value.startsWith("Over");
+          const isUnder = v.value.startsWith("Under");
+          if (!isOver && !isUnder) continue;
+          
+          const line = v.value.replace("Over ", "").replace("Under ", "").trim();
+          
+          if (!overUnderLines.has(line)) {
+            overUnderLines.set(line, { overOdds: [], underOdds: [] });
+          }
+          
+          const data = overUnderLines.get(line)!;
+          if (isOver) {
+            data.overOdds.push(odd);
+          } else {
+            data.underOdds.push(odd);
+          }
         }
-        
-        if (!bet.values || bet.values.length === 0) continue;
-        
-        processedMarkets++;
-        
-        // Process each selection in this market
-        for (const selection of bet.values) {
-          const odds = parseFloat(selection.odd);
-          if (!Number.isFinite(odds)) continue;
+      }
+      
+      // 2. Both Teams to Score
+      const btts = bookmaker.bets?.find((b) => b.name === "Both Teams Score");
+      if (btts?.values) {
+        for (const v of btts.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
           
-          // Filter by odds range for individual picks
-          if (odds < MIN_SINGLE_ODDS || odds > MAX_SINGLE_ODDS) continue;
+          if (v.value === "Yes") bttsData.yesOdds.push(odd);
+          if (v.value === "No") bttsData.noOdds.push(odd);
+        }
+      }
+      
+      // 3. Match Winner
+      const matchWinner = bookmaker.bets?.find((b) => b.name === "Match Winner");
+      if (matchWinner?.values) {
+        for (const v of matchWinner.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
           
-          // Simple confidence based on odds + bookmaker count
-          const confidence = calculateConfidence(odds, item.bookmakers.length);
+          if (v.value === "Home") matchWinnerData.homeOdds.push(odd);
+          if (v.value === "Draw") matchWinnerData.drawOdds.push(odd);
+          if (v.value === "Away") matchWinnerData.awayOdds.push(odd);
+        }
+      }
+      
+      // 4. Double Chance
+      const doubleChance = bookmaker.bets?.find((b) => b.name === "Double Chance");
+      if (doubleChance?.values) {
+        for (const v of doubleChance.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
           
-          if (confidence < minConfidence) continue;
+          if (v.value === "Home/Draw") doubleChanceData.homeDrawOdds.push(odd);
+          if (v.value === "Home/Away") doubleChanceData.homeAwayOdds.push(odd);
+          if (v.value === "Draw/Away" || v.value === "Away/Draw") doubleChanceData.drawAwayOdds.push(odd);
+        }
+      }
+      
+      // 5. Clean Sheet
+      const cleanSheetHome = bookmaker.bets?.find((b) => b.name === "Clean Sheet - Home");
+      if (cleanSheetHome?.values) {
+        for (const v of cleanSheetHome.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") cleanSheetData.homeOdds.push(odd);
+        }
+      }
+      
+      const cleanSheetAway = bookmaker.bets?.find((b) => b.name === "Clean Sheet - Away");
+      if (cleanSheetAway?.values) {
+        for (const v of cleanSheetAway.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") cleanSheetData.awayOdds.push(odd);
+        }
+      }
+      
+      // 6. Team Score a Goal
+      const homeScore = bookmaker.bets?.find((b) => b.name === "Home Team Score a Goal");
+      if (homeScore?.values) {
+        for (const v of homeScore.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") teamScoreData.homeOdds.push(odd);
+        }
+      }
+      
+      const awayScore = bookmaker.bets?.find((b) => b.name === "Away Team Score a Goal");
+      if (awayScore?.values) {
+        for (const v of awayScore.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") teamScoreData.awayOdds.push(odd);
+        }
+      }
+      
+      // 7. First Half Winner
+      const firstHalfWinner = bookmaker.bets?.find((b) => b.name === "First Half Winner");
+      if (firstHalfWinner?.values) {
+        for (const v of firstHalfWinner.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
           
-          candidates.push({
-            fixtureId: item.fixture.id,
-            home,
-            away,
-            homeLogoUrl: homeLogo,
-            awayLogoUrl: awayLogo,
-            league,
-            leagueId,
-            kickoff,
-            market: bet.name,
-            selection: selection.value,
-            odds,
-            bookmaker: bookmaker.name,
-            confidence,
-            reasoning: `${confidence}% confidence based on ${item.bookmakers.length} bookmakers`,
-            bookmakerCount: item.bookmakers.length,
-            marketTier: getMarketTier(bet.name),
-          });
+          if (v.value === "Home") firstHalfWinnerData.homeOdds.push(odd);
+          if (v.value === "Draw") firstHalfWinnerData.drawOdds.push(odd);
+          if (v.value === "Away") firstHalfWinnerData.awayOdds.push(odd);
+        }
+      }
+      
+      // 8. Second Half Winner
+      const secondHalfWinner = bookmaker.bets?.find((b) => b.name === "Second Half Winner");
+      if (secondHalfWinner?.values) {
+        for (const v of secondHalfWinner.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          
+          if (v.value === "Home") secondHalfWinnerData.homeOdds.push(odd);
+          if (v.value === "Draw") secondHalfWinnerData.drawOdds.push(odd);
+          if (v.value === "Away") secondHalfWinnerData.awayOdds.push(odd);
+        }
+      }
+      
+      // 9. Odd/Even
+      const oddEven = bookmaker.bets?.find((b) => b.name === "Odd/Even");
+      if (oddEven?.values) {
+        for (const v of oddEven.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          
+          if (v.value === "Odd") oddEvenData.oddOdds.push(odd);
+          if (v.value === "Even") oddEvenData.evenOdds.push(odd);
+        }
+      }
+      
+      // 10. To Win Either Half
+      const toWinEitherHalf = bookmaker.bets?.find((b) => b.name === "To Win Either Half");
+      if (toWinEitherHalf?.values) {
+        for (const v of toWinEitherHalf.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          
+          if (v.value === "Home") toWinEitherHalfData.homeOdds.push(odd);
+          if (v.value === "Away") toWinEitherHalfData.awayOdds.push(odd);
+        }
+      }
+      
+      // 11. Team To Score First
+      const teamScoreFirst = bookmaker.bets?.find((b) => b.name === "Team To Score First");
+      if (teamScoreFirst?.values) {
+        for (const v of teamScoreFirst.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          
+          if (v.value === "Home") teamScoreFirstData.homeOdds.push(odd);
+          if (v.value === "Away") teamScoreFirstData.awayOdds.push(odd);
+        }
+      }
+      
+      // 12. Win To Nil
+      const winToNilHome = bookmaker.bets?.find((b) => b.name === "Win to Nil - Home");
+      if (winToNilHome?.values) {
+        for (const v of winToNilHome.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") winToNilData.homeOdds.push(odd);
+        }
+      }
+      
+      const winToNilAway = bookmaker.bets?.find((b) => b.name === "Win to Nil - Away");
+      if (winToNilAway?.values) {
+        for (const v of winToNilAway.values) {
+          const odd = parseFloat(v.odd);
+          if (!Number.isFinite(odd)) continue;
+          if (v.value === "Yes") winToNilData.awayOdds.push(odd);
         }
       }
     }
+    
+    // Helper function to process a market selection
+    const processSelection = (
+      marketName: string,
+      selectionName: string,
+      selectionOdds: number[],
+      complementOdds: number[],
+      displayName: string,
+    ) => {
+      if (selectionOdds.length === 0 || complementOdds.length === 0) return;
+      
+      const bookmakerCount = Math.min(selectionOdds.length, complementOdds.length);
+      if (bookmakerCount < minBookmakers) return;
+      
+      const sortedSelection = [...selectionOdds].sort((a, b) => a - b);
+      const sortedComplement = [...complementOdds].sort((a, b) => a - b);
+      
+      const medianSelection = sortedSelection[Math.floor(sortedSelection.length / 2)]!;
+      const medianComplement = sortedComplement[Math.floor(sortedComplement.length / 2)]!;
+      
+      // Check odds range (1.30 - 1.50 for Rollover)
+      if (medianSelection < MIN_PICK_ODDS || medianSelection > MAX_PICK_ODDS) return;
+      
+      if (!isPriceConsistent(selectionOdds)) return;
+      
+      const { confidence, fairProbability, impliedProb } = calculateMarketConfidence(
+        medianSelection,
+        medianComplement,
+        bookmakerCount,
+        isTopLeague,
+      );
+      
+      if (confidence < minConfidence) return;
+      
+      const bestOdds = Math.max(...selectionOdds);
+      const ev = calculateExpectedValue(fairProbability, bestOdds);
+      const edgePercent = ev * 100;
+      
+      console.log(`[ROLLOVER] ✅ ${home} vs ${away} - ${displayName} @ ${medianSelection.toFixed(2)} | ${confidence}% | ${bookmakerCount} bookies | EV: ${edgePercent.toFixed(1)}%`);
+      
+      candidates.push({
+        fixtureId: item.fixture.id,
+        home,
+        away,
+        homeLogoUrl: homeLogo,
+        awayLogoUrl: awayLogo,
+        league,
+        leagueId,
+        kickoff,
+        market: marketName,
+        selection: displayName,
+        odds: medianSelection,
+        bookmaker: "Median",
+        confidence,
+        reasoning: `${confidence}% fair probability | ${bookmakerCount} bookmakers | ${edgePercent.toFixed(1)}% EV`,
+        bookmakerCount,
+        impliedProbability: impliedProb,
+        edge: edgePercent,
+      });
+    };
+    
+    // Process all markets (same as Expert Picks)
+    for (const [line, data] of overUnderLines) {
+      if (["1.5", "2.5", "3.5"].includes(line)) {
+        processSelection("Goals Over/Under", `Over ${line}`, data.overOdds, data.underOdds, `Over ${line}`);
+        processSelection("Goals Over/Under", `Under ${line}`, data.underOdds, data.overOdds, `Under ${line}`);
+      }
+    }
+    
+    if (bttsData.yesOdds.length > 0 && bttsData.noOdds.length > 0) {
+      processSelection("Both Teams Score", "Yes", bttsData.yesOdds, bttsData.noOdds, "BTTS Yes");
+      processSelection("Both Teams Score", "No", bttsData.noOdds, bttsData.yesOdds, "BTTS No");
+    }
+    
+    if (matchWinnerData.homeOdds.length > 0 && matchWinnerData.drawOdds.length > 0 && matchWinnerData.awayOdds.length > 0) {
+      const medianHome = [...matchWinnerData.homeOdds].sort((a, b) => a - b)[Math.floor(matchWinnerData.homeOdds.length / 2)]!;
+      const medianAway = [...matchWinnerData.awayOdds].sort((a, b) => a - b)[Math.floor(matchWinnerData.awayOdds.length / 2)]!;
+      
+      if (medianHome >= MIN_PICK_ODDS && medianHome <= MAX_PICK_ODDS) {
+        const complementOdds = matchWinnerData.drawOdds.concat(matchWinnerData.awayOdds);
+        processSelection("Match Winner", "Home", matchWinnerData.homeOdds, complementOdds, `${home} to win`);
+      }
+      
+      if (medianAway >= MIN_PICK_ODDS && medianAway <= MAX_PICK_ODDS) {
+        const complementOdds = matchWinnerData.homeOdds.concat(matchWinnerData.drawOdds);
+        processSelection("Match Winner", "Away", matchWinnerData.awayOdds, complementOdds, `${away} to win`);
+      }
+    }
+    
+    if (doubleChanceData.homeDrawOdds.length > 0 && doubleChanceData.drawAwayOdds.length > 0) {
+      processSelection("Double Chance", "Home/Draw", doubleChanceData.homeDrawOdds, doubleChanceData.drawAwayOdds, `${home} or Draw`);
+      processSelection("Double Chance", "Draw/Away", doubleChanceData.drawAwayOdds, doubleChanceData.homeDrawOdds, `${away} or Draw`);
+    }
+    
+    if (cleanSheetData.homeOdds.length > 0 && bttsData.yesOdds.length > 0) {
+      processSelection("Clean Sheet", "Home", cleanSheetData.homeOdds, bttsData.yesOdds, `${home} Clean Sheet`);
+    }
+    if (cleanSheetData.awayOdds.length > 0 && bttsData.yesOdds.length > 0) {
+      processSelection("Clean Sheet", "Away", cleanSheetData.awayOdds, bttsData.yesOdds, `${away} Clean Sheet`);
+    }
+    
+    if (teamScoreData.homeOdds.length > 0 && cleanSheetData.awayOdds.length > 0) {
+      processSelection("Team Score", "Home", teamScoreData.homeOdds, cleanSheetData.awayOdds, `${home} to Score`);
+    }
+    if (teamScoreData.awayOdds.length > 0 && cleanSheetData.homeOdds.length > 0) {
+      processSelection("Team Score", "Away", teamScoreData.awayOdds, cleanSheetData.homeOdds, `${away} to Score`);
+    }
+    
+    if (firstHalfWinnerData.homeOdds.length > 0 && firstHalfWinnerData.drawOdds.length > 0 && firstHalfWinnerData.awayOdds.length > 0) {
+      const medianHome = [...firstHalfWinnerData.homeOdds].sort((a, b) => a - b)[Math.floor(firstHalfWinnerData.homeOdds.length / 2)]!;
+      const medianAway = [...firstHalfWinnerData.awayOdds].sort((a, b) => a - b)[Math.floor(firstHalfWinnerData.awayOdds.length / 2)]!;
+      
+      if (medianHome >= MIN_PICK_ODDS && medianHome <= MAX_PICK_ODDS) {
+        const complementOdds = firstHalfWinnerData.drawOdds.concat(firstHalfWinnerData.awayOdds);
+        processSelection("First Half Winner", "Home", firstHalfWinnerData.homeOdds, complementOdds, `${home} 1H Win`);
+      }
+      
+      if (medianAway >= MIN_PICK_ODDS && medianAway <= MAX_PICK_ODDS) {
+        const complementOdds = firstHalfWinnerData.homeOdds.concat(firstHalfWinnerData.drawOdds);
+        processSelection("First Half Winner", "Away", firstHalfWinnerData.awayOdds, complementOdds, `${away} 1H Win`);
+      }
+    }
+    
+    if (secondHalfWinnerData.homeOdds.length > 0 && secondHalfWinnerData.drawOdds.length > 0 && secondHalfWinnerData.awayOdds.length > 0) {
+      const medianHome = [...secondHalfWinnerData.homeOdds].sort((a, b) => a - b)[Math.floor(secondHalfWinnerData.homeOdds.length / 2)]!;
+      const medianAway = [...secondHalfWinnerData.awayOdds].sort((a, b) => a - b)[Math.floor(secondHalfWinnerData.awayOdds.length / 2)]!;
+      
+      if (medianHome >= MIN_PICK_ODDS && medianHome <= MAX_PICK_ODDS) {
+        const complementOdds = secondHalfWinnerData.drawOdds.concat(secondHalfWinnerData.awayOdds);
+        processSelection("Second Half Winner", "Home", secondHalfWinnerData.homeOdds, complementOdds, `${home} 2H Win`);
+      }
+      
+      if (medianAway >= MIN_PICK_ODDS && medianAway <= MAX_PICK_ODDS) {
+        const complementOdds = secondHalfWinnerData.homeOdds.concat(secondHalfWinnerData.drawOdds);
+        processSelection("Second Half Winner", "Away", secondHalfWinnerData.awayOdds, complementOdds, `${away} 2H Win`);
+      }
+    }
+    
+    if (oddEvenData.oddOdds.length > 0 && oddEvenData.evenOdds.length > 0) {
+      processSelection("Odd/Even", "Odd", oddEvenData.oddOdds, oddEvenData.evenOdds, "Odd Goals");
+      processSelection("Odd/Even", "Even", oddEvenData.evenOdds, oddEvenData.oddOdds, "Even Goals");
+    }
+    
+    if (toWinEitherHalfData.homeOdds.length > 0 && toWinEitherHalfData.awayOdds.length > 0) {
+      processSelection("To Win Either Half", "Home", toWinEitherHalfData.homeOdds, toWinEitherHalfData.awayOdds, `${home} Win Either Half`);
+      processSelection("To Win Either Half", "Away", toWinEitherHalfData.awayOdds, toWinEitherHalfData.homeOdds, `${away} Win Either Half`);
+    }
+    
+    if (teamScoreFirstData.homeOdds.length > 0 && teamScoreFirstData.awayOdds.length > 0) {
+      processSelection("Team To Score First", "Home", teamScoreFirstData.homeOdds, teamScoreFirstData.awayOdds, `${home} Score First`);
+      processSelection("Team To Score First", "Away", teamScoreFirstData.awayOdds, teamScoreFirstData.homeOdds, `${away} Score First`);
+    }
+    
+    if (winToNilData.homeOdds.length > 0 && teamScoreData.awayOdds.length > 0) {
+      processSelection("Win To Nil", "Home", winToNilData.homeOdds, teamScoreData.awayOdds, `${home} Win to Nil`);
+    }
+    if (winToNilData.awayOdds.length > 0 && teamScoreData.homeOdds.length > 0) {
+      processSelection("Win To Nil", "Away", winToNilData.awayOdds, teamScoreData.homeOdds, `${away} Win to Nil`);
+    }
   }
   
-  console.log(`[ACC] 📊 Summary:`);
-  console.log(`[ACC]    Total games fetched: ${allOddsData.length}`);
-  console.log(`[ACC]    Skipped (too soon): ${skippedTooSoon}`);
-  console.log(`[ACC]    Skipped (no bookmakers): ${skippedNoBookmakers}`);
-  console.log(`[ACC]    Skipped (voided/cancelled): ${skippedVoided}`);
-  console.log(`[ACC]    Excluded markets (corners/scorers/players/home-away): ${excludedMarkets}`);
-  console.log(`[ACC]    Processed markets: ${processedMarkets}`);
-  console.log(`[ACC] ✅ Found ${candidates.length} candidates`);
+  console.log(`[ROLLOVER] ✅ Found ${candidates.length} candidates across all markets`);
   
   return candidates;
 }
 
 /**
- * Main function: Fetch football odds from all markets
+ * Main function: Fetch football odds with fallback thresholds
  */
 export async function fetchTodaysAccOdds(
   apiKey: string, 
   date: string, 
-  minConfidence: number = DEFAULT_MIN_CONFIDENCE
+  minConfidence: number = DEFAULT_MIN_CONFIDENCE,
+  minBookmakers: number = DEFAULT_MIN_BOOKMAKERS,
 ): Promise<AccCandidateBet[]> {
-  console.log(`[ACC] 🎯 Starting ACC generation for ${date} (min confidence: ${minConfidence}%)...`);
+  console.log(`[ROLLOVER] 🎯 Starting Rollover generation for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
   
-  const candidates = await fetchFootballAllMarkets(apiKey, date, minConfidence);
+  const candidates = await fetchFootballAllMarkets(apiKey, date, minConfidence, minBookmakers);
   
   if (candidates.length === 0) {
-    console.log(`[ACC] ❌ No candidates found`);
+    console.log(`[ROLLOVER] ❌ No candidates found`);
   }
   
   return candidates;
 }
 
 /**
- * Build 4-game combo with total odds 1.99-2.20
- * Select combo with highest combined confidence
+ * Select SINGLE game with highest odds (Rollover strategy)
+ * Fallback: If no candidates at 70%, try 65%, 60%, 55%, 50%, 45%
  */
 export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBet[] {
-  if (candidates.length < COMBO_SIZE) {
-    console.log(`[ACC] ❌ Not enough candidates (need ${COMBO_SIZE}, have ${candidates.length})`);
+  if (candidates.length === 0) {
+    console.log(`[ROLLOVER] ❌ No candidates available`);
     return [];
   }
   
-  console.log(`[ACC] 🔨 Building 4-game combos from ${candidates.length} candidates...`);
+  console.log(`[ROLLOVER] 🎯 Selecting single highest-odds pick from ${candidates.length} candidates...`);
   
-  const preferredCandidates = candidates.filter(c => c.marketTier === 1);
-  const fallbackCandidates = candidates.filter(c => c.marketTier === 0);
+  // Sort by odds (highest first)
+  const sorted = [...candidates].sort((a, b) => b.odds - a.odds);
   
-  console.log(`[ACC]    Preferred markets: ${preferredCandidates.length}`);
-  console.log(`[ACC]    Fallback markets: ${fallbackCandidates.length}`);
-
-  const sortedPreferred = [...preferredCandidates].sort((a, b) => b.confidence - a.confidence);
-  const sortedFallback = [...fallbackCandidates].sort((a, b) => b.confidence - a.confidence);
+  const best = sorted[0]!;
   
-  // Try to find best comb0
-  let bestCombo: AccCandidateBet[] = [];
-  let bestTotalConfidence = 0;
-  let bestTotalOdds = 0;
-  let bestComboTier = 0;
+  console.log(`[ROLLOVER] ✅ Selected single pick:`);
+  console.log(`[ROLLOVER]    ${best.home} vs ${best.away}`);
+  console.log(`[ROLLOVER]    ${best.selection} @ ${best.odds.toFixed(2)}`);
+  console.log(`[ROLLOVER]    Confidence: ${best.confidence}%`);
+  console.log(`[ROLLOVER]    League: ${best.league}`);
+  console.log(`[ROLLOVER]    Bookmakers: ${best.bookmakerCount}`);
+  console.log(`[ROLLOVER]    Edge: ${best.edge.toFixed(1)}%`);
   
-  // Try combinations (limit search to avoid timeout)
-  const maxCombos = 10000;
-  let tested = 0;
-
-  console.log(`[ACC] 🎯 Phase 1: Trying to build from PREFERRED markets...`);
-  
-  for (let i = 0; i < sortedPreferred.length && tested < maxCombos; i++) {
-    for (let j = i + 1; j < sortedPreferred.length && tested < maxCombos; j++) {
-      for (let k = j + 1; k < sortedPreferred.length && tested < maxCombos; k++) {
-        for (let l = k + 1; l < sortedPreferred.length && tested < maxCombos; l++) {
-          tested++;
-          
-          const combo = [sortedPreferred[i]!, sortedPreferred[j]!, sortedPreferred[k]!, sortedPreferred[l]!];
-          
-          const fixtureIds = combo.map(c => c.fixtureId);
-          if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
-          
-          const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
-          const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
-          
-          if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
-            if (totalConfidence > bestTotalConfidence) {
-              bestCombo = combo;
-              bestTotalConfidence = totalConfidence;
-              bestTotalOdds = totalOdds;
-              bestComboTier = 1;
-            }
-          }
-        }
-      }
-    }
-  }
-  
-  if (bestCombo.length > 0) {
-    console.log(`[ACC] ✅ Found preferred combo in Phase 1 (tested ${tested} combinations)`);
-    console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
-    console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
-    bestCombo.forEach((pick, idx) => {
-      console.log(`[ACC]    ${idx + 1}. ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
-    });
-    return bestCombo;
-  }
-  
-  console.log(`[ACC] ⚠️ No combo found in preferred markets. Phase 2: Trying mixed (preferred + fallback)...`);
-  tested = 0;
-  
-  const allSorted = [...candidates].sort((a, b) => {
-    if (b.marketTier !== a.marketTier) return b.marketTier - a.marketTier;
-    return b.confidence - a.confidence;
-  });
-  
-  for (let i = 0; i < allSorted.length && tested < maxCombos; i++) {
-    for (let j = i + 1; j < allSorted.length && tested < maxCombos; j++) {
-      for (let k = j + 1; k < allSorted.length && tested < maxCombos; k++) {
-        for (let l = k + 1; l < allSorted.length && tested < maxCombos; l++) {
-          tested++;
-          
-          const combo = [allSorted[i]!, allSorted[j]!, allSorted[k]!, allSorted[l]!];
-          
-          // Skip if same fixture appears twice
-          const fixtureIds = combo.map(c => c.fixtureId);
-          if (new Set(fixtureIds).size !== COMBO_SIZE) continue;
-          
-          const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);
-          const totalConfidence = combo.reduce((acc, c) => acc + c.confidence, 0);
-          
-          if (totalOdds >= MIN_TOTAL_ODDS && totalOdds <= MAX_TOTAL_ODDS) {
-            if (totalConfidence > bestTotalConfidence) {
-              bestCombo = combo;
-              bestTotalConfidence = totalConfidence;
-              bestTotalOdds = totalOdds;
-              bestComboTier = combo.filter(c => c.marketTier === 1).length;
-            }
-          }
-        }
-      }
-    }
-  }
-  
-  if (bestCombo.length > 0) {
-    console.log(`[ACC] ✅ Found mixed combo in Phase 2 (tested ${tested} combinations)`);
-    console.log(`[ACC]    Preferred picks: ${bestComboTier}/4`);
-    console.log(`[ACC]    Total odds: ${bestTotalOdds.toFixed(2)}`);
-    console.log(`[ACC]    Total confidence: ${bestTotalConfidence}`);
-    bestCombo.forEach((pick, idx) => {
-      const tier = pick.marketTier === 1 ? "⭐ PREFERRED" : "📊 FALLBACK";
-      console.log(`[ACC]    ${idx + 1}. [${tier}] ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
-    });
-    return bestCombo;
-  }
-  
-  console.log(`[ACC] ⚠️ No combo found in target range (tested ${tested} combinations in Phase 2)`);
-  console.log(`[ACC] 🔄 Fallback: Picking best 4-game combo regardless of total odds...`);
-  
-  // Fallback: Pick top 4 by tier priority + confidence from different fixtures
-  const fallbackCombo: AccCandidateBet[] = [];
-  const usedFixtures = new Set<number>();
-  
-  for (const candidate of allSorted) {
-    if (!usedFixtures.has(candidate.fixtureId)) {
-      fallbackCombo.push(candidate);
-      usedFixtures.add(candidate.fixtureId);
-    }
-    if (fallbackCombo.length === COMBO_SIZE) break;
-  }
-  
-  if (fallbackCombo.length < COMBO_SIZE) {
-    console.log(`[ACC] ❌ Not enough fixtures to build fallback combo`);
-    return [];
-  }
-  
-  const fallbackOdds = fallbackCombo.reduce((acc, c) => acc * c.odds, 1);
-  const fallbackConfidence = fallbackCombo.reduce((acc, c) => acc + c.confidence, 0);
-  const preferredCount = fallbackCombo.filter(c => c.marketTier === 1).length;
-  
-  console.log(`[ACC] ✅ Fallback combo (outside target range):`);
-  console.log(`[ACC]    Preferred picks: ${preferredCount}/4`);
-  console.log(`[ACC]    Total odds: ${fallbackOdds.toFixed(2)} (target: 1.99-2.20)`);
-  console.log(`[ACC]    Total confidence: ${fallbackConfidence}`);
-  fallbackCombo.forEach((pick, idx) => {
-    const tier = pick.marketTier === 1 ? "⭐ PREFERRED" : "📊 FALLBACK";
-    console.log(`[ACC]    ${idx + 1}. [${tier}] ${pick.home} vs ${pick.away} - ${pick.market}: ${pick.selection} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
-  });
-  
-  return fallbackCombo;
+  return [best];
 }

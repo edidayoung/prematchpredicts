@@ -23,9 +23,9 @@ export const Route = createFileRoute("/dashboard/accumulators")({
   pendingComponent: () => (
     <div className="container mx-auto py-8 px-4">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">ACC (Accumulators)</h1>
+        <h1 className="text-3xl font-bold mb-2">Rollover</h1>
         <p className="text-muted-foreground">
-          Daily safe-pick combos targeting ~2.0 odds • Powered by API-Football
+          Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
         </p>
       </div>
       <PageLoader fullScreen={false} />
@@ -39,7 +39,7 @@ function AccumulatorsPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleForceRefresh = async () => {
-    if (!confirm("⚠️ This will delete today's ACC and generate a new one. Continue?")) {
+    if (!confirm("⚠️ This will delete today's Rollover and generate a new one. Continue?")) {
       return;
     }
 
@@ -59,9 +59,9 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">ACC (Accumulators)</h1>
+          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
           <p className="text-muted-foreground">
-            Daily safe-pick combos targeting ~2.0 odds • Powered by API-Football
+            Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
         </div>
 
@@ -79,9 +79,9 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">ACC (Accumulators)</h1>
+          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
           <p className="text-muted-foreground">
-            Daily safe-pick combos targeting ~2.0 odds • Powered by API-Football
+            Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
         </div>
 
@@ -101,16 +101,16 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">ACC (Accumulators)</h1>
+          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
           <p className="text-muted-foreground">
-            Daily safe-pick combos targeting ~2.0 odds • Powered by API-Football
+            Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
         </div>
 
         <Alert>
           <Target className="h-4 w-4" />
           <AlertDescription>
-            No ACC available today. No games met the safe-pick criteria (odds 1.12-1.65). Check back tomorrow!
+            No Rollover available today. No games met the criteria (1.30-1.50 odds). Check back tomorrow!
           </AlertDescription>
         </Alert>
 
@@ -127,9 +127,9 @@ function AccumulatorsPage() {
       <div className="mb-8">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="text-3xl font-bold mb-2">Today's ACC</h1>
+            <h1 className="text-3xl font-bold mb-2">Today's Rollover</h1>
             <p className="text-muted-foreground">
-              {picks.length}-pick accumulator • ~2.0 odds target • Safe markets (1.12-1.65 per pick)
+              Single high-confidence pick • 1.30-1.50 odds range
             </p>
             <p className="text-sm text-muted-foreground mt-1">
               Auto-refresh: {timeRemaining}
@@ -160,8 +160,8 @@ function AccumulatorsPage() {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-2xl">Combined Accumulator</CardTitle>
-              <CardDescription>All picks must win to collect profit</CardDescription>
+              <CardTitle className="text-2xl">Today's Selection</CardTitle>
+              <CardDescription>Single high-confidence pick with best odds</CardDescription>
             </div>
             <Badge variant="default" className="bg-green-600">
               <Trophy className="h-3 w-3 mr-1" />
@@ -172,11 +172,11 @@ function AccumulatorsPage() {
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
             <div>
-              <p className="text-sm text-muted-foreground mb-1">Total Picks</p>
+              <p className="text-sm text-muted-foreground mb-1">Picks</p>
               <p className="text-3xl font-bold">{picks.length}</p>
             </div>
             <div>
-              <p className="text-sm text-muted-foreground mb-1">Combined Odds</p>
+              <p className="text-sm text-muted-foreground mb-1">Odds</p>
               <p className="text-3xl font-bold text-green-600">{totalOdds.toFixed(2)}</p>
             </div>
             <div>
@@ -188,15 +188,15 @@ function AccumulatorsPage() {
           <Alert className="mt-6 bg-blue-50 border-blue-200">
             <Target className="h-4 w-4 text-blue-600" />
             <AlertDescription className="text-blue-800">
-              <strong>Smart Selection:</strong> Each pick has 75%+ confidence based on bookmaker consensus, 
-              implied probability analysis, and league quality. All picks must win for the accumulator to pay out.
+              <strong>Smart Selection:</strong> Picked from 12 football markets using margin-removed fair probability. 
+              Highest odds among all qualified picks (70%+ confidence, 5+ bookmakers).
             </AlertDescription>
           </Alert>
         </CardContent>
       </Card>
 
       <div className="mb-8">
-        <h2 className="text-xl font-semibold mb-4">Individual Picks</h2>
+        <h2 className="text-xl font-semibold mb-4">Pick Details</h2>
         <div className="grid gap-4">
           {picks.map((pick: any, index: number) => {
             const confidence = pick.confidence || 0;

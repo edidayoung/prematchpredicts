@@ -48,45 +48,53 @@ export const getTodayAcc = createServerFn({ method: "GET" }).handler(async () =>
   }
 
   try {
-    console.log(`[GET_ACC] Generating new ACC for ${date}...`);
+    console.log(`[GET_ACC] Generating new Rollover for ${date}...`);
     
     console.log(`[GET_ACC] Fetching odds data from API (ONE TIME)...`);
-    const allCandidatesData = await fetchTodaysAccOdds(apiKey, date, 55); // Fetch with lowest threshold to get ALL data
     
-    // Now filter in-memory with different thresholds
-    let candidates = allCandidatesData.filter(c => c.confidence >= 70);
-    let combo = buildTwoOddsCombo(candidates);
+    // Confidence thresholds: 70 → 65 → 60 → 55 → 50 → 45
+    const confidenceThresholds = [70, 65, 60, 55, 50, 45];
+    // Bookmaker thresholds: 5 → 4 → 3
+    const bookmakerThresholds = [5, 4, 3];
+    
+    let combo: ReturnType<typeof buildTwoOddsCombo> = [];
+    let allCandidatesData: Awaited<ReturnType<typeof fetchTodaysAccOdds>> = [];
     let confidenceUsed = 70;
-
-    // Retry with 65% if no combo built
-    if (combo.length === 0) {
-      console.log("[GET_ACC] ⚠️ No picks at 70% confidence, retrying with 65%...");
-      candidates = allCandidatesData.filter(c => c.confidence >= 65);
-      combo = buildTwoOddsCombo(candidates);
-      confidenceUsed = 65;
-    }
-
-    // Retry with 60% if still no combo
-    if (combo.length === 0) {
-      console.log("[GET_ACC] ⚠️ No picks at 65% confidence, retrying with 60%...");
-      candidates = allCandidatesData.filter(c => c.confidence >= 60);
-      combo = buildTwoOddsCombo(candidates);
-      confidenceUsed = 60;
-    }
-
-    // Last attempt: 55%
-    if (combo.length === 0) {
-      console.log("[GET_ACC] ⚠️ No picks at 60% confidence, retrying with 55%...");
-      candidates = allCandidatesData; // Use all data we fetched
-      combo = buildTwoOddsCombo(candidates);
-      confidenceUsed = 55;
+    let bookmakersUsed = 5;
+    
+    // Try each combination of confidence + bookmaker threshold
+    for (const minBookmakers of bookmakerThresholds) {
+      for (const minConfidence of confidenceThresholds) {
+        console.log(`[GET_ACC] Trying: ${minConfidence}% confidence, ${minBookmakers} bookmakers...`);
+        
+        // Fetch with current thresholds
+        allCandidatesData = await fetchTodaysAccOdds(apiKey, date, minConfidence, minBookmakers);
+        
+        if (allCandidatesData.length === 0) {
+          console.log(`[GET_ACC] ⚠️ No candidates at ${minConfidence}%/${minBookmakers} bookies`);
+          continue;
+        }
+        
+        combo = buildTwoOddsCombo(allCandidatesData);
+        
+        if (combo.length > 0) {
+          confidenceUsed = minConfidence;
+          bookmakersUsed = minBookmakers;
+          console.log(`[GET_ACC] ✅ Success with ${minConfidence}%/${minBookmakers} bookies`);
+          break;
+        }
+        
+        console.log(`[GET_ACC] ⚠️ No valid pick at ${minConfidence}%/${minBookmakers} bookies`);
+      }
+      
+      if (combo.length > 0) break;
     }
 
     // Log final result
     if (combo.length > 0) {
-      console.log(`[GET_ACC] ✅ Built combo using ${confidenceUsed}% confidence threshold`);
+      console.log(`[GET_ACC] ✅ Built Rollover using ${confidenceUsed}% confidence, ${bookmakersUsed} min bookmakers`);
     } else {
-      console.log("[GET_ACC] ❌ No qualifying picks found even at 55% confidence");
+      console.log("[GET_ACC] ❌ No qualifying picks found even at lowest thresholds (45%/3 bookies)");
     }
 
     const totalOdds = combo.reduce((acc, c) => acc * c.odds, 1);

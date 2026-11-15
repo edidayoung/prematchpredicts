@@ -249,8 +249,8 @@ function HitsPage() {
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
-          <span className="hidden sm:inline">ACC Hits</span>
-          <span className="sm:hidden">ACC</span>
+          <span className="hidden sm:inline">Rollover Hits</span>
+          <span className="sm:hidden">Rollover</span>
         </button>
         <button
           onClick={() => setActiveTab("10odds")}

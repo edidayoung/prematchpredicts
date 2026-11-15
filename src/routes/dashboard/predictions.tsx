@@ -609,7 +609,7 @@ function PredictionsPage() {
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
-          ACC
+          Rollover
         </button>
         <button
           onClick={() => setActiveTab("10odds")}
@@ -713,7 +713,7 @@ function PredictionsPage() {
         </>
       )}
 
-      {/* ACC Content */}
+      {/* Rollover Content */}
       {activeTab === "acc" && (
         <>
           {accData.status === "ok" && accData.slate && accData.slate.status === "pending" && accData.picks.length > 0 ? (
@@ -724,17 +724,17 @@ function PredictionsPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <span className="text-xs font-semibold text-green-600 uppercase tracking-wide">
-                        Accumulator Picks
+                        Rollover Pick
                       </span>
                       <CardTitle className="text-lg mt-0.5">
-                        {accData.picks.length}-Selections
+                        Single Selection
                       </CardTitle>
                     </div>
                     <Badge className="bg-green-600 text-white text-xs flex-shrink-0 mt-0.5">Active</Badge>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  {/* Accumulator Stats */}
+                  {/* Rollover Stats */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
@@ -841,7 +841,7 @@ function PredictionsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  {/* Accumulator Stats */}
+                  {/* Rollover Stats */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
