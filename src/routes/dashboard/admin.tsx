@@ -758,7 +758,10 @@ function AdminPage() {
 
                       try {
                         const anyLost = allPicks.some((p: any) => accPickResults[p.id] === "lost");
-                        const slateStatus = anyLost ? "lost" : "won";
+                        const allWonOrVoid = allPicks.every((p: any) => 
+                          accPickResults[p.id] === "won" || accPickResults[p.id] === "void"
+                        );
+                        const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
                         const response = await fetch("/api/settle-acc", {
                           method: "POST",
@@ -882,9 +885,12 @@ function AdminPage() {
                       const allPicks = tenOddsData.picks;
 
                       try {
+                        // Only count actual losses, not voids
                         const anyLost = allPicks.some((p: any) => tenOddsPickResults[p.id] === "lost");
-                        const anyVoid = allPicks.some((p: any) => tenOddsPickResults[p.id] === "void");
-                        const slateStatus = (anyLost || anyVoid) ? "lost" : "won";
+                        const allWonOrVoid = allPicks.every((p: any) => 
+                          tenOddsPickResults[p.id] === "won" || tenOddsPickResults[p.id] === "void"
+                        );
+                        const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
                         const response = await fetch("/api/settle-ten-odds", {
                           method: "POST",
