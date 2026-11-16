@@ -1,6 +1,4 @@
-// Simple authentication utilities with 6-hour session expiration
-
-const SESSION_DURATION = 6 * 60 * 60 * 1000; // 6 hours in milliseconds
+const SESSION_DURATION = 2 * 60 * 60 * 1000;
 
 export function isAuthenticated(): boolean {
   if (typeof window === "undefined") return false;
@@ -13,7 +11,7 @@ export function isAuthenticated(): boolean {
     return false;
   }
   
-  // Check if session has expired (6 hours)
+  // Check if session has expired (2 hours)
   const now = Date.now();
   const sessionAge = now - parseInt(loginTime, 10);
   
