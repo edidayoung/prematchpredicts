@@ -450,112 +450,149 @@ function AdminPage() {
         </div>
       </section>
 
-      {/* REGENERATION CONTROLS */}
-      <section className="mb-6 rounded-2xl border border-amber-600/30 bg-amber-600/5 p-4 sm:p-6 shadow-lg">
-        <div className="flex items-center gap-3 mb-4">
-          <span className="text-2xl">↻</span>
-          <div>
-            <h2 className="text-lg font-bold text-foreground">Regeneration Controls</h2>
-            <p className="text-xs text-muted-foreground">Delete today's picks to regenerate • Date: {todayDisplay}</p>
+      {/* REGENERATION CONTROLS - COLLAPSIBLE */}
+      <section className="mb-6">
+        <button
+          onClick={() => setRegenerationConfirm(regenerationConfirm === "menu" ? null : "menu")}
+          className="w-full flex items-center justify-between rounded-lg border border-red-500 bg-red-500/20 px-4 py-3 transition-colors hover:bg-red-500/30"
+        >
+          <div className="flex items-center gap-3">
+            <Shield className="h-5 w-5 text-red-500" />
+            <div className="text-left">
+              <p className="text-sm font-semibold text-foreground">Danger Zone</p>
+              <p className="text-xs text-muted-foreground">Delete picks to regenerate</p>
+            </div>
           </div>
-        </div>
+          <span className={`text-red-500 transition-transform ${regenerationConfirm === "menu" ? "rotate-180" : ""}`}>
+            ▼
+          </span>
+        </button>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          {/* Daily Pick Delete */}
-          <AlertDialog open={regenerationConfirm === "daily"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
-            <button
-              className="rounded-xl border-2 border-cyan-600/30 bg-cyan-600/10 px-4 py-3 font-semibold text-cyan-600 transition-all hover:bg-cyan-600/20 disabled:opacity-50"
-              onClick={() => setRegenerationConfirm("daily")}
-            >
-              Delete Daily Pick
-            </button>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Today's Daily Pick?</AlertDialogTitle>
-                <AlertDialogDescription className="pt-3">
-                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the pick for <span className="text-cyan-600">{todayDisplay}</span>?</p>
-                  <p className="text-sm text-muted-foreground">This will allow regeneration on next page load.</p>
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDeleteDailyPick}
-                  disabled={deletingDaily}
-                  className="bg-destructive hover:bg-destructive/90"
-                >
-                  {deletingDaily ? "Deleting..." : "Delete Pick"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+        {regenerationConfirm === "menu" && (
+          <div className="mt-2 rounded-lg border border-border bg-card p-2">
+            {/* Single Row - 3 Buttons */}
+            <div className="grid grid-cols-3 gap-2">
+              {/* Daily Pick */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRegenerationConfirm("daily");
+                }}
+                className="rounded-lg border border-cyan-500 bg-cyan-500/20 px-2 py-1.5 text-xs font-medium text-cyan-400 transition-colors hover:bg-cyan-500/30"
+                disabled={deletingDaily}
+              >
+                Daily
+              </button>
 
-          {/* ACC Delete */}
-          <AlertDialog open={regenerationConfirm === "acc"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
-            <button
-              className="rounded-xl border-2 border-green-600/30 bg-green-600/10 px-4 py-3 font-semibold text-green-600 transition-all hover:bg-green-600/20 disabled:opacity-50"
-              onClick={() => setRegenerationConfirm("acc")}
-            >
-              Delete ACC Slate
-            </button>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Today's ACC Slate?</AlertDialogTitle>
-                <AlertDialogDescription className="pt-3">
-                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the ACC slate for <span className="text-green-600">{todayDisplay}</span>?</p>
-                  <p className="text-sm text-muted-foreground">This will delete all picks in the slate and allow regeneration on next page load.</p>
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDeleteAccSlate}
-                  disabled={deletingAcc}
-                  className="bg-destructive hover:bg-destructive/90"
-                >
-                  {deletingAcc ? "Deleting..." : "Delete Slate"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+              {/* Rollover */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRegenerationConfirm("acc");
+                }}
+                className="rounded-lg border border-green-500 bg-green-500/20 px-2 py-1.5 text-xs font-medium text-green-400 transition-colors hover:bg-green-500/30"
+                disabled={deletingAcc}
+              >
+                Roll
+              </button>
 
-          {/* Expert Picks Delete */}
-          <AlertDialog open={regenerationConfirm === "ten-odds"} onOpenChange={(open) => !open && setRegenerationConfirm(null)}>
-            <button
-              className="rounded-xl border-2 border-purple-600/30 bg-purple-600/10 px-4 py-3 font-semibold text-purple-600 transition-all hover:bg-purple-600/20 disabled:opacity-50"
-              onClick={() => setRegenerationConfirm("ten-odds")}
-            >
-              Delete Expert Picks
-            </button>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Today's Expert Picks Slate?</AlertDialogTitle>
-                <AlertDialogDescription className="pt-3">
-                  <p className="font-semibold text-foreground mb-2">Are you sure you want to delete the Expert Picks slate for <span className="text-purple-600">{todayDisplay}</span>?</p>
-                  <p className="text-sm text-muted-foreground">This will delete all picks in the slate and allow regeneration on next page load.</p>
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDeleteTenOddsSlate}
-                  disabled={deletingTenOdds}
-                  className="bg-destructive hover:bg-destructive/90"
-                >
-                  {deletingTenOdds ? "Deleting..." : "Delete Slate"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
+              {/* Expert Picks */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRegenerationConfirm("ten-odds");
+                }}
+                className="rounded-lg border border-purple-500 bg-purple-500/20 px-2 py-1.5 text-xs font-medium text-purple-400 transition-colors hover:bg-purple-500/30"
+                disabled={deletingTenOdds}
+              >
+                Expert
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Daily Pick Alert Dialog */}
+        <AlertDialog open={regenerationConfirm === "daily"} onOpenChange={(open) => {
+          if (!open) setRegenerationConfirm("menu");
+        }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Today's Daily Pick?</AlertDialogTitle>
+              <AlertDialogDescription className="pt-3">
+                <p className="font-semibold text-foreground mb-2">Delete pick for <span className="text-cyan-600">{todayDisplay}</span>?</p>
+                <p className="text-sm text-muted-foreground">Allows regeneration on next page load.</p>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setRegenerationConfirm("menu")}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteDailyPick}
+                disabled={deletingDaily}
+                className="bg-destructive hover:bg-destructive/90"
+              >
+                {deletingDaily ? "Deleting..." : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Rollover Alert Dialog */}
+        <AlertDialog open={regenerationConfirm === "acc"} onOpenChange={(open) => {
+          if (!open) setRegenerationConfirm("menu");
+        }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Today's Rollover?</AlertDialogTitle>
+              <AlertDialogDescription className="pt-3">
+                <p className="font-semibold text-foreground mb-2">Delete slate for <span className="text-green-600">{todayDisplay}</span>?</p>
+                <p className="text-sm text-muted-foreground">Deletes all picks and allows regeneration.</p>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setRegenerationConfirm("menu")}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteAccSlate}
+                disabled={deletingAcc}
+                className="bg-destructive hover:bg-destructive/90"
+              >
+                {deletingAcc ? "Deleting..." : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Expert Picks Alert Dialog */}
+        <AlertDialog open={regenerationConfirm === "ten-odds"} onOpenChange={(open) => {
+          if (!open) setRegenerationConfirm("menu");
+        }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Today's Expert Picks?</AlertDialogTitle>
+              <AlertDialogDescription className="pt-3">
+                <p className="font-semibold text-foreground mb-2">Delete slate for <span className="text-purple-600">{todayDisplay}</span>?</p>
+                <p className="text-sm text-muted-foreground">Deletes all picks and allows regeneration.</p>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setRegenerationConfirm("menu")}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDeleteTenOddsSlate}
+                disabled={deletingTenOdds}
+                className="bg-destructive hover:bg-destructive/90"
+              >
+                {deletingTenOdds ? "Deleting..." : "Delete"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {regenerationMessage && (
-          <div className="mt-4 rounded-2xl border border-success/30 bg-success/15 p-4 text-sm text-success">
+          <div className="mt-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">
             {regenerationMessage}
           </div>
         )}
         {regenerationError && (
-          <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/15 p-4 text-sm text-destructive">
+          <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             {regenerationError}
           </div>
         )}
