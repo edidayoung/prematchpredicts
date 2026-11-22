@@ -46,11 +46,14 @@ function DashboardLayout() {
     };
   }, []);
 
+  // Check auth IMMEDIATELY before any rendering
+  const authenticated = isAuthenticated();
+
   useEffect(() => {
-    if (!isAuthenticated()) {
+    if (!authenticated) {
       navigate({ to: "/login" });
     }
-  }, [navigate]);
+  }, [authenticated, navigate]);
 
   // Auto-close sidebar on mobile when route changes
   useEffect(() => {
@@ -81,7 +84,8 @@ function DashboardLayout() {
     return location.pathname.startsWith(path);
   };
 
-  if (!isAuthenticated()) {
+  // Show nothing while redirecting to login
+  if (!authenticated) {
     return null;
   }
 

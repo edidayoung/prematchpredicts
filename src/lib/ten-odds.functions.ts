@@ -129,6 +129,8 @@ export const getTodayTenOdds = createServerFn({ method: "GET" }).handler(async (
           slate_id: newSlate.id,
           home_team: c.home,
           away_team: c.away,
+          home_team_logo: c.homeLogoUrl,
+          away_team_logo: c.awayLogoUrl,
           league: c.league,
           kickoff: c.kickoff,
           market: c.market,

@@ -48,6 +48,8 @@ export type Database = {
           slate_id: string
           home_team: string
           away_team: string
+          home_team_logo: string | null
+          away_team_logo: string | null
           league: string
           kickoff: string | null
           market: string
@@ -62,6 +64,8 @@ export type Database = {
           slate_id: string
           home_team: string
           away_team: string
+          home_team_logo?: string | null
+          away_team_logo?: string | null
           league: string
           kickoff?: string | null
           market: string
@@ -76,6 +80,8 @@ export type Database = {
           slate_id?: string
           home_team?: string
           away_team?: string
+          home_team_logo?: string | null
+          away_team_logo?: string | null
           league?: string
           kickoff?: string | null
           market?: string
@@ -133,6 +139,8 @@ export type Database = {
           slate_id: string
           home_team: string
           away_team: string
+          home_team_logo: string | null
+          away_team_logo: string | null
           league: string
           kickoff: string
           market: string
@@ -151,6 +159,8 @@ export type Database = {
           slate_id: string
           home_team: string
           away_team: string
+          home_team_logo?: string | null
+          away_team_logo?: string | null
           league: string
           kickoff: string
           market: string
@@ -169,6 +179,8 @@ export type Database = {
           slate_id?: string
           home_team?: string
           away_team?: string
+          home_team_logo?: string | null
+          away_team_logo?: string | null
           league?: string
           kickoff?: string
           market?: string

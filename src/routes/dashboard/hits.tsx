@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PageLoader } from "@/components/ui/page-loader";
+import { TeamLogo } from "@/components/ui/team-logo";
 
 export const Route = createFileRoute("/dashboard/hits")({
   loader: async () => {
@@ -840,9 +841,13 @@ function AccCalendar({
                 <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground truncate">
-                        {index + 1}. {pick.home_team} vs {pick.away_team}
-                      </p>
+                      <div className="flex items-center gap-2 mb-1">
+                        <TeamLogo src={pick.home_team_logo} alt={pick.home_team} size="sm" />
+                        <p className="font-semibold text-foreground truncate">
+                          {index + 1}. {pick.home_team} vs {pick.away_team}
+                        </p>
+                        <TeamLogo src={pick.away_team_logo} alt={pick.away_team} size="sm" />
+                      </div>
                       <p className="text-muted-foreground text-xs">
                         {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
                       </p>
@@ -1161,9 +1166,13 @@ function TenOddsCalendar({
                 <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground truncate">
-                        {index + 1}. {pick.home_team} vs {pick.away_team}
-                      </p>
+                      <div className="flex items-center gap-2 mb-1">
+                        <TeamLogo src={pick.home_team_logo} alt={pick.home_team} size="sm" />
+                        <p className="font-semibold text-foreground truncate">
+                          {index + 1}. {pick.home_team} vs {pick.away_team}
+                        </p>
+                        <TeamLogo src={pick.away_team_logo} alt={pick.away_team} size="sm" />
+                      </div>
                       <p className="text-muted-foreground text-xs">
                         {pick.market}: {pick.selection} @ {Number(pick.odds).toFixed(2)}
                       </p>

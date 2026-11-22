@@ -16,6 +16,7 @@ import { PageLoader } from "@/components/ui/page-loader";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { format } from "date-fns";
+import { TeamLogo } from "@/components/ui/team-logo";
 
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
@@ -375,9 +376,13 @@ function AccCarousel({ picks }: { picks: any[] }) {
                   {confidence}%
                 </Badge>
               </div>
-              <h3 className="text-lg font-bold text-foreground">
-                {currentPick.home_team} <span className="text-muted-foreground">vs</span> {currentPick.away_team}
-              </h3>
+              <div className="flex items-center gap-3 mb-1">
+                <TeamLogo src={currentPick.home_team_logo} alt={currentPick.home_team} size="md" />
+                <h3 className="text-lg font-bold text-foreground">
+                  {currentPick.home_team} <span className="text-muted-foreground">vs</span> {currentPick.away_team}
+                </h3>
+                <TeamLogo src={currentPick.away_team_logo} alt={currentPick.away_team} size="md" />
+              </div>
               <p className="text-xs text-muted-foreground mt-1">
                 <Calendar className="inline h-3 w-3 mr-0.5" />
                 {format(new Date(currentPick.kickoff), "MMM dd • h:mm a")} • {currentPick.league}
@@ -496,9 +501,13 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
                   {confidence}%
                 </Badge>
               </div>
-              <h3 className="text-lg font-bold text-foreground">
-                {currentPick.home_team} <span className="text-muted-foreground">vs</span> {currentPick.away_team}
-              </h3>
+              <div className="flex items-center gap-3 mb-1">
+                <TeamLogo src={currentPick.home_team_logo} alt={currentPick.home_team} size="md" />
+                <h3 className="text-lg font-bold text-foreground">
+                  {currentPick.home_team} <span className="text-muted-foreground">vs</span> {currentPick.away_team}
+                </h3>
+                <TeamLogo src={currentPick.away_team_logo} alt={currentPick.away_team} size="md" />
+              </div>
               <p className="text-xs text-muted-foreground mt-1">
                 <Calendar className="inline h-3 w-3 mr-0.5" />
                 {format(new Date(currentPick.kickoff), "MMM dd • h:mm a")} • {currentPick.league}

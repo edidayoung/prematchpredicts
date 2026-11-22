@@ -27,6 +27,14 @@ type Message = {
 };
 
 export function PreQictChat() {
+  // Check authentication FIRST before any hooks
+  const isLoggedIn = isAuthenticated();
+  
+  // Early return BEFORE any hooks
+  if (!isLoggedIn) {
+    return null;
+  }
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -35,8 +43,6 @@ export function PreQictChat() {
   const inputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
   const [sessionId] = useState(() => `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
-
-  const isLoggedIn = isAuthenticated();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -47,10 +53,6 @@ export function PreQictChat() {
       inputRef.current.focus();
     }
   }, [isOpen]);
-
-  if (!isLoggedIn) {
-    return null;
-  }
 
   const handleSendMessage = async () => {
     const message = input.trim();

@@ -29,6 +29,8 @@ export type ExpertPickCandidate = {
   fixtureId: number;
   home: string;
   away: string;
+  homeLogoUrl?: string;
+  awayLogoUrl?: string;
   league: string;
   leagueId: number;
   kickoff: string;
@@ -186,15 +188,29 @@ async function fetchFootballMarkets(
     response?: Array<{
       fixture: { id: number; date: string; status: { short: string } };
       league: { id: number; name: string; country: string };
-      teams: { home: { name: string }; away: { name: string } };
+      teams: { 
+        home: { name: string; logo: string }; 
+        away: { name: string; logo: string } 
+      };
     }>;
   };
   
-  const fixtures = new Map<number, { home: string; away: string; league: string; leagueId: number; kickoff: string; status: string }>();
+  const fixtures = new Map<number, { 
+    home: string; 
+    away: string; 
+    homeLogo: string;
+    awayLogo: string;
+    league: string; 
+    leagueId: number; 
+    kickoff: string; 
+    status: string 
+  }>();
   for (const f of fixturesJson.response ?? []) {
     fixtures.set(f.fixture.id, {
       home: f.teams.home.name,
       away: f.teams.away.name,
+      homeLogo: f.teams.home.logo,
+      awayLogo: f.teams.away.logo,
       league: `${f.league.country} — ${f.league.name}`,
       leagueId: f.league.id,
       kickoff: f.fixture.date,
@@ -270,7 +286,7 @@ async function fetchFootballMarkets(
     const fixtureInfo = fixtures.get(item.fixture.id);
     if (!fixtureInfo) continue;
     
-    const { home, away, league, leagueId, kickoff, status } = fixtureInfo;
+    const { home, away, homeLogo, awayLogo, league, leagueId, kickoff, status } = fixtureInfo;
     if (isFixtureVoided(status)) {
       console.log(`[EXPERT_PICKS] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
       continue;
@@ -538,6 +554,8 @@ async function fetchFootballMarkets(
         fixtureId: item.fixture.id,
         home,
         away,
+        homeLogoUrl: homeLogo,
+        awayLogoUrl: awayLogo,
         league,
         leagueId,
         kickoff,

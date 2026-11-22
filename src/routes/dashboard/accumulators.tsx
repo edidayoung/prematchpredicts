@@ -9,6 +9,7 @@ import { format } from "date-fns";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useState } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
+import { TeamLogo } from "@/components/ui/team-logo";
 
 export const Route = createFileRoute("/dashboard/accumulators")({
   component: AccumulatorsPage,
@@ -214,9 +215,13 @@ function AccumulatorsPage() {
                           {confidence}% confidence
                         </Badge>
                       </div>
-                      <CardTitle className="text-lg mb-1">
-                        {pick.home_team} vs {pick.away_team}
-                      </CardTitle>
+                      <div className="flex items-center gap-3 mb-1">
+                        <TeamLogo src={pick.home_team_logo} alt={pick.home_team} size="md" />
+                        <CardTitle className="text-lg">
+                          {pick.home_team} <span className="text-muted-foreground">vs</span> {pick.away_team}
+                        </CardTitle>
+                        <TeamLogo src={pick.away_team_logo} alt={pick.away_team} size="md" />
+                      </div>
                       <CardDescription className="text-sm">
                         <Calendar className="inline h-3 w-3 mr-1" />
                         {format(new Date(pick.kickoff), "MMM dd, yyyy • h:mm a")} • {pick.league}
