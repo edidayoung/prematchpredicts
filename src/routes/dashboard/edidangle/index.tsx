@@ -10,7 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { AlertCircle, Info, Plus, TrendingUp, Calculator } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
-import { runEdidangleSimulation } from "@/lib/monte-carlo.functions";
 
 type EdidangleTracker = {
   id: string;
@@ -520,21 +519,32 @@ function EdidanglePage() {
                       setError("");
                       
                       try {
-                        // Call server function with real data
-                        const result = await runEdidangleSimulation({
-                          data: {
+                        // Call API (same pattern as Monte Carlo)
+                        const response = await fetch("/api/edidangle", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "edidangle_simulate",
                             mode: simMode,
                             levels: simLevels,
                             startingBankroll: bankrollNum,
                             winRateMode: simWinRateMode,
                             customWinRate: simWinRateMode === "custom" ? Number(simCustomWinRate) : undefined,
-                            // Platform mode uses default max streak of 5 (AI model constraint)
-                            // Custom mode uses user input
                             maxStreak: simWinRateMode === "platform" ? 5 : maxStreak,
                             days,
                             numPaths: 1000,
-                          }
+                          }),
                         });
+
+                        if (!response.ok) {
+                          throw new Error(`API error: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        
+                        if (!result.success) {
+                          throw new Error(result.error || "Simulation failed");
+                        }
 
                         setSimResults(result);
                       } catch (err) {

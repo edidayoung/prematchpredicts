@@ -56,33 +56,6 @@ export type MonteCarloResult = {
   maxDrawdownP90: number;
 };
 
-export type EdidangleSimInput = {
-  mode: "normal" | "turtle";
-  levels: 6 | 7 | 8;
-  startingBankroll: number;
-  winRateMode: "platform" | "custom";
-  customWinRate?: number;
-  maxStreak: number;
-  days: number;
-  numPaths?: number;
-};
-
-export type EdidangleSimResult = {
-  bestCase: number;
-  bestCaseROI: number;
-  avgCase: number;
-  avgCaseROI: number;
-  worstCase: number;
-  worstCaseROI: number;
-  bustRisk: number;
-  maxLevelReached: number;
-  baseStake: number;
-  winRate: number;
-  avgOdds: number;
-  days: number;
-  pathsRun: number;
-};
-
 /**
  * Fetch historical betting data since September 17, 2026 (frozen model)
  */

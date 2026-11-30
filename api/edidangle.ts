@@ -1329,6 +1329,155 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Simulation failed",
       });
     }
+  } else if (action === "edidangle_simulate") {
+    // EDIDANGLE SIMULATION
+    const { 
+      mode, 
+      levels, 
+      startingBankroll, 
+      winRateMode, 
+      customWinRate, 
+      maxStreak, 
+      days, 
+      numPaths = 1000 
+    } = req.body;
+
+    console.log(`[EDIDANGLE_SIM] Starting: ${mode} mode, ${levels} levels, ${days} days, ${numPaths} paths`);
+
+    try {
+      // Fetch historical data
+      const { data: picks, error } = await supabase
+        .from("daily_picks")
+        .select("status, odds")
+        .gte("pick_date", "2026-09-06")
+        .in("status", ["won", "lost", "push", "void"]);
+
+      if (error || !picks || picks.length === 0) {
+        console.error("[EDIDANGLE_SIM] Failed to fetch historical data:", error);
+        return res.status(500).json({ error: "Failed to fetch historical data" });
+      }
+
+      // Calculate actual win rate
+      const wins = picks.filter(p => p.status === "won").length;
+      const losses = picks.filter(p => p.status === "lost").length;
+      const decided = wins + losses;
+      const actualWinRate = decided > 0 ? (wins / decided) * 100 : 55;
+      const avgOdds = picks.reduce((sum, p) => sum + Number(p.odds), 0) / picks.length;
+
+      console.log(`[EDIDANGLE_SIM] Historical: ${picks.length} picks, ${actualWinRate.toFixed(1)}% win rate, ${avgOdds.toFixed(2)} avg odds`);
+
+      // Use platform or custom win rate
+      const winRate = winRateMode === "platform" ? actualWinRate : (customWinRate ?? 55);
+
+      // Multipliers for Edidangle levels
+      const MULTIPLIERS: Record<string, Record<number, number[]>> = {
+        normal: {
+          6: [1, 3, 7, 15, 31, 63],
+          7: [1, 3, 7, 15, 31, 63, 127],
+          8: [1, 3, 7, 15, 31, 63, 127, 255],
+        },
+        turtle: {
+          6: [1, 1.5, 2.5, 4, 6, 9],
+          7: [1, 1.5, 2.5, 4, 6, 9, 13],
+          8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+        },
+      };
+
+      const multipliers = MULTIPLIERS[mode][levels];
+      const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
+      const baseStake = Math.round(startingBankroll / multiplierSum);
+
+      const finalBankrolls: number[] = [];
+      const maxLevelsHit: number[] = [];
+      let bustedCount = 0;
+
+      // Run simulation paths
+      for (let path = 0; path < numPaths; path++) {
+        let bankroll = startingBankroll;
+        let currentLevel = 1;
+        let consecutiveLosses = 0;
+        let maxLevelReached = 1;
+        let busted = false;
+
+        for (let day = 0; day < days; day++) {
+          const stake = baseStake * multipliers[currentLevel - 1]!;
+
+          // Check bankruptcy
+          if (bankroll < stake) {
+            busted = true;
+            bustedCount++;
+            finalBankrolls.push(0);
+            break;
+          }
+
+          // Sample random historical pick for odds
+          const historicalPick = picks[Math.floor(Math.random() * picks.length)]!;
+          const odds = Number(historicalPick.odds);
+
+          // Simulate win/loss
+          const random = Math.random() * 100;
+          const won = random < winRate;
+
+          if (won) {
+            bankroll += stake * (odds - 1);
+            currentLevel = 1;
+            consecutiveLosses = 0;
+          } else {
+            consecutiveLosses++;
+
+            // Apply streak limiter
+            if (consecutiveLosses >= maxStreak) {
+              bankroll += stake * (odds - 1);
+              currentLevel = 1;
+              consecutiveLosses = 0;
+            } else {
+              bankroll -= stake;
+              currentLevel = Math.min(currentLevel + 1, levels);
+              maxLevelReached = Math.max(maxLevelReached, currentLevel);
+            }
+          }
+        }
+
+        if (!busted) {
+          finalBankrolls.push(bankroll);
+        }
+        maxLevelsHit.push(maxLevelReached);
+      }
+
+      // Calculate percentiles
+      finalBankrolls.sort((a, b) => a - b);
+      const p10 = finalBankrolls[Math.floor(numPaths * 0.1)] ?? 0;
+      const p50 = finalBankrolls[Math.floor(numPaths * 0.5)] ?? 0;
+      const p90 = finalBankrolls[Math.floor(numPaths * 0.9)] ?? 0;
+
+      const maxLevel = Math.max(...maxLevelsHit);
+      const bustRisk = (bustedCount / numPaths) * 100;
+
+      console.log(`[EDIDANGLE_SIM] ✅ Complete! Bust risk: ${bustRisk.toFixed(1)}%, Median: ₦${p50.toFixed(0)}`);
+
+      return res.status(200).json({
+        success: true,
+        bestCase: p90,
+        bestCaseROI: ((p90 - startingBankroll) / startingBankroll) * 100,
+        avgCase: p50,
+        avgCaseROI: ((p50 - startingBankroll) / startingBankroll) * 100,
+        worstCase: p10,
+        worstCaseROI: ((p10 - startingBankroll) / startingBankroll) * 100,
+        bustRisk,
+        maxLevelReached: maxLevel,
+        baseStake,
+        winRate,
+        avgOdds,
+        days,
+        pathsRun: numPaths,
+      });
+    } catch (error: any) {
+      console.error("[EDIDANGLE_SIM] Error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Simulation failed",
+      });
+    }
   } else if (action === "preqict") {
     // PREQICT CHAT
     const { message, history = [], sessionId } = req.body;
@@ -1885,6 +2034,6 @@ CRITICAL RULES:
       });
     }
   } else {
-    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', 'preqict', or 'preqict_feedback'" });
+    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', 'edidangle_simulate', 'preqict', or 'preqict_feedback'" });
   }
 }
