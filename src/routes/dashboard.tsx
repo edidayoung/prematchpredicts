@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { getBoard } from "@/lib/picks.functions";
 import { updateHeartbeat, cleanupSession } from "@/lib/session-tracker";
+import { LocationTimeBadge } from "@/components/site/location-time-badge";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
@@ -106,19 +107,11 @@ function DashboardLayout() {
         } lg:relative lg:translate-x-0`}
       >
         <div className="flex h-full flex-col overflow-hidden">
-          {/* Header with close button on mobile */}
-          <div className="flex h-20 shrink-0 items-center justify-between border-b border-border px-6">
-            <div className="flex-1 flex justify-center">
+          {/* Header with logo */}
+          <div className="flex h-20 shrink-0 items-center border-b border-border px-6">
+            <div className="flex-1 flex justify-start">
               <img src="/Logo.png" alt="PrematchPredicts" className="h-14 w-auto" />
             </div>
-            {isMobile && (
-              <button
-                onClick={() => setSidebarOpen(false)}
-                className="lg:hidden absolute right-6"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            )}
           </div>
 
           {/* Navigation - Scrollable */}
@@ -194,14 +187,17 @@ function DashboardLayout() {
       {/* Main Content */}
       <main className="flex flex-1 flex-col overflow-hidden">
         {/* Mobile header with hamburger */}
-        <div className="flex shrink-0 items-center gap-3 border-b border-border bg-card p-4 lg:hidden">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="rounded-lg p-2 hover:bg-secondary"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <img src="/Logo.png" alt="PrematchPredicts" className="h-6 w-auto" />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 lg:hidden">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-lg p-2 hover:bg-secondary flex-shrink-0"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <img src="/Logo.png" alt="PrematchPredicts" className="h-12 w-auto flex-shrink-0" />
+          </div>
+          <LocationTimeBadge />
         </div>
 
         {/* Page content - Scrollable with smooth transitions */}

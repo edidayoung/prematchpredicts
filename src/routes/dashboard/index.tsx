@@ -20,15 +20,17 @@ export const Route = createFileRoute("/dashboard/")({
       {/* Show header immediately */}
       <div className="mb-6 sm:mb-8">
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
-              Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'} 👋
+          <div className="w-full sm:w-auto">
+            <h1 className="text-base sm:text-2xl lg:text-3xl font-bold text-foreground flex items-center gap-2 mb-2">
+              <span>{new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'} 👋</span>
             </h1>
-            <p className="mt-2 text-sm text-muted-foreground sm:text-base">
+            <p className="text-sm text-muted-foreground sm:text-base">
               Here's your prediction overview. Keep winning!
             </p>
           </div>
-          <LocationTimeBadge />
+          <div className="hidden lg:block">
+            <LocationTimeBadge />
+          </div>
         </div>
       </div>
       {/* Loader for content */}
@@ -166,15 +168,17 @@ function OverviewPage() {
       {/* Header */}
       <div className="mb-6 sm:mb-8">
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
-              Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'} 👋
+          <div className="w-full sm:w-auto">
+            <h1 className="text-base sm:text-2xl lg:text-3xl font-bold text-foreground flex items-center gap-2 mb-2">
+              <span>{new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'} 👋</span>
             </h1>
-            <p className="mt-2 text-sm text-muted-foreground sm:text-base">
+            <p className="text-sm text-muted-foreground sm:text-base">
               Here's your prediction overview. Keep winning!
             </p>
           </div>
-          <LocationTimeBadge />
+          <div className="hidden lg:block">
+            <LocationTimeBadge />
+          </div>
         </div>
       </div>
 
