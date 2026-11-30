@@ -1015,24 +1015,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     
     // Level multipliers for calculating minimum bankroll
     const LEVEL_MULTIPLIERS = {
-      6: [1, 3, 7, 15, 31, 63],           // Sum: 120
-      7: [1, 3, 7, 15, 31, 63, 127],      // Sum: 247
-      8: [1, 3, 7, 15, 31, 63, 127, 255], // Sum: 502
+      normal: {
+        6: [1, 3, 7, 15, 31, 63],           // Sum: 120
+        7: [1, 3, 7, 15, 31, 63, 127],      // Sum: 247
+        8: [1, 3, 7, 15, 31, 63, 127, 255], // Sum: 502
+      },
+      turtle: {
+        6: [1, 1.5, 2.5, 4, 6, 9],          // Sum: 24
+        7: [1, 1.5, 2.5, 4, 6, 9, 13],      // Sum: 37
+        8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],  // Sum: 55
+      },
     };
 
-    const { name, startingBankroll, maxLevel = 6 } = req.body;
+    const { name, startingBankroll, maxLevel = 6, mode = "normal" } = req.body;
 
     if (!name || !startingBankroll) {
       return res.status(400).json({ error: "Missing name or startingBankroll" });
     }
 
     const selectedMaxLevel = Number(maxLevel);
+    const selectedMode = String(mode) as "normal" | "turtle";
     
     if (![6, 7, 8].includes(selectedMaxLevel)) {
       return res.status(400).json({ error: "maxLevel must be 6, 7, or 8" });
     }
 
-    const multipliers = LEVEL_MULTIPLIERS[selectedMaxLevel as 6 | 7 | 8];
+    if (!["normal", "turtle"].includes(selectedMode)) {
+      return res.status(400).json({ error: "mode must be 'normal' or 'turtle'" });
+    }
+
+    const multipliers = LEVEL_MULTIPLIERS[selectedMode][selectedMaxLevel as 6 | 7 | 8];
     const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
     const minBankroll = multiplierSum * MIN_BASE_STAKE;
 
@@ -1040,7 +1052,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (bankroll < minBankroll) {
       return res.status(400).json({
-        error: `Minimum bankroll for ${selectedMaxLevel} levels is ₦${minBankroll.toLocaleString()}`,
+        error: `Minimum bankroll for ${selectedMaxLevel} levels in ${selectedMode} mode is ₦${minBankroll.toLocaleString()}`,
       });
     }
 
@@ -1062,6 +1074,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           base_stake: baseStake,
           current_level: 1,
           max_level: selectedMaxLevel,
+          mode: selectedMode,
           is_active: true,
         })
         .select()
@@ -1069,7 +1082,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (error) throw error;
 
-      console.log(`[EDIDANGLE] ✅ Created tracker: ${name} (₦${bankroll} → Base ₦${baseStake}, Max Level ${selectedMaxLevel})`);
+      console.log(`[EDIDANGLE] ✅ Created tracker: ${name} (₦${bankroll} → Base ₦${baseStake}, Max Level ${selectedMaxLevel}, Mode: ${selectedMode})`);
 
       return res.status(200).json({
         success: true,

@@ -17,7 +17,7 @@ export const getRouter = () => {
   const router = createRouter({
     routeTree,
     context: { queryClient },
-    scrollRestoration: true,
+    scrollRestoration: false, // Disabled - we handle scroll manually per route
     defaultPreloadStaleTime: 0,
     // Use inline loader for route navigation (keeps sidebar visible)
     defaultPendingComponent: () => <PageLoader fullScreen={false} />,

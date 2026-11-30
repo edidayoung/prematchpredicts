@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type EdidangleTracker = {
@@ -19,6 +19,7 @@ type EdidangleTracker = {
   base_stake: number;
   current_level: number;
   max_level: number;
+  mode?: string;
   total_bets: number;
   wins: number;
   losses: number;
@@ -76,6 +77,10 @@ export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
       bets: bets as EdidangleBet[]
     };
   },
+  // Force scroll to top on route change
+  onEnter: () => {
+    window.scrollTo(0, 0);
+  },
 });
 
 function EdidangleDetailPage() {
@@ -83,9 +88,46 @@ function EdidangleDetailPage() {
   const navigate = useNavigate();
   const [projectionDays, setProjectionDays] = useState<string>("30");
 
-  // Dynamic levels based on max_level (6, 7, or 8)
-  const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63, 127, 255];
-  const levels = LEVEL_MULTIPLIERS.slice(0, tracker.max_level).map((mult, idx) => ({
+  // Force scroll to top - aggressive approach
+  useEffect(() => {
+    // Multiple attempts to ensure scroll happens
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    
+    // Also try after next paint
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    });
+    
+    // And one more after a tiny delay
+    setTimeout(() => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }, 10);
+  }, [tracker.id]);
+
+  // Dynamic levels based on max_level and mode
+  const LEVEL_MULTIPLIERS = {
+    normal: {
+      6: [1, 3, 7, 15, 31, 63],
+      7: [1, 3, 7, 15, 31, 63, 127],
+      8: [1, 3, 7, 15, 31, 63, 127, 255],
+    },
+    turtle: {
+      6: [1, 1.5, 2.5, 4, 6, 9],
+      7: [1, 1.5, 2.5, 4, 6, 9, 13],
+      8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+    },
+  };
+
+  const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
+  const multipliers = LEVEL_MULTIPLIERS[trackerMode][tracker.max_level as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6];
+  
+  const levels = multipliers.map((mult, idx) => ({
     level: idx + 1,
     multiplier: mult,
     stake: Math.round(tracker.base_stake * mult),
@@ -169,22 +211,41 @@ function EdidangleDetailPage() {
 
   return (
     <div className="container mx-auto py-4 px-4 sm:py-6 sm:px-6 lg:py-8 lg:px-8 space-y-6">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => navigate({ to: "/dashboard/edidangle" })}
-          className="gap-2"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold">{tracker.name}</h1>
-          <p className="text-muted-foreground">
-            Created {format(new Date(tracker.created_at), "PPP")}
-          </p>
+      {/* Header - Mobile Optimized */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Back + Title */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate({ to: "/dashboard/edidangle" })}
+              className="gap-2 flex-shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </Button>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold truncate">{tracker.name}</h1>
+              {tracker.mode === "turtle" && (
+                <span className="text-xl sm:text-2xl flex-shrink-0" title="Turtle Mode">🐢</span>
+              )}
+              {tracker.mode === "normal" && (
+                <span className="text-xl sm:text-2xl flex-shrink-0" title="Normal Mode">🔥</span>
+              )}
+            </div>
+          </div>
+          
+          {/* Right: Mode Badge */}
+          <Badge variant="outline" className="flex-shrink-0">
+            {tracker.mode === "turtle" ? "Turtle" : "Normal"}
+          </Badge>
         </div>
+        
+        {/* Meta info below */}
+        <p className="text-sm text-muted-foreground">
+          Created {format(new Date(tracker.created_at), "PPP")} • {tracker.max_level} Levels
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
@@ -328,10 +389,21 @@ function EdidangleDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Betting Levels</CardTitle>
-          <CardDescription>
-            Your {tracker.max_level} progressive stake levels based on ₦{tracker.base_stake.toLocaleString()} base
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                Betting Levels
+                {tracker.mode === "turtle" && <span className="text-xl">🐢</span>}
+                {tracker.mode === "normal" && <span className="text-xl">🔥</span>}
+              </CardTitle>
+              <CardDescription>
+                Your {tracker.max_level} {tracker.mode === "turtle" ? "smooth" : "progressive"} stake levels based on ₦{tracker.base_stake.toLocaleString()} base
+              </CardDescription>
+            </div>
+            <Badge variant="outline">
+              {tracker.mode === "turtle" ? "Turtle Mode" : "Normal Mode"}
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent>
           <div className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${tracker.max_level === 8 ? 'lg:grid-cols-4' : 'lg:grid-cols-6'}`}>
@@ -346,6 +418,7 @@ function EdidangleDetailPage() {
               >
                 <p className="text-sm font-medium text-muted-foreground mb-1">Level {level.level}</p>
                 <p className="text-lg font-bold">{formatCurrency(level.stake)}</p>
+                <p className="text-xs text-muted-foreground mt-1">×{level.multiplier}</p>
                 {level.level === tracker.current_level && (
                   <Badge variant="default" className="mt-2 text-xs">Current</Badge>
                 )}
