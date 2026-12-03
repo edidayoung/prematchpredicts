@@ -151,6 +151,9 @@ function EdidangleDetailPage() {
     const totalSettledBets = tracker.wins + tracker.losses; // Don't count voids
     
     if (totalSettledBets === 0) {
+      const totalStakeAcrossLevels = levels.reduce((sum, level) => sum + level.stake, 0);
+      const avgStake = Math.round(totalStakeAcrossLevels / levels.length);
+      
       return {
         days,
         expectedBets: days,
@@ -159,6 +162,7 @@ function EdidangleDetailPage() {
         expectedROI: 0,
         winRate: 0,
         avgOdds: 2.0,
+        avgStake,
         isLowSample: true,
       };
     }
@@ -384,7 +388,7 @@ function EdidangleDetailPage() {
 
           <div className="pt-2 border-t">
             <p className="text-xs text-muted-foreground">
-              <strong>Note:</strong> Projections assume 1 bet per day at average stake across all levels ({formatCurrency(avgStake)}). 
+              <strong>Note:</strong> Projections assume 1 bet per day at average stake across all levels ({formatCurrency(roiProjection.avgStake)}). 
               Actual results may vary based on winning/losing streaks and level progression.
             </p>
           </div>
