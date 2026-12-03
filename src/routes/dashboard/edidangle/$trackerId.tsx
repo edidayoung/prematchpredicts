@@ -151,8 +151,7 @@ function EdidangleDetailPage() {
     const totalSettledBets = tracker.wins + tracker.losses; // Don't count voids
     
     if (totalSettledBets === 0) {
-      const totalStakeAcrossLevels = levels.reduce((sum, level) => sum + level.stake, 0);
-      const avgStake = Math.round(totalStakeAcrossLevels / levels.length);
+      const avgStake = levels[1]?.stake || tracker.base_stake * 3;
       
       return {
         days,
@@ -164,6 +163,7 @@ function EdidangleDetailPage() {
         avgOdds: 2.0,
         avgStake,
         isLowSample: true,
+        projectionMethod: "level2-fallback",
       };
     }
 
@@ -176,9 +176,12 @@ function EdidangleDetailPage() {
       ? wonBets.reduce((sum, bet) => sum + bet.pick.odds, 0) / wonBets.length
       : 2.0; // Default fallback
 
-
-    const totalStakeAcrossLevels = levels.reduce((sum, level) => sum + level.stake, 0);
-    const avgStake = Math.round(totalStakeAcrossLevels / levels.length);
+    // Use ACTUAL historical average stake from bet history (most realistic)
+    // Falls back to Level 1 if no bets yet
+    const avgStake = bets.length > 0
+      ? Math.round(bets.reduce((sum, bet) => sum + bet.stake, 0) / bets.length)
+      : tracker.base_stake;
+    
     const expectedBets = days;
 
     // Expected profit per bet
@@ -199,8 +202,9 @@ function EdidangleDetailPage() {
       avgOdds,
       avgStake,
       isLowSample: totalSettledBets < 10,
+      projectionMethod: bets.length >= 10 ? "historical-average" : "partial-history",
     };
-  }, [projectionDays, tracker, bets]);
+  }, [projectionDays, tracker, bets, levels]);
 
   const getBetResultBadge = (result: string) => {
     switch (result) {
@@ -388,8 +392,14 @@ function EdidangleDetailPage() {
 
           <div className="pt-2 border-t">
             <p className="text-xs text-muted-foreground">
-              <strong>Note:</strong> Projections assume 1 bet per day at average stake across all levels ({formatCurrency(roiProjection.avgStake)}). 
-              Actual results may vary based on winning/losing streaks and level progression.
+              <strong>Note:</strong> Projections use {
+                roiProjection.projectionMethod === "historical-average" 
+                  ? "your actual average stake from past bets"
+                  : roiProjection.projectionMethod === "partial-history"
+                  ? `your average stake (${formatCurrency(roiProjection.avgStake)}) from ${bets.length} bets so far`
+                  : `Level 2 stake (${formatCurrency(roiProjection.avgStake)}) as baseline estimate`
+              } and assumes 1 bet per day. 
+              Actual results vary based on winning/losing streaks and level progression.
             </p>
           </div>
         </CardContent>
