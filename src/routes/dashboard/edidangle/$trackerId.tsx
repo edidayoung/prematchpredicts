@@ -118,14 +118,16 @@ function EdidangleDetailPage() {
       8: [1, 3, 7, 15, 31, 63, 127, 255],
     },
     turtle: {
-      6: [1, 1.5, 2.5, 4, 6, 9],
-      7: [1, 1.5, 2.5, 4, 6, 9, 13],
       8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+      9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+      10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
     },
   };
 
   const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
-  const multipliers = LEVEL_MULTIPLIERS[trackerMode][tracker.max_level as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6];
+  const multipliers = trackerMode === "normal"
+    ? LEVEL_MULTIPLIERS.normal[tracker.max_level as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6]
+    : LEVEL_MULTIPLIERS.turtle[tracker.max_level as 8 | 9 | 10] || LEVEL_MULTIPLIERS.turtle[8];
   
   const levels = multipliers.map((mult, idx) => ({
     level: idx + 1,
@@ -170,9 +172,10 @@ function EdidangleDetailPage() {
       ? wonBets.reduce((sum, bet) => sum + bet.pick.odds, 0) / wonBets.length
       : 2.0; // Default fallback
 
-    // Assumptions: 1 bet per day, average stake at Level 3 (midpoint)
+
+    const totalStakeAcrossLevels = levels.reduce((sum, level) => sum + level.stake, 0);
+    const avgStake = Math.round(totalStakeAcrossLevels / levels.length);
     const expectedBets = days;
-    const avgStake = tracker.base_stake * 7; // Level 3 stake
 
     // Expected profit per bet
     const expectedProfitPerBet = (winRate * avgStake * (avgOdds - 1)) - ((1 - winRate) * avgStake);
@@ -190,6 +193,7 @@ function EdidangleDetailPage() {
       expectedROI,
       winRate: winRate * 100,
       avgOdds,
+      avgStake,
       isLowSample: totalSettledBets < 10,
     };
   }, [projectionDays, tracker, bets]);
@@ -380,7 +384,7 @@ function EdidangleDetailPage() {
 
           <div className="pt-2 border-t">
             <p className="text-xs text-muted-foreground">
-              <strong>Note:</strong> Projections assume 1 bet per day at average Level 3 stake ({formatCurrency(tracker.base_stake * 7)}). 
+              <strong>Note:</strong> Projections assume 1 bet per day at average stake across all levels ({formatCurrency(avgStake)}). 
               Actual results may vary based on winning/losing streaks and level progression.
             </p>
           </div>

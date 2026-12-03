@@ -1021,13 +1021,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         8: [1, 3, 7, 15, 31, 63, 127, 255], // Sum: 502
       },
       turtle: {
-        6: [1, 1.5, 2.5, 4, 6, 9],          // Sum: 24
-        7: [1, 1.5, 2.5, 4, 6, 9, 13],      // Sum: 37
-        8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],  // Sum: 55
+        8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+        9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+        10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
       },
     };
 
-    const { name, startingBankroll, maxLevel = 6, mode = "normal" } = req.body;
+    const { name, startingBankroll, maxLevel, mode = "normal" } = req.body;
 
     if (!name || !startingBankroll) {
       return res.status(400).json({ error: "Missing name or startingBankroll" });
@@ -1036,15 +1036,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const selectedMaxLevel = Number(maxLevel);
     const selectedMode = String(mode) as "normal" | "turtle";
     
-    if (![6, 7, 8].includes(selectedMaxLevel)) {
-      return res.status(400).json({ error: "maxLevel must be 6, 7, or 8" });
+    // Validate maxLevel based on mode
+    if (selectedMode === "normal" && ![6, 7, 8].includes(selectedMaxLevel)) {
+      return res.status(400).json({ error: "maxLevel must be 6, 7, or 8 for normal mode" });
+    }
+    
+    if (selectedMode === "turtle" && ![8, 9, 10].includes(selectedMaxLevel)) {
+      return res.status(400).json({ error: "maxLevel must be 8, 9, or 10 for turtle mode" });
     }
 
     if (!["normal", "turtle"].includes(selectedMode)) {
       return res.status(400).json({ error: "mode must be 'normal' or 'turtle'" });
     }
 
-    const multipliers = LEVEL_MULTIPLIERS[selectedMode][selectedMaxLevel as 6 | 7 | 8];
+    const multipliers = selectedMode === "normal"
+      ? LEVEL_MULTIPLIERS.normal[selectedMaxLevel as 6 | 7 | 8]
+      : LEVEL_MULTIPLIERS.turtle[selectedMaxLevel as 8 | 9 | 10];
+    
+    if (!multipliers) {
+      return res.status(400).json({ error: `Invalid maxLevel ${selectedMaxLevel} for ${selectedMode} mode` });
+    }
+    
     const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
     const minBankroll = multiplierSum * MIN_BASE_STAKE;
 
@@ -1377,13 +1389,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           8: [1, 3, 7, 15, 31, 63, 127, 255],
         },
         turtle: {
-          6: [1, 1.5, 2.5, 4, 6, 9],
-          7: [1, 1.5, 2.5, 4, 6, 9, 13],
           8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+          9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+          10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
         },
       };
 
-      const multipliers = MULTIPLIERS[mode][levels];
+      const multipliers = mode === "normal"
+        ? MULTIPLIERS.normal[levels as 6 | 7 | 8]
+        : MULTIPLIERS.turtle[levels as 8 | 9 | 10];
+      
+      if (!multipliers) {
+        return res.status(400).json({ error: `Invalid levels ${levels} for ${mode} mode` });
+      }
+      
       const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
       const baseStake = Math.round(startingBankroll / multiplierSum);
 

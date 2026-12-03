@@ -50,14 +50,14 @@ function EdidanglePage() {
   const [name, setName] = useState("");
   const [bankroll, setBankroll] = useState("");
   const [mode, setMode] = useState<"normal" | "turtle">("normal");
-  const [maxLevel, setMaxLevel] = useState<6 | 7 | 8>(6);
+  const [maxLevel, setMaxLevel] = useState<number>(6);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
   // Simulator state
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [simMode, setSimMode] = useState<"normal" | "turtle">("normal");
-  const [simLevels, setSimLevels] = useState<6 | 7 | 8>(6);
+  const [simLevels, setSimLevels] = useState<number>(6);
   const [simBankroll, setSimBankroll] = useState("");
   const [simWinRateMode, setSimWinRateMode] = useState<"platform" | "custom">("platform");
   const [simCustomWinRate, setSimCustomWinRate] = useState("55");
@@ -73,13 +73,15 @@ function EdidanglePage() {
       8: [1, 3, 7, 15, 31, 63, 127, 255],
     },
     turtle: {
-      6: [1, 1.5, 2.5, 4, 6, 9],
-      7: [1, 1.5, 2.5, 4, 6, 9, 13],
       8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+      9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+      10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
     },
   };
 
-  const multipliers = LEVEL_MULTIPLIERS[mode][maxLevel];
+  const multipliers = mode === "normal"
+    ? LEVEL_MULTIPLIERS.normal[maxLevel as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6]
+    : LEVEL_MULTIPLIERS.turtle[maxLevel as 8 | 9 | 10] || LEVEL_MULTIPLIERS.turtle[8];
   const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
   const minBankroll = multiplierSum * 100; // Min base stake is ₦100
   
@@ -194,7 +196,10 @@ function EdidanglePage() {
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setSimMode("normal")}
+                      onClick={() => {
+                        setSimMode("normal");
+                        setSimLevels(6);
+                      }}
                       className={`relative p-3 rounded-xl border-2 transition-all ${
                         simMode === "normal"
                           ? "border-primary bg-primary/10 shadow-md"
@@ -218,7 +223,10 @@ function EdidanglePage() {
 
                     <button
                       type="button"
-                      onClick={() => setSimMode("turtle")}
+                      onClick={() => {
+                        setSimMode("turtle");
+                        setSimLevels(8);
+                      }}
                       className={`relative p-3 rounded-xl border-2 transition-all ${
                         simMode === "turtle"
                           ? "border-primary bg-primary/10 shadow-md"
@@ -247,7 +255,7 @@ function EdidanglePage() {
                   <div className="space-y-2">
                     <Label>Levels</Label>
                     <div className="grid grid-cols-3 gap-2">
-                      {([6, 7, 8] as const).map((level) => (
+                      {(simMode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => (
                         <button
                           key={level}
                           type="button"
@@ -585,7 +593,10 @@ function EdidanglePage() {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() => setMode("normal")}
+                    onClick={() => {
+                      setMode("normal");
+                      setMaxLevel(6);
+                    }}
                     className={`relative p-4 rounded-xl border-2 transition-all ${
                       mode === "normal"
                         ? "border-primary bg-primary/10 shadow-md"
@@ -612,7 +623,10 @@ function EdidanglePage() {
 
                   <button
                     type="button"
-                    onClick={() => setMode("turtle")}
+                    onClick={() => {
+                      setMode("turtle");
+                      setMaxLevel(8);
+                    }}
                     className={`relative p-4 rounded-xl border-2 transition-all ${
                       mode === "turtle"
                         ? "border-primary bg-primary/10 shadow-md"
@@ -655,8 +669,10 @@ function EdidanglePage() {
               <div className="space-y-2">
                 <Label htmlFor="maxLevel">Maximum Level</Label>
                 <div className="grid grid-cols-3 gap-3">
-                  {([6, 7, 8] as const).map((level) => {
-                    const levelMultipliers = LEVEL_MULTIPLIERS[mode][level];
+                  {(mode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => {
+                    const levelMultipliers = mode === "normal"
+                      ? LEVEL_MULTIPLIERS.normal[level as 6 | 7 | 8]
+                      : LEVEL_MULTIPLIERS.turtle[level as 8 | 9 | 10];
                     const levelSum = levelMultipliers.reduce((a, b) => a + b, 0);
                     const levelMin = levelSum * 100;
                     

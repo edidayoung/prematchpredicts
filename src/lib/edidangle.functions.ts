@@ -13,6 +13,8 @@ export type EdidangleTracker = {
   current_bankroll: number;
   base_stake: number;
   current_level: number;
+  max_level: number;
+  mode?: string;
   total_bets: number;
   wins: number;
   losses: number;
@@ -36,16 +38,41 @@ export type EdidangleBet = {
   settled_at: string | null;
 };
 
-const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63];
+const LEVEL_MULTIPLIERS = {
+  normal: {
+    6: [1, 3, 7, 15, 31, 63],
+    7: [1, 3, 7, 15, 31, 63, 127],
+    8: [1, 3, 7, 15, 31, 63, 127, 255],
+  },
+  turtle: {
+    8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+    9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+    10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
+  },
+};
 
 /**
  * Calculate stake for a specific level
  */
-export function calculateLevelStake(baseStake: number, level: number): number {
-  if (level < 1 || level > 6) {
-    throw new Error("Level must be between 1 and 6");
+export function calculateLevelStake(
+  baseStake: number, 
+  level: number, 
+  mode: "normal" | "turtle" = "normal", 
+  maxLevel: number = 6
+): number {
+  const multipliers = mode === "normal" 
+    ? LEVEL_MULTIPLIERS.normal[maxLevel as 6 | 7 | 8]
+    : LEVEL_MULTIPLIERS.turtle[maxLevel as 8 | 9 | 10];
+  
+  if (!multipliers) {
+    throw new Error(`Invalid maxLevel ${maxLevel} for ${mode} mode`);
   }
-  return baseStake * LEVEL_MULTIPLIERS[level - 1]!;
+  
+  if (level < 1 || level > maxLevel) {
+    throw new Error(`Level must be between 1 and ${maxLevel}`);
+  }
+  
+  return Math.round(baseStake * multipliers[level - 1]!);
 }
 
 /**
@@ -134,7 +161,15 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
     let applied = 0;
 
     for (const tracker of trackers as EdidangleTracker[]) {
-      const currentStake = calculateLevelStake(tracker.base_stake, tracker.current_level);
+      const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
+      const trackerMaxLevel = tracker.max_level || (trackerMode === "turtle" ? 8 : 6);
+      
+      const currentStake = calculateLevelStake(
+        tracker.base_stake, 
+        tracker.current_level, 
+        trackerMode, 
+        trackerMaxLevel
+      );
       
       let profit = 0;
       let newBankroll = tracker.current_bankroll;
@@ -150,7 +185,7 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
         // Loss: Lose stake and move to next level
         profit = -currentStake;
         newBankroll = tracker.current_bankroll - currentStake;
-        newLevel = Math.min(tracker.current_level + 1, 6);
+        newLevel = Math.min(tracker.current_level + 1, trackerMaxLevel);
       } else if (pickStatus === "push" || pickStatus === "void") {
         // Void: Money returned, stay at same level
         profit = 0;

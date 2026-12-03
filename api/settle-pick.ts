@@ -97,14 +97,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const pickOdds = Number(pick.odds);
 
         for (const tracker of edidangleTrackers) {
-          const LEVEL_MULTIPLIERS = [1, 3, 7, 15, 31, 63, 127, 255];
+          // Dynamic multipliers based on tracker mode and max_level
+          const LEVEL_MULTIPLIERS = {
+            normal: {
+              6: [1, 3, 7, 15, 31, 63],
+              7: [1, 3, 7, 15, 31, 63, 127],
+              8: [1, 3, 7, 15, 31, 63, 127, 255],
+            },
+            turtle: {
+              8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+              9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+              10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
+            },
+          };
+          
+          const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
+          const trackerMaxLevel = tracker.max_level || (trackerMode === "turtle" ? 8 : 6);
           const currentLevel = Number(tracker.current_level);
-          const maxLevel = Number(tracker.max_level || 6); // Default to 6 for old trackers
           const baseStake = Number(tracker.base_stake);
           const currentBankroll = Number(tracker.current_bankroll);
           
+          // Get correct multipliers for this tracker
+          const multipliers = trackerMode === "normal"
+            ? LEVEL_MULTIPLIERS.normal[trackerMaxLevel as 6 | 7 | 8]
+            : LEVEL_MULTIPLIERS.turtle[trackerMaxLevel as 8 | 9 | 10];
+          
+          if (!multipliers) {
+            console.error(`[EDIDANGLE] Invalid config: mode=${trackerMode}, maxLevel=${trackerMaxLevel}`);
+            continue;
+          }
+          
           // Calculate stake for current level
-          const stake = Math.round(baseStake * LEVEL_MULTIPLIERS[currentLevel - 1]);
+          const stake = Math.round(baseStake * multipliers[currentLevel - 1]);
           
           // Calculate profit/loss based on actual odds
           let betProfit = 0;
@@ -137,7 +161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (status === "won") {
             nextLevel = 1; // Reset to level 1
           } else if (status === "lost") {
-            nextLevel = Math.min(currentLevel + 1, maxLevel); // Advance to user's max level
+            nextLevel = Math.min(currentLevel + 1, trackerMaxLevel);
           } else if (status === "void" || status === "push") {
             nextLevel = currentLevel; // Stay at same level
           }
