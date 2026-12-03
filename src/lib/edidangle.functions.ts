@@ -1,5 +1,5 @@
 /**
- * Edidangle Strategy Functions
+ * Edidangle Strategy Functionss
  * Progressive doubling stake system for 2-odds daily picks
  */
 
