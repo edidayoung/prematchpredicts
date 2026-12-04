@@ -1361,6 +1361,109 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Failed to process withdrawal",
       });
     }
+  } else if (action === "toggle_compounding") {
+    // TOGGLE COMPOUNDING
+    const { trackerId, enabled } = req.body;
+
+    if (!trackerId || typeof enabled !== "boolean") {
+      return res.status(400).json({ error: "Missing trackerId or enabled flag" });
+    }
+
+    try {
+      // Fetch tracker
+      const { data: tracker, error: fetchError } = await supabase
+        .from("edidangle_trackers")
+        .select("*")
+        .eq("id", trackerId)
+        .single();
+
+      if (fetchError || !tracker) {
+        return res.status(404).json({ error: "Tracker not found" });
+      }
+
+      // Check if trying to turn OFF while locked
+      if (!enabled && tracker.compounding_enabled && tracker.compounding_enabled_at) {
+        const enabledAt = new Date(tracker.compounding_enabled_at);
+        const unlockAt = new Date(enabledAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+        const now = new Date();
+
+        if (now < unlockAt) {
+          const daysRemaining = Math.ceil((unlockAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+          return res.status(400).json({ 
+            error: `Compounding is locked for ${daysRemaining} more day${daysRemaining > 1 ? 's' : ''}` 
+          });
+        }
+      }
+
+      // Calculate multiplier sum for rebase if turning ON at Level 1
+      const LEVEL_MULTIPLIERS = {
+        normal: {
+          6: [1, 3, 7, 15, 31, 63],
+          7: [1, 3, 7, 15, 31, 63, 127],
+          8: [1, 3, 7, 15, 31, 63, 127, 255],
+        },
+        turtle: {
+          8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+          9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+          10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
+        },
+      };
+
+      const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
+      const multipliers = trackerMode === "normal"
+        ? LEVEL_MULTIPLIERS.normal[tracker.max_level as 6 | 7 | 8]
+        : LEVEL_MULTIPLIERS.turtle[tracker.max_level as 8 | 9 | 10];
+
+      if (!multipliers) {
+        return res.status(500).json({ error: "Invalid tracker configuration" });
+      }
+
+      const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+      let newBaseStake = tracker.base_stake;
+      let didRebase = false;
+
+      // If turning ON compounding AND at Level 1, recalculate immediately
+      if (enabled && tracker.current_level === 1) {
+        newBaseStake = Math.floor(tracker.current_bankroll / multiplierSum);
+        // Use max to prevent base from EVER going down
+        newBaseStake = Math.max(tracker.base_stake, newBaseStake);
+        didRebase = newBaseStake !== tracker.base_stake;
+      }
+
+      // Note: When turning OFF, base stake stays at current level (never decreases)
+
+      // Update tracker
+      const updateData: any = {
+        compounding_enabled: enabled,
+        compounding_enabled_at: enabled ? new Date().toISOString() : null,
+      };
+
+      if (didRebase) {
+        updateData.base_stake = newBaseStake;
+      }
+
+      const { error: updateError } = await supabase
+        .from("edidangle_trackers")
+        .update(updateData)
+        .eq("id", trackerId);
+
+      if (updateError) throw updateError;
+
+      console.log(`[EDIDANGLE] ✅ Compounding ${enabled ? 'enabled' : 'disabled'} for tracker ${trackerId}${didRebase ? ` (rebased to ₦${newBaseStake})` : ""}`);
+
+      return res.status(200).json({
+        success: true,
+        message: enabled ? "Compounding enabled" : "Compounding disabled",
+        newBaseStake: didRebase ? newBaseStake : tracker.base_stake,
+        wasRebased: didRebase,
+      });
+    } catch (error: any) {
+      console.error("[EDIDANGLE] Toggle compounding error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to toggle compounding",
+      });
+    }
   } else if (action === "montecarlo") {
     // MONTE CARLO SIMULATION
     const { numPaths = 10000, numFutureBets = 1000, stakeSize = 100 } = req.body;

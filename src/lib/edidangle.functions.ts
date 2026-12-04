@@ -223,6 +223,29 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
         settled_at: new Date().toISOString(),
       });
 
+      // Calculate new base stake if compounding is enabled and we won at Level 1
+      let newBaseStake = tracker.base_stake;
+      let didCompound = false;
+
+      if (pickStatus === "won" && tracker.current_level === 1 && tracker.compounding_enabled) {
+        // Get multipliers for this tracker
+        const multipliers = trackerMode === "normal"
+          ? LEVEL_MULTIPLIERS.normal[trackerMaxLevel as 6 | 7 | 8]
+          : LEVEL_MULTIPLIERS.turtle[trackerMaxLevel as 8 | 9 | 10];
+
+        if (multipliers) {
+          const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+          const theoreticalBase = Math.floor(newBankroll / multiplierSum);
+          
+          // Only increase base, never decrease
+          if (theoreticalBase > tracker.base_stake) {
+            newBaseStake = theoreticalBase;
+            didCompound = true;
+            console.log(`[APPLY_EDIDANGLE] 🔄 Compounding: ${tracker.name} base stake ₦${tracker.base_stake} → ₦${newBaseStake}`);
+          }
+        }
+      }
+
       // Update tracker
       const updates: any = {
         current_bankroll: newBankroll,
@@ -230,6 +253,10 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
         total_bets: tracker.total_bets + 1,
         total_profit: tracker.total_profit + profit,
       };
+
+      if (didCompound) {
+        updates.base_stake = newBaseStake;
+      }
 
       if (pickStatus === "won") {
         updates.wins = tracker.wins + 1;
@@ -244,7 +271,7 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
         .update(updates)
         .eq("id", tracker.id);
 
-      console.log(`[APPLY_EDIDANGLE] Applied to tracker ${tracker.name}: Level ${tracker.current_level} → ${newLevel}, Profit: ₦${profit}`);
+      console.log(`[APPLY_EDIDANGLE] Applied to tracker ${tracker.name}: Level ${tracker.current_level} → ${newLevel}, Profit: ₦${profit}${didCompound ? ` (Compounded to ₦${newBaseStake})` : ''}`);
       applied++;
     }
 

@@ -8,7 +8,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator, Wallet, Plus, Minus } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator, Wallet, Plus, Minus, ChevronDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import { useState, useMemo, useEffect } from "react";
@@ -84,10 +86,6 @@ export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
       bets: bets as EdidangleBet[]
     };
   },
-  // Force scroll to top on route change
-  onEnter: () => {
-    window.scrollTo(0, 0);
-  },
 });
 
 function EdidangleDetailPage() {
@@ -111,6 +109,13 @@ function EdidangleDetailPage() {
     message: string;
     newBase?: number;
   } | null>(null);
+
+  // Compounding state
+  const [compoundingProcessing, setCompoundingProcessing] = useState(false);
+  const [compoundingError, setCompoundingError] = useState("");
+
+  // ROI Projection visibility
+  const [roiExpanded, setRoiExpanded] = useState(false);
 
   // Force scroll to top - aggressive approach
   useEffect(() => {
@@ -163,6 +168,28 @@ function EdidangleDetailPage() {
   const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
   const minimumBankroll = tracker.base_stake * multiplierSum;
   const maxSafeWithdrawal = Math.max(0, tracker.current_bankroll - minimumBankroll);
+
+  // Calculate what base stake WOULD be if compounding were on
+  const theoreticalBase = Math.floor(tracker.current_bankroll / multiplierSum);
+
+  // Check if compounding is locked
+  const isCompoundingLocked = useMemo(() => {
+    if (!tracker.compounding_enabled || !tracker.compounding_enabled_at) {
+      return false;
+    }
+    const enabledAt = new Date(tracker.compounding_enabled_at);
+    const unlockAt = new Date(enabledAt.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days
+    return new Date() < unlockAt;
+  }, [tracker.compounding_enabled, tracker.compounding_enabled_at]);
+
+  // Calculate days remaining in lock
+  const daysRemainingInLock = useMemo(() => {
+    if (!isCompoundingLocked || !tracker.compounding_enabled_at) return 0;
+    const enabledAt = new Date(tracker.compounding_enabled_at);
+    const unlockAt = new Date(enabledAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const msRemaining = unlockAt.getTime() - new Date().getTime();
+    return Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+  }, [isCompoundingLocked, tracker.compounding_enabled_at]);
 
   const getWinRate = () => {
     if (tracker.total_bets === 0) return "0%";
@@ -373,6 +400,43 @@ function EdidangleDetailPage() {
       setWithdrawError(err instanceof Error ? err.message : "Failed to withdraw");
     } finally {
       setWithdrawProcessing(false);
+    }
+  };
+
+  const handleCompoundingToggle = async () => {
+    setCompoundingError("");
+
+    // If trying to turn OFF and it's locked, block it
+    if (tracker.compounding_enabled && isCompoundingLocked) {
+      setCompoundingError(`Compounding is locked for ${daysRemainingInLock} more day${daysRemainingInLock > 1 ? 's' : ''}. You must keep it enabled for 7 days after turning it on.`);
+      return;
+    }
+
+    const newState = !tracker.compounding_enabled;
+
+    setCompoundingProcessing(true);
+    try {
+      const response = await fetch("/api/edidangle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_compounding",
+          trackerId: tracker.id,
+          enabled: newState,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to toggle compounding");
+      }
+
+      window.location.reload(); // Reload to show updated tracker
+    } catch (err) {
+      setCompoundingError(err instanceof Error ? err.message : "Failed to toggle compounding");
+    } finally {
+      setCompoundingProcessing(false);
     }
   };
 
@@ -716,33 +780,169 @@ function EdidangleDetailPage() {
         </CardContent>
       </Card>
 
+      {/* Compounding Card */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Calculator className="w-5 h-5" />
-                ROI Projection
-              </CardTitle>
-              <CardDescription>
-                Expected returns based on your historical performance
-              </CardDescription>
-            </div>
-            <ToggleGroup 
-              type="single" 
-              value={projectionDays} 
-              onValueChange={(value) => value && setProjectionDays(value)}
-              className="gap-1"
-            >
-              <ToggleGroupItem value="14" size="sm">14d</ToggleGroupItem>
-              <ToggleGroupItem value="30" size="sm">30d</ToggleGroupItem>
-              <ToggleGroupItem value="90" size="sm">90d</ToggleGroupItem>
-              <ToggleGroupItem value="183" size="sm">183d</ToggleGroupItem>
-            </ToggleGroup>
-          </div>
+          <CardTitle className="flex items-center gap-2">
+            Compounding
+          </CardTitle>
+          <CardDescription>
+            Automatically increase your base stake as your bankroll grows
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {roiProjection.isLowSample && (
+          {compoundingError && (
+            <Alert variant="destructive">
+              <AlertDescription>{compoundingError}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <Label htmlFor="compounding-toggle" className="text-base font-semibold">
+                Compounding {tracker.compounding_enabled ? "ON" : "OFF"}
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                {tracker.compounding_enabled 
+                  ? "Base stake increases on wins at Level 1" 
+                  : "Base stake stays fixed at current amount"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {isCompoundingLocked && (
+                <span className="text-xs text-muted-foreground">
+                  🔒 {daysRemainingInLock}d
+                </span>
+              )}
+              <Switch
+                id="compounding-toggle"
+                checked={tracker.compounding_enabled}
+                onCheckedChange={handleCompoundingToggle}
+                disabled={compoundingProcessing || (tracker.compounding_enabled && isCompoundingLocked)}
+              />
+            </div>
+          </div>
+
+          {isCompoundingLocked && (
+            <Alert>
+              <Info className="h-4 w-4" />
+              <AlertDescription>
+                Compounding is locked for {daysRemainingInLock} more day{daysRemainingInLock > 1 ? 's' : ''}. 
+                You must keep it enabled for 7 days after turning it on.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="p-4 bg-muted rounded-lg space-y-3 relative">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs text-muted-foreground mb-1">Current Base Stake</p>
+                <p className="text-xl font-bold">{formatCurrency(tracker.base_stake)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground mb-1">Current Bankroll</p>
+                <p className="text-xl font-bold">{formatCurrency(tracker.current_bankroll)}</p>
+              </div>
+            </div>
+
+            {!tracker.compounding_enabled && theoreticalBase > tracker.base_stake && (
+              <div className="pt-3 border-t">
+                <p className="text-sm font-medium mb-2">If compounding were ON:</p>
+                <div className="space-y-1 text-sm">
+                  <p>Base Stake would be: <strong>{formatCurrency(theoreticalBase)}</strong></p>
+                  <p className="text-green-600">
+                    ↑ +{Math.round(((theoreticalBase - tracker.base_stake) / tracker.base_stake) * 100)}% higher stakes
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {tracker.compounding_enabled && tracker.current_level !== 1 && (
+              <Alert>
+                <Info className="h-4 w-4" />
+                <AlertDescription>
+                  Base stake will recalculate on your next win when you return to Level 1.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Info Icon - Bottom Right */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button className="absolute bottom-2 right-2 p-1.5 rounded-full hover:bg-background transition-colors">
+                  <Info className="h-4 w-4 text-primary" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent 
+                className="w-80 sm:w-96" 
+                align="end" 
+                alignOffset={-20}
+                side="top" 
+                sideOffset={8}
+              >
+                <div className="space-y-2">
+                  <h4 className="font-semibold text-sm">How it works:</h4>
+                  <ul className="text-xs space-y-1.5 text-muted-foreground">
+                    <li>• When you win at Level 1, base stake = max(current, bankroll ÷ {multiplierSum})</li>
+                    <li>• Base only increases, never decreases (protects you on losses)</li>
+                    <li>• All level stakes scale automatically with the new base</li>
+                    <li>• Works with deposits and withdrawals</li>
+                    <li>• Can turn ON anytime, but stays ON for minimum 7 days</li>
+                  </ul>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ROI Projection Toggle Panel */}
+      <div className="relative">
+        <button
+          onClick={() => setRoiExpanded(!roiExpanded)}
+          className="w-full py-3 px-4 bg-card border border-border rounded-lg transition-colors flex items-center justify-between group"
+        >
+          <div className="flex items-center gap-2">
+            <Calculator className="w-4 h-4 text-primary" />
+            <span className="font-semibold text-sm">ROI Projection</span>
+          </div>
+          <ChevronDown 
+            className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${
+              roiExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* ROI Projection Card (Collapsible) */}
+      {roiExpanded && (
+        <Card className="animate-in slide-in-from-top-2 duration-200">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Calculator className="w-5 h-5" />
+                  ROI Projection
+                </CardTitle>
+                <CardDescription>
+                  Expected returns based on your historical performance
+                </CardDescription>
+              </div>
+              <ToggleGroup 
+                type="single" 
+                value={projectionDays} 
+                onValueChange={(value) => value && setProjectionDays(value)}
+                className="gap-1"
+              >
+                <ToggleGroupItem value="14" size="sm">14d</ToggleGroupItem>
+                <ToggleGroupItem value="30" size="sm">30d</ToggleGroupItem>
+                <ToggleGroupItem value="90" size="sm">90d</ToggleGroupItem>
+                <ToggleGroupItem value="183" size="sm">183d</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {roiProjection.isLowSample && (
             <Alert>
               <Info className="h-4 w-4" />
               <AlertDescription>
@@ -795,6 +995,7 @@ function EdidangleDetailPage() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardHeader>
