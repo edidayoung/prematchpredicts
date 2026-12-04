@@ -20,6 +20,10 @@ export type EdidangleTracker = {
   losses: number;
   voids: number;
   total_profit: number;
+  total_deposits: number;
+  total_withdrawals: number;
+  compounding_enabled: boolean;
+  compounding_enabled_at: string | null;
   is_active: boolean;
   created_at: string;
 };
@@ -36,6 +40,19 @@ export type EdidangleBet = {
   bankroll_after: number | null;
   created_at: string;
   settled_at: string | null;
+};
+
+export type EdidangleTransaction = {
+  id: string;
+  tracker_id: string;
+  type: "deposit" | "withdrawal" | "rebase";
+  amount: number;
+  bankroll_before: number;
+  bankroll_after: number;
+  base_stake_before: number | null;
+  base_stake_after: number | null;
+  note: string | null;
+  created_at: string;
 };
 
 const LEVEL_MULTIPLIERS = {

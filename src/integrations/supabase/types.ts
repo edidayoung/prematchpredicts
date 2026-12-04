@@ -329,6 +329,10 @@ export type Database = {
           losses: number
           voids: number
           total_profit: number
+          total_deposits: number
+          total_withdrawals: number
+          compounding_enabled: boolean
+          compounding_enabled_at: string | null
           is_active: boolean
           created_at: string
           locked_at: string
@@ -346,6 +350,10 @@ export type Database = {
           losses?: number
           voids?: number
           total_profit?: number
+          total_deposits?: number
+          total_withdrawals?: number
+          compounding_enabled?: boolean
+          compounding_enabled_at?: string | null
           is_active?: boolean
           created_at?: string
           locked_at?: string
@@ -363,6 +371,10 @@ export type Database = {
           losses?: number
           voids?: number
           total_profit?: number
+          total_deposits?: number
+          total_withdrawals?: number
+          compounding_enabled?: boolean
+          compounding_enabled_at?: string | null
           is_active?: boolean
           created_at?: string
           locked_at?: string
@@ -420,6 +432,52 @@ export type Database = {
             foreignKeyName: "edidangle_bets_pick_id_fkey"
             columns: ["pick_id"]
             referencedRelation: "daily_picks"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      edidangle_transactions: {
+        Row: {
+          id: string
+          tracker_id: string
+          type: string
+          amount: number
+          bankroll_before: number
+          bankroll_after: number
+          base_stake_before: number | null
+          base_stake_after: number | null
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          tracker_id: string
+          type: string
+          amount: number
+          bankroll_before: number
+          bankroll_after: number
+          base_stake_before?: number | null
+          base_stake_after?: number | null
+          note?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          tracker_id?: string
+          type?: string
+          amount?: number
+          bankroll_before?: number
+          bankroll_after?: number
+          base_stake_before?: number | null
+          base_stake_after?: number | null
+          note?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edidangle_transactions_tracker_id_fkey"
+            columns: ["tracker_id"]
+            referencedRelation: "edidangle_trackers"
             referencedColumns: ["id"]
           }
         ]

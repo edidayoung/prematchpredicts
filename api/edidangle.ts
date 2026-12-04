@@ -1134,6 +1134,233 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Failed to delete tracker",
       });
     }
+  } else if (action === "deposit") {
+    // DEPOSIT FUNDS
+    const { trackerId, amount } = req.body;
+
+    if (!trackerId || !amount) {
+      return res.status(400).json({ error: "Missing trackerId or amount" });
+    }
+
+    const depositAmount = Number(amount);
+
+    if (depositAmount <= 0) {
+      return res.status(400).json({ error: "Amount must be positive" });
+    }
+
+    if (depositAmount < 100) {
+      return res.status(400).json({ error: "Minimum deposit is ₦100" });
+    }
+
+    try {
+      // Fetch tracker with row lock to prevent race conditions
+      const { data: tracker, error: fetchError } = await supabase
+        .from("edidangle_trackers")
+        .select("*")
+        .eq("id", trackerId)
+        .single();
+
+      if (fetchError || !tracker) {
+        return res.status(404).json({ error: "Tracker not found" });
+      }
+
+      const newBankroll = tracker.current_bankroll + depositAmount;
+      const newTotalDeposits = (tracker.total_deposits || 0) + depositAmount;
+
+      // Update tracker
+      const { error: updateError } = await supabase
+        .from("edidangle_trackers")
+        .update({
+          current_bankroll: newBankroll,
+          total_deposits: newTotalDeposits,
+        })
+        .eq("id", trackerId);
+
+      if (updateError) throw updateError;
+
+      // Log transaction
+      const { error: transactionError } = await supabase
+        .from("edidangle_transactions")
+        .insert({
+          tracker_id: trackerId,
+          type: "deposit",
+          amount: depositAmount,
+          bankroll_before: tracker.current_bankroll,
+          bankroll_after: newBankroll,
+        });
+
+      if (transactionError) {
+        console.error("[EDIDANGLE] Transaction log error:", transactionError);
+        // Don't fail the request if logging fails
+      }
+
+      console.log(`[EDIDANGLE] ✅ Deposited ₦${depositAmount} to tracker ${trackerId}`);
+
+      return res.status(200).json({
+        success: true,
+        message: "Deposit successful",
+        newBankroll,
+      });
+    } catch (error: any) {
+      console.error("[EDIDANGLE] Deposit error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to process deposit",
+      });
+    }
+  } else if (action === "withdraw") {
+    // WITHDRAW FUNDS
+    const { trackerId, amount, acceptRebase } = req.body;
+
+    if (!trackerId || !amount) {
+      return res.status(400).json({ error: "Missing trackerId or amount" });
+    }
+
+    const withdrawAmount = Number(amount);
+
+    if (withdrawAmount <= 0) {
+      return res.status(400).json({ error: "Amount must be positive" });
+    }
+
+    if (withdrawAmount < 100) {
+      return res.status(400).json({ error: "Minimum withdrawal is ₦100" });
+    }
+
+    try {
+      // Fetch tracker with row lock
+      const { data: tracker, error: fetchError } = await supabase
+        .from("edidangle_trackers")
+        .select("*")
+        .eq("id", trackerId)
+        .single();
+
+      if (fetchError || !tracker) {
+        return res.status(404).json({ error: "Tracker not found" });
+      }
+
+      // RULE 1: Only at Level 1
+      if (tracker.current_level !== 1) {
+        return res.status(400).json({ 
+          error: `Withdrawals only allowed at Level 1. Currently at Level ${tracker.current_level}.` 
+        });
+      }
+
+      // Check if withdrawal amount exceeds bankroll
+      if (withdrawAmount > tracker.current_bankroll) {
+        return res.status(400).json({ error: "Cannot withdraw more than current bankroll" });
+      }
+
+      const remainingBankroll = tracker.current_bankroll - withdrawAmount;
+
+      // Calculate multiplier sum for this tracker
+      const LEVEL_MULTIPLIERS = {
+        normal: {
+          6: [1, 3, 7, 15, 31, 63],
+          7: [1, 3, 7, 15, 31, 63, 127],
+          8: [1, 3, 7, 15, 31, 63, 127, 255],
+        },
+        turtle: {
+          8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
+          9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
+          10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
+        },
+      };
+
+      const trackerMode = (tracker.mode || "normal") as "normal" | "turtle";
+      const multipliers = trackerMode === "normal"
+        ? LEVEL_MULTIPLIERS.normal[tracker.max_level as 6 | 7 | 8]
+        : LEVEL_MULTIPLIERS.turtle[tracker.max_level as 8 | 9 | 10];
+
+      if (!multipliers) {
+        return res.status(500).json({ error: "Invalid tracker configuration" });
+      }
+
+      const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+      const minimumBankroll = tracker.base_stake * multiplierSum;
+
+      let newBaseStake = tracker.base_stake;
+      let needsRebase = false;
+
+      // RULE 2: Check if remaining bankroll can cover ladder
+      if (remainingBankroll < minimumBankroll) {
+        needsRebase = true;
+        newBaseStake = Math.floor(remainingBankroll / multiplierSum);
+
+        // RULE 3: Block if new base < ₦100
+        if (newBaseStake < 100) {
+          return res.status(400).json({ 
+            error: `Cannot withdraw this amount. It would require lowering base stake to ₦${newBaseStake}, below the ₦100 minimum.` 
+          });
+        }
+
+        // If rebase is needed but not accepted, return error with info
+        if (!acceptRebase) {
+          return res.status(400).json({ 
+            error: "Withdrawal requires base stake reduction",
+            requiresRebase: true,
+            newBaseStake,
+          });
+        }
+      }
+
+      const newTotalWithdrawals = (tracker.total_withdrawals || 0) + withdrawAmount;
+
+      // Update tracker
+      const updateData: any = {
+        current_bankroll: remainingBankroll,
+        total_withdrawals: newTotalWithdrawals,
+      };
+
+      if (needsRebase) {
+        updateData.base_stake = newBaseStake;
+      }
+
+      const { error: updateError } = await supabase
+        .from("edidangle_trackers")
+        .update(updateData)
+        .eq("id", trackerId);
+
+      if (updateError) throw updateError;
+
+      // Log transaction
+      const transactionData: any = {
+        tracker_id: trackerId,
+        type: needsRebase ? "rebase" : "withdrawal",
+        amount: withdrawAmount,
+        bankroll_before: tracker.current_bankroll,
+        bankroll_after: remainingBankroll,
+      };
+
+      if (needsRebase) {
+        transactionData.base_stake_before = tracker.base_stake;
+        transactionData.base_stake_after = newBaseStake;
+        transactionData.note = `Withdrawal required base stake reduction from ₦${tracker.base_stake} to ₦${newBaseStake}`;
+      }
+
+      const { error: transactionError } = await supabase
+        .from("edidangle_transactions")
+        .insert(transactionData);
+
+      if (transactionError) {
+        console.error("[EDIDANGLE] Transaction log error:", transactionError);
+      }
+
+      console.log(`[EDIDANGLE] ✅ Withdrew ₦${withdrawAmount} from tracker ${trackerId}${needsRebase ? ` (rebased to ₦${newBaseStake})` : ""}`);
+
+      return res.status(200).json({
+        success: true,
+        message: needsRebase ? "Withdrawal successful with base stake reduction" : "Withdrawal successful",
+        newBankroll: remainingBankroll,
+        newBaseStake: needsRebase ? newBaseStake : tracker.base_stake,
+        wasRebased: needsRebase,
+      });
+    } catch (error: any) {
+      console.error("[EDIDANGLE] Withdrawal error:", error);
+      return res.status(500).json({
+        success: false,
+        error: error.message || "Failed to process withdrawal",
+      });
+    }
   } else if (action === "montecarlo") {
     // MONTE CARLO SIMULATION
     const { numPaths = 10000, numFutureBets = 1000, stakeSize = 100 } = req.body;

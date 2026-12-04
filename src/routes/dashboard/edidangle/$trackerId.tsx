@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Info, TrendingUp, TrendingDown, ArrowLeft, Calculator, Wallet, Plus, Minus } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import { useState, useMemo, useEffect } from "react";
@@ -25,6 +28,10 @@ type EdidangleTracker = {
   losses: number;
   voids: number;
   total_profit: number;
+  total_deposits: number;
+  total_withdrawals: number;
+  compounding_enabled: boolean;
+  compounding_enabled_at: string | null;
   is_active: boolean;
   created_at: string;
 };
@@ -87,6 +94,23 @@ function EdidangleDetailPage() {
   const { tracker, bets } = Route.useLoaderData();
   const navigate = useNavigate();
   const [projectionDays, setProjectionDays] = useState<string>("30");
+  
+  // Deposit/Withdrawal state
+  const [depositDialogOpen, setDepositDialogOpen] = useState(false);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositProcessing, setDepositProcessing] = useState(false);
+  const [depositError, setDepositError] = useState("");
+
+  // Withdrawal state
+  const [withdrawDialogOpen, setWithdrawDialogOpen] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawProcessing, setWithdrawProcessing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
+  const [withdrawWarning, setWithdrawWarning] = useState<{
+    type: "rebase" | "block";
+    message: string;
+    newBase?: number;
+  } | null>(null);
 
   // Force scroll to top - aggressive approach
   useEffect(() => {
@@ -134,6 +158,11 @@ function EdidangleDetailPage() {
     multiplier: mult,
     stake: Math.round(tracker.base_stake * mult),
   }));
+
+  // Calculate minimum bankroll needed to maintain current base stake
+  const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+  const minimumBankroll = tracker.base_stake * multiplierSum;
+  const maxSafeWithdrawal = Math.max(0, tracker.current_bankroll - minimumBankroll);
 
   const getWinRate = () => {
     if (tracker.total_bets === 0) return "0%";
@@ -218,6 +247,132 @@ function EdidangleDetailPage() {
         return <Badge variant="outline">Push</Badge>;
       default:
         return <Badge variant="secondary">Pending</Badge>;
+    }
+  };
+
+  const handleDeposit = async () => {
+    setDepositError("");
+    const amount = Number(depositAmount);
+
+    if (!depositAmount || amount <= 0) {
+      setDepositError("Please enter a valid amount");
+      return;
+    }
+
+    if (amount < 100) {
+      setDepositError("Minimum deposit is ₦100");
+      return;
+    }
+
+    setDepositProcessing(true);
+    try {
+      const response = await fetch("/api/edidangle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "deposit",
+          trackerId: tracker.id,
+          amount,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to deposit");
+      }
+
+      setDepositDialogOpen(false);
+      setDepositAmount("");
+      window.location.reload(); // Reload to show updated tracker
+    } catch (err) {
+      setDepositError(err instanceof Error ? err.message : "Failed to deposit");
+    } finally {
+      setDepositProcessing(false);
+    }
+  };
+
+  // Validate withdrawal amount and show warnings
+  const validateWithdrawal = (amount: number) => {
+    setWithdrawWarning(null);
+    
+    if (amount <= 0) return;
+
+    const remainingBankroll = tracker.current_bankroll - amount;
+    
+    // Check if remaining bankroll can cover the full ladder
+    if (remainingBankroll < minimumBankroll) {
+      // Calculate what the new base would need to be
+      const newBase = Math.floor(remainingBankroll / multiplierSum);
+      
+      if (newBase < 100) {
+        // Would go below minimum - block it
+        setWithdrawWarning({
+          type: "block",
+          message: `Cannot withdraw this amount. It would require lowering your base stake to ₦${newBase}, which is below the minimum of ₦100.`,
+        });
+      } else {
+        // Show rebase option
+        setWithdrawWarning({
+          type: "rebase",
+          message: `Withdrawing ₦${amount.toLocaleString()} will lower your base stake from ₦${tracker.base_stake.toLocaleString()} to ₦${newBase.toLocaleString()}. All level stakes will be reduced proportionally.`,
+          newBase,
+        });
+      }
+    }
+  };
+
+  const handleWithdraw = async (acceptRebase: boolean = false) => {
+    setWithdrawError("");
+    const amount = Number(withdrawAmount);
+
+    if (!withdrawAmount || amount <= 0) {
+      setWithdrawError("Please enter a valid amount");
+      return;
+    }
+
+    if (amount < 100) {
+      setWithdrawError("Minimum withdrawal is ₦100");
+      return;
+    }
+
+    if (amount > tracker.current_bankroll) {
+      setWithdrawError("Cannot withdraw more than current bankroll");
+      return;
+    }
+
+    // If there's a blocking warning, don't proceed
+    if (withdrawWarning?.type === "block" && !acceptRebase) {
+      return;
+    }
+
+    setWithdrawProcessing(true);
+    try {
+      const response = await fetch("/api/edidangle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "withdraw",
+          trackerId: tracker.id,
+          amount,
+          acceptRebase,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to withdraw");
+      }
+
+      setWithdrawDialogOpen(false);
+      setWithdrawAmount("");
+      setWithdrawWarning(null);
+      window.location.reload(); // Reload to show updated tracker
+    } catch (err) {
+      setWithdrawError(err instanceof Error ? err.message : "Failed to withdraw");
+    } finally {
+      setWithdrawProcessing(false);
     }
   };
 
@@ -324,6 +479,242 @@ function EdidangleDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Manage Funds Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Wallet className="w-5 h-5" />
+            Manage Funds
+          </CardTitle>
+          <CardDescription>
+            Add or withdraw money from this tracker
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <Dialog open={depositDialogOpen} onOpenChange={setDepositDialogOpen}>
+              <Button 
+                variant="default" 
+                className="w-full"
+                onClick={() => setDepositDialogOpen(true)}
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Deposit
+              </Button>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Deposit Funds</DialogTitle>
+                  <DialogDescription>
+                    Add money to your tracker's bankroll
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4 py-4">
+                  {depositError && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{depositError}</AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label htmlFor="depositAmount">Amount (₦)</Label>
+                    <Input
+                      id="depositAmount"
+                      type="number"
+                      min="100"
+                      step="100"
+                      placeholder="e.g., 5000"
+                      value={depositAmount}
+                      onChange={(e) => setDepositAmount(e.target.value)}
+                      disabled={depositProcessing}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Minimum: ₦100
+                    </p>
+                  </div>
+
+                  <div className="p-3 bg-muted rounded-lg space-y-1 text-sm">
+                    <p><strong>Current Bankroll:</strong> {formatCurrency(tracker.current_bankroll)}</p>
+                    {depositAmount && Number(depositAmount) > 0 && (
+                      <p><strong>New Bankroll:</strong> {formatCurrency(tracker.current_bankroll + Number(depositAmount))}</p>
+                    )}
+                  </div>
+
+                  {!tracker.compounding_enabled && depositAmount && Number(depositAmount) > 0 && (
+                    <Alert>
+                      <Info className="h-4 w-4" />
+                      <AlertDescription>
+                        💡 Your base stake will not change. Consider turning on compounding to use your full bankroll.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDepositDialogOpen(false);
+                      setDepositAmount("");
+                      setDepositError("");
+                    }}
+                    disabled={depositProcessing}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleDeposit}
+                    disabled={depositProcessing || !depositAmount || Number(depositAmount) <= 0}
+                  >
+                    {depositProcessing ? "Processing..." : "Confirm Deposit"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={withdrawDialogOpen} onOpenChange={setWithdrawDialogOpen}>
+              <Button 
+                variant="outline" 
+                className="w-full"
+                onClick={() => setWithdrawDialogOpen(true)}
+                disabled={tracker.current_level !== 1}
+              >
+                <Minus className="w-4 h-4 mr-2" />
+                Withdraw
+              </Button>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Withdraw Funds</DialogTitle>
+                  <DialogDescription>
+                    Remove money from your tracker's bankroll
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4 py-4">
+                  {/* Level Check Warning */}
+                  {tracker.current_level !== 1 && (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        ❌ Withdrawals are only allowed at Level 1. You're currently at Level {tracker.current_level}.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {withdrawError && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{withdrawError}</AlertDescription>
+                    </Alert>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label htmlFor="withdrawAmount">Amount (₦)</Label>
+                    <Input
+                      id="withdrawAmount"
+                      type="number"
+                      min="100"
+                      max={tracker.current_bankroll}
+                      step="100"
+                      placeholder="e.g., 2000"
+                      value={withdrawAmount}
+                      onChange={(e) => {
+                        setWithdrawAmount(e.target.value);
+                        validateWithdrawal(Number(e.target.value));
+                      }}
+                      disabled={withdrawProcessing || tracker.current_level !== 1}
+                    />
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Available: {formatCurrency(tracker.current_bankroll)}</span>
+                      {maxSafeWithdrawal > 0 && (
+                        <button
+                          type="button"
+                          className="text-primary hover:underline"
+                          onClick={() => {
+                            setWithdrawAmount(maxSafeWithdrawal.toString());
+                            validateWithdrawal(maxSafeWithdrawal);
+                          }}
+                        >
+                          Max safe: {formatCurrency(maxSafeWithdrawal)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-muted rounded-lg space-y-1 text-sm">
+                    <p><strong>Current Bankroll:</strong> {formatCurrency(tracker.current_bankroll)}</p>
+                    <p><strong>Current Base Stake:</strong> {formatCurrency(tracker.base_stake)}</p>
+                    <p><strong>Minimum Bankroll Needed:</strong> {formatCurrency(minimumBankroll)}</p>
+                    {withdrawAmount && Number(withdrawAmount) > 0 && (
+                      <>
+                        <p className="pt-2 border-t"><strong>After Withdrawal:</strong></p>
+                        <p>New Bankroll: {formatCurrency(tracker.current_bankroll - Number(withdrawAmount))}</p>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Rebase Warning */}
+                  {withdrawWarning?.type === "rebase" && (
+                    <Alert>
+                      <Info className="h-4 w-4" />
+                      <AlertDescription>
+                        <div className="space-y-2">
+                          <p className="font-semibold">⚠️ Base Stake Will Be Lowered</p>
+                          <p className="text-sm">{withdrawWarning.message}</p>
+                          <div className="text-xs text-muted-foreground">
+                            New stakes: 
+                            {multipliers.slice(0, 3).map((mult, i) => (
+                              <span key={i}> L{i+1}: {formatCurrency(Math.round((withdrawWarning.newBase || 0) * mult))}</span>
+                            ))}...
+                          </div>
+                        </div>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {/* Block Warning */}
+                  {withdrawWarning?.type === "block" && (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        {withdrawWarning.message}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setWithdrawDialogOpen(false);
+                      setWithdrawAmount("");
+                      setWithdrawError("");
+                      setWithdrawWarning(null);
+                    }}
+                    disabled={withdrawProcessing}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={() => handleWithdraw(withdrawWarning?.type === "rebase")}
+                    disabled={
+                      withdrawProcessing || 
+                      !withdrawAmount || 
+                      Number(withdrawAmount) <= 0 ||
+                      tracker.current_level !== 1 ||
+                      withdrawWarning?.type === "block"
+                    }
+                    variant={withdrawWarning?.type === "rebase" ? "destructive" : "default"}
+                  >
+                    {withdrawProcessing ? "Processing..." : 
+                     withdrawWarning?.type === "rebase" ? "Accept & Lower Base" : 
+                     "Confirm Withdrawal"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
