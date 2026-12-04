@@ -59,6 +59,19 @@ type EdidangleBet = {
   };
 };
 
+type EdidangleTransaction = {
+  id: string;
+  tracker_id: string;
+  type: "deposit" | "withdrawal" | "rebase";
+  amount: number;
+  bankroll_before: number;
+  bankroll_after: number;
+  base_stake_before: number | null;
+  base_stake_after: number | null;
+  note: string | null;
+  created_at: string;
+};
+
 export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
   component: EdidangleDetailPage,
   loader: async ({ params }) => {
@@ -81,15 +94,24 @@ export const Route = createFileRoute("/dashboard/edidangle/$trackerId")({
 
     if (betsError) throw betsError;
 
+    const { data: transactions, error: transactionsError } = await supabase
+      .from("edidangle_transactions")
+      .select("*")
+      .eq("tracker_id", params.trackerId)
+      .order("created_at", { ascending: false });
+
+    if (transactionsError) throw transactionsError;
+
     return { 
       tracker: tracker as EdidangleTracker,
-      bets: bets as EdidangleBet[]
+      bets: bets as EdidangleBet[],
+      transactions: transactions as EdidangleTransaction[]
     };
   },
 });
 
 function EdidangleDetailPage() {
-  const { tracker, bets } = Route.useLoaderData();
+  const { tracker, bets, transactions } = Route.useLoaderData();
   const navigate = useNavigate();
   const [projectionDays, setProjectionDays] = useState<string>("30");
   
@@ -116,6 +138,9 @@ function EdidangleDetailPage() {
 
   // ROI Projection visibility
   const [roiExpanded, setRoiExpanded] = useState(false);
+
+  // History view toggle (bets or transactions)
+  const [historyView, setHistoryView] = useState<"bets" | "transactions">("bets");
 
   // Force scroll to top - aggressive approach
   useEffect(() => {
@@ -883,7 +908,6 @@ function EdidangleDetailPage() {
                 <div className="space-y-2">
                   <h4 className="font-semibold text-sm">How it works:</h4>
                   <ul className="text-xs space-y-1.5 text-muted-foreground">
-                    <li>• When you win at Level 1, base stake = max(current, bankroll ÷ {multiplierSum})</li>
                     <li>• Base only increases, never decreases (protects you on losses)</li>
                     <li>• All level stakes scale automatically with the new base</li>
                     <li>• Works with deposits and withdrawals</li>
@@ -1040,55 +1064,150 @@ function EdidangleDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Bet History</CardTitle>
-          <CardDescription>{tracker.total_bets} total bets placed</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>History</CardTitle>
+              <CardDescription>
+                {historyView === "bets" 
+                  ? `${tracker.total_bets} total bets placed`
+                  : `${transactions.length} transactions`
+                }
+              </CardDescription>
+            </div>
+            
+            {/* Toggle between Bet History and Transaction History */}
+            <ToggleGroup 
+              type="single" 
+              value={historyView} 
+              onValueChange={(value) => value && setHistoryView(value as "bets" | "transactions")}
+              className="gap-1"
+            >
+              <ToggleGroupItem value="bets" size="sm">Bets</ToggleGroupItem>
+              <ToggleGroupItem value="transactions" size="sm">Transactions</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </CardHeader>
         <CardContent>
-          {bets.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              No bets yet. Waiting for 2.0 odds picks to be settled.
-            </div>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Match</TableHead>
-                    <TableHead>Selection</TableHead>
-                    <TableHead>Level</TableHead>
-                    <TableHead>Stake</TableHead>
-                    <TableHead>Result</TableHead>
-                    <TableHead>Profit</TableHead>
-                    <TableHead>Bankroll</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {bets.map((bet) => (
-                    <TableRow key={bet.id}>
-                      <TableCell className="text-sm">
-                        {format(new Date(bet.pick.pick_date), "MMM d, yyyy")}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {bet.pick.home_team} vs {bet.pick.away_team}
-                      </TableCell>
-                      <TableCell className="text-sm">{bet.pick.selection}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">Level {bet.level}</Badge>
-                      </TableCell>
-                      <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
-                      <TableCell>{getBetResultBadge(bet.result)}</TableCell>
-                      <TableCell className={`font-mono ${
-                        bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
-                      }`}>
-                        {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
-                      </TableCell>
-                      <TableCell className="font-mono">{formatCurrency(bet.bankroll_after)}</TableCell>
+          {historyView === "bets" ? (
+            // BET HISTORY VIEW
+            bets.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No bets yet. Waiting for picks to be settled.
+              </div>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Match</TableHead>
+                      <TableHead>Selection</TableHead>
+                      <TableHead>Level</TableHead>
+                      <TableHead>Stake</TableHead>
+                      <TableHead>Result</TableHead>
+                      <TableHead>Profit</TableHead>
+                      <TableHead>Bankroll</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {bets.map((bet) => (
+                      <TableRow key={bet.id}>
+                        <TableCell className="text-sm">
+                          {format(new Date(bet.pick.pick_date), "MMM d, yyyy")}
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          {bet.pick.home_team} vs {bet.pick.away_team}
+                        </TableCell>
+                        <TableCell className="text-sm">{bet.pick.selection}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">Level {bet.level}</Badge>
+                        </TableCell>
+                        <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
+                        <TableCell>{getBetResultBadge(bet.result)}</TableCell>
+                        <TableCell className={`font-mono ${
+                          bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                        }`}>
+                          {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                        </TableCell>
+                        <TableCell className="font-mono">{formatCurrency(bet.bankroll_after)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )
+          ) : (
+            // TRANSACTION HISTORY VIEW
+            transactions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No transactions yet. Deposits and withdrawals will appear here.
+              </div>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Bankroll Before</TableHead>
+                      <TableHead>Bankroll After</TableHead>
+                      <TableHead>Base Stake Change</TableHead>
+                      <TableHead>Note</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transactions.map((txn) => (
+                      <TableRow key={txn.id}>
+                        <TableCell className="text-sm">
+                          {format(new Date(txn.created_at), "MMM d, yyyy h:mm a")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant="outline"
+                            className={
+                              txn.type === "deposit" ? "bg-green-50 text-green-700 border-green-200" :
+                              txn.type === "withdrawal" ? "bg-red-50 text-red-700 border-red-200" :
+                              "bg-blue-50 text-blue-700 border-blue-200"
+                            }
+                          >
+                            {txn.type === "deposit" ? "Deposit" :
+                             txn.type === "withdrawal" ? "Withdrawal" :
+                             "Rebase"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className={`font-mono font-medium ${
+                          txn.type === "deposit" ? "text-green-600" :
+                          txn.type === "withdrawal" ? "text-red-600" :
+                          ""
+                        }`}>
+                          {txn.type === "deposit" ? "+" : txn.type === "withdrawal" ? "-" : ""}
+                          {formatCurrency(txn.amount)}
+                        </TableCell>
+                        <TableCell className="font-mono">{formatCurrency(txn.bankroll_before)}</TableCell>
+                        <TableCell className="font-mono">{formatCurrency(txn.bankroll_after)}</TableCell>
+                        <TableCell className="font-mono text-sm">
+                          {txn.base_stake_before && txn.base_stake_after ? (
+                            txn.base_stake_before !== txn.base_stake_after ? (
+                              <span className={txn.base_stake_after > txn.base_stake_before ? "text-green-600" : "text-red-600"}>
+                                {formatCurrency(txn.base_stake_before)} → {formatCurrency(txn.base_stake_after)}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">No change</span>
+                            )
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground max-w-xs truncate">
+                          {txn.note || "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )
           )}
         </CardContent>
       </Card>
