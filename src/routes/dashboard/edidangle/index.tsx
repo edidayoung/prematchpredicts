@@ -179,7 +179,7 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
+            <DialogContent className="max-w-[95vw] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Calculator className="w-5 h-5" />
@@ -193,9 +193,9 @@ function EdidanglePage() {
               <div className="space-y-6">
                 {/* Error Messages */}
                 {(error || dateRangeError) && (
-                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300 min-w-0">
                     <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-                    <span>{error || dateRangeError}</span>
+                    <span className="min-w-0">{error || dateRangeError}</span>
                   </div>
                 )}
 
@@ -338,27 +338,25 @@ function EdidanglePage() {
                         />
                       </PopoverContent>
                     </Popover>
-                    <p className="text-xs text-muted-foreground">Select start and end dates</p>
+                    <p className="text-xs text-muted-foreground">
+                      {dateRange.from && dateRange.to ? (
+                        <>
+                          {Math.ceil((dateRange.to.getTime() - dateRange.from.getTime()) / (1000 * 60 * 60 * 24))} days
+                        </>
+                      ) : (
+                        "Select start and end dates"
+                      )}
+                    </p>
                   </div>
                 </div>
 
                 {/* Results - Bet History Table */}
                 {simResults && (
-                  <div className="space-y-4">
+                  <div className="space-y-4 min-w-0">
                     {/* Date Adjustment Warning */}
                     {simResults.wasAdjusted && simResults.adjustmentMessage && (
-                      <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-3">
-                        <div className="flex gap-2">
-                          <div className="flex-shrink-0 mt-0.5">
-                            <svg className="h-4 w-4 text-blue-600 dark:text-blue-400" fill="currentColor" viewBox="0 0 20 20">
-                              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                            </svg>
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-blue-800 dark:text-blue-300">Date Range Adjusted</p>
-                            <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5">{simResults.adjustmentMessage}</p>
-                          </div>
-                        </div>
+                      <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1">
+                        {simResults.adjustmentMessage}
                       </div>
                     )}
 
@@ -372,31 +370,31 @@ function EdidanglePage() {
                     </div>
 
                     {/* Summary Stats */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                      <div className="p-3 rounded-lg border bg-card">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 min-w-0">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Starting</div>
-                        <div className="text-lg font-bold">{formatCurrency(simResults.startingBankroll)}</div>
+                        <div className="text-lg font-bold truncate">{formatCurrency(simResults.startingBankroll)}</div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Final</div>
-                        <div className={`text-lg font-bold ${
+                        <div className={`text-lg font-bold truncate ${
                           simResults.finalBankroll >= simResults.startingBankroll ? "text-green-600" : "text-red-600"
                         }`}>
                           {formatCurrency(simResults.finalBankroll)}
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Profit/Loss</div>
-                        <div className={`text-lg font-bold ${
+                        <div className={`text-lg font-bold truncate ${
                           simResults.totalProfit >= 0 ? "text-green-600" : "text-red-600"
                         }`}>
                           {simResults.totalProfit > 0 ? "+" : ""}{formatCurrency(simResults.totalProfit)}
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Win Rate</div>
                         <div className="text-lg font-bold">
                           {simResults.winRate.toFixed(1)}%
@@ -408,58 +406,60 @@ function EdidanglePage() {
                     </div>
 
                     {/* Bet History - Exact same structure as tracker detail page */}
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="font-semibold mb-2">Bet-by-Bet History</h4>
                       {simResults.bets.length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground">
                           No bets in this simulation
                         </div>
                       ) : (
-                        <div className="rounded-md border">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Match</TableHead>
-                                <TableHead>Selection</TableHead>
-                                <TableHead>Level</TableHead>
-                                <TableHead>Stake</TableHead>
-                                <TableHead>Odds</TableHead>
-                                <TableHead>Result</TableHead>
-                                <TableHead>Profit</TableHead>
-                                <TableHead>Bankroll</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {simResults.bets.map((bet: any, idx: number) => (
-                                <TableRow key={idx}>
-                                  <TableCell className="text-sm">
-                                    {format(new Date(bet.date), "MMM d, yyyy")}
-                                  </TableCell>
-                                  <TableCell className="font-medium">
-                                    {bet.homeTeam} vs {bet.awayTeam}
-                                  </TableCell>
-                                  <TableCell className="text-sm">{bet.selection}</TableCell>
-                                  <TableCell>
-                                    <Badge variant="outline">Level {bet.level}</Badge>
-                                  </TableCell>
-                                  <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
-                                  <TableCell className="font-mono">{bet.odds.toFixed(2)}</TableCell>
-                                  <TableCell>
-                                    {bet.result === "won" && <Badge variant="default" className="bg-green-500">Won</Badge>}
-                                    {bet.result === "lost" && <Badge variant="destructive">Lost</Badge>}
-                                    {bet.result === "void" && <Badge variant="outline">Void</Badge>}
-                                  </TableCell>
-                                  <TableCell className={`font-mono ${
-                                    bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
-                                  }`}>
-                                    {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
-                                  </TableCell>
-                                  <TableCell className="font-mono">{formatCurrency(bet.bankrollAfter)}</TableCell>
+                        <div className="overflow-x-auto -mx-2 px-2">
+                          <div className="rounded-md border inline-block min-w-full">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead className="hidden sm:table-cell text-xs whitespace-nowrap">Date</TableHead>
+                                  <TableHead className="text-xs">Match</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Selection</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Level</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Stake</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Odds</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Result</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Profit</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Bankroll</TableHead>
                                 </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
+                              </TableHeader>
+                              <TableBody>
+                                {simResults.bets.map((bet: any, idx: number) => (
+                                  <TableRow key={idx}>
+                                    <TableCell className="hidden sm:table-cell text-xs py-2 whitespace-nowrap">
+                                      {format(new Date(bet.date), "MMM d")}
+                                    </TableCell>
+                                    <TableCell className="text-xs py-2 max-w-[120px] truncate">
+                                      {bet.homeTeam} vs {bet.awayTeam}
+                                    </TableCell>
+                                    <TableCell className="text-xs py-2">{bet.selection}</TableCell>
+                                    <TableCell className="py-2 whitespace-nowrap">
+                                      <Badge variant="outline" className="text-xs whitespace-nowrap">Lv {bet.level}</Badge>
+                                    </TableCell>
+                                    <TableCell className="font-mono text-xs py-2 whitespace-nowrap">{formatCurrency(bet.stake)}</TableCell>
+                                    <TableCell className="font-mono text-xs py-2 whitespace-nowrap">{bet.odds.toFixed(2)}</TableCell>
+                                    <TableCell className="py-2 whitespace-nowrap">
+                                      {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs whitespace-nowrap">Won</Badge>}
+                                      {bet.result === "lost" && <Badge variant="destructive" className="text-xs whitespace-nowrap">Lost</Badge>}
+                                      {bet.result === "void" && <Badge variant="outline" className="text-xs whitespace-nowrap">Void</Badge>}
+                                    </TableCell>
+                                    <TableCell className={`font-mono text-xs py-2 whitespace-nowrap ${
+                                      bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                    }`}>
+                                      {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                    </TableCell>
+                                    <TableCell className="font-mono text-xs py-2 whitespace-nowrap">{formatCurrency(bet.bankrollAfter)}</TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
                         </div>
                       )}
                     </div>
