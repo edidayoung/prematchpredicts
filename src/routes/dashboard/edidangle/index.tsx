@@ -67,7 +67,6 @@ function EdidanglePage() {
   const [simMode, setSimMode] = useState<"normal" | "turtle">("normal");
   const [simLevels, setSimLevels] = useState<number>(6);
   const [simBankroll, setSimBankroll] = useState("");
-  const [simCompounding, setSimCompounding] = useState(false);
   const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
     from: undefined,
     to: undefined,
@@ -351,31 +350,8 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                {/* Compounding Toggle */}
-                <div className="flex items-center justify-between p-4 rounded-lg border bg-card">
-                  <div className="space-y-0.5">
-                    <Label className="text-base font-medium">Compounding</Label>
-                    <p className="text-xs text-muted-foreground">
-                      Increase base stake after each win
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSimCompounding(!simCompounding)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      simCompounding ? "bg-primary" : "bg-muted"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        simCompounding ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* Run Simulation Button */}
-                <div className="flex justify-end gap-3 pt-4 border-t">
+                {/* Run Button - Moved up here */}
+                <div className="flex justify-end gap-3 pt-2">
                   <Button 
                     variant="outline" 
                     onClick={() => {
@@ -421,7 +397,7 @@ function EdidanglePage() {
                         const startDate = format(dateRange.from, "yyyy-MM-dd");
                         const endDate = format(dateRange.to, "yyyy-MM-dd");
 
-                        // Call API endpoint
+                        // Call NEW API endpoint
                         const response = await fetch("/api/edidangle", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
@@ -430,7 +406,6 @@ function EdidanglePage() {
                             mode: simMode,
                             levels: simLevels,
                             startingBankroll: bankrollNum,
-                            compounding: simCompounding,
                             startDate,
                             endDate,
                           }),
@@ -474,7 +449,7 @@ function EdidanglePage() {
                   <div className="space-y-4 min-w-0">
                     {/* Date Adjustment Warning */}
                     {simResults.wasAdjusted && simResults.adjustmentMessage && (
-                      <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1 min-w-0">
+                      <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1">
                         {simResults.adjustmentMessage}
                       </div>
                     )}
@@ -533,42 +508,42 @@ function EdidanglePage() {
                         </div>
                       ) : (
                         <>
-                          {/* Mobile Card Layout - Single scrollable card */}
-                          <div className="block sm:hidden rounded-lg border bg-card overflow-hidden">
-                            <div className="overflow-x-auto">
-                              <div className="min-w-[600px]">
-                                {/* Header Row */}
-                                <div className="grid grid-cols-[1fr,80px,80px,80px,90px] gap-2 p-3 border-b bg-muted/50 text-xs font-medium">
-                                  <div>Match</div>
-                                  <div className="text-center">Stake</div>
-                                  <div className="text-center">Result</div>
-                                  <div className="text-right">Profit</div>
-                                  <div className="text-right">Bankroll</div>
+                          {/* Mobile Card Layout */}
+                          <div className="block sm:hidden space-y-2">
+                            {simResults.bets.map((bet: any, idx: number) => (
+                              <div key={idx} className="rounded-lg border p-3 space-y-2 bg-card">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="font-medium text-sm truncate flex-1 min-w-0">
+                                    {bet.homeTeam} vs {bet.awayTeam}
+                                  </div>
+                                  <div className="flex-shrink-0">
+                                    {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs">Won</Badge>}
+                                    {bet.result === "lost" && <Badge variant="destructive" className="text-xs">Lost</Badge>}
+                                    {bet.result === "void" && <Badge variant="outline" className="text-xs">Void</Badge>}
+                                  </div>
                                 </div>
-                                {/* Bet Rows */}
-                                <div className="divide-y">
-                                  {simResults.bets.map((bet: any, idx: number) => (
-                                    <div key={idx} className="grid grid-cols-[1fr,80px,80px,80px,90px] gap-2 p-3 text-xs items-center">
-                                      <div className="truncate font-medium">
-                                        {bet.homeTeam} vs {bet.awayTeam}
-                                      </div>
-                                      <div className="font-mono text-center">{formatCurrency(bet.stake)}</div>
-                                      <div className="flex justify-center">
-                                        {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs">Won</Badge>}
-                                        {bet.result === "lost" && <Badge variant="destructive" className="text-xs">Lost</Badge>}
-                                        {bet.result === "void" && <Badge variant="outline" className="text-xs">Void</Badge>}
-                                      </div>
-                                      <div className={`font-mono text-right ${
-                                        bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
-                                      }`}>
-                                        {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
-                                      </div>
-                                      <div className="font-mono text-right">{formatCurrency(bet.bankrollAfter)}</div>
-                                    </div>
-                                  ))}
+                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                                  <div className="text-muted-foreground">Level:</div>
+                                  <div className="font-medium">Level {bet.level}</div>
+                                  
+                                  <div className="text-muted-foreground">Stake:</div>
+                                  <div className="font-mono">{formatCurrency(bet.stake)}</div>
+                                  
+                                  <div className="text-muted-foreground">Odds:</div>
+                                  <div className="font-mono">{bet.odds.toFixed(2)}</div>
+                                  
+                                  <div className="text-muted-foreground">Profit:</div>
+                                  <div className={`font-mono ${
+                                    bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                  }`}>
+                                    {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                  </div>
+                                  
+                                  <div className="text-muted-foreground">Bankroll:</div>
+                                  <div className="font-mono">{formatCurrency(bet.bankrollAfter)}</div>
                                 </div>
                               </div>
-                            </div>
+                            ))}
                           </div>
 
                           {/* Desktop Table - hidden on mobile */}
@@ -627,7 +602,6 @@ function EdidanglePage() {
                     <div className="text-xs text-muted-foreground pt-2 border-t space-y-1">
                       <p>• Mode: {simResults.mode === "normal" ? "Normal 🔥" : "Turtle 🐢"} ({simResults.levels} levels)</p>
                       <p>• Base Stake: {formatCurrency(simResults.baseStake)}</p>
-                      <p>• Compounding: {simResults.compounding ? "Enabled ✓" : "Disabled"}</p>
                       <p>• Date Range: {new Date(simResults.startDate).toLocaleDateString()} - {new Date(simResults.endDate).toLocaleDateString()}</p>
                       <p>• Uses real platform picks with actual historical results</p>
                     </div>
