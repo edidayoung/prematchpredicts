@@ -67,6 +67,7 @@ function EdidanglePage() {
   const [simMode, setSimMode] = useState<"normal" | "turtle">("normal");
   const [simLevels, setSimLevels] = useState<number>(6);
   const [simBankroll, setSimBankroll] = useState("");
+  const [simCompounding, setSimCompounding] = useState(false);
   const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
     from: undefined,
     to: undefined,
@@ -179,45 +180,45 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 sm:rounded-2xl">
+            <DialogContent className="max-w-[95vw] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                  <Calculator className="w-5 h-5 flex-shrink-0" />
-                  <span className="truncate">Edidangle Simulator - Real Platform Data</span>
+                <DialogTitle className="flex items-center gap-2">
+                  <Calculator className="w-5 h-5" />
+                  Edidangle Simulator - Real Platform Data
                 </DialogTitle>
-                <DialogDescription className="text-xs sm:text-sm">
+                <DialogDescription>
                   Simulate using actual historical picks and results from the platform
                 </DialogDescription>
               </DialogHeader>
               
-              <div className="space-y-6 min-w-0 w-full">
+              <div className="space-y-6">
                 {/* Error Messages */}
                 {(error || dateRangeError) && (
-                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300 min-w-0">
+                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300">
                     <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-                    <span className="min-w-0">{error || dateRangeError}</span>
+                    <span>{error || dateRangeError}</span>
                   </div>
                 )}
 
                 {/* Mode Selection */}
-                <div className="space-y-3 min-w-0">
+                <div className="space-y-3">
                   <Label className="text-base font-semibold">Strategy Mode</Label>
-                  <div className="grid grid-cols-2 gap-3 min-w-0">
+                  <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => {
                         setSimMode("normal");
                         setSimLevels(6);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
+                      className={`relative p-3 rounded-xl border-2 transition-all ${
                         simMode === "normal"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xl flex-shrink-0">🔥</span>
-                        <span className="font-bold truncate">Normal</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl">🔥</span>
+                        <span className="font-bold">Normal</span>
                       </div>
                       {simMode === "normal" && (
                         <div className="absolute top-2 right-2">
@@ -236,15 +237,15 @@ function EdidanglePage() {
                         setSimMode("turtle");
                         setSimLevels(8);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
+                      className={`relative p-3 rounded-xl border-2 transition-all ${
                         simMode === "turtle"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xl flex-shrink-0">🐢</span>
-                        <span className="font-bold truncate">Turtle</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl">🐢</span>
+                        <span className="font-bold">Turtle</span>
                       </div>
                       {simMode === "turtle" && (
                         <div className="absolute top-2 right-2">
@@ -259,11 +260,11 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Levels */}
-                  <div className="space-y-2 min-w-0">
+                  <div className="space-y-2">
                     <Label>Levels</Label>
-                    <div className="grid grid-cols-3 gap-2 min-w-0">
+                    <div className="grid grid-cols-3 gap-2">
                       {(simMode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => (
                         <button
                           key={level}
@@ -282,7 +283,7 @@ function EdidanglePage() {
                   </div>
 
                   {/* Starting Bankroll */}
-                  <div className="space-y-2 min-w-0">
+                  <div className="space-y-2">
                     <Label htmlFor="simBankroll">Starting Bankroll (₦)</Label>
                     <Input
                       id="simBankroll"
@@ -293,13 +294,13 @@ function EdidanglePage() {
                       placeholder="e.g., 50,000"
                       value={simBankroll}
                       onChange={(e) => setSimBankroll(e.target.value)}
-                      className="h-10 w-full"
+                      className="h-10"
                     />
                     <p className="text-xs text-muted-foreground">Min: ₦1,000</p>
                   </div>
 
                   {/* Date Range Selection */}
-                  <div className="space-y-2 min-w-0">
+                  <div className="space-y-2">
                     <Label>Time Period</Label>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -310,7 +311,7 @@ function EdidanglePage() {
                           }`}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
-                          <span className="break-words min-w-0">
+                          <span className="break-words">
                             {dateRange.from ? (
                               dateRange.to ? (
                                 <>
@@ -350,9 +351,127 @@ function EdidanglePage() {
                   </div>
                 </div>
 
+                {/* Compounding Toggle */}
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-card">
+                  <div className="space-y-0.5">
+                    <Label className="text-base font-medium">Compounding</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Increase base stake after each win
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSimCompounding(!simCompounding)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      simCompounding ? "bg-primary" : "bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        simCompounding ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Run Simulation Button */}
+                <div className="flex justify-end gap-3 pt-4 border-t">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => {
+                      setSimulatorOpen(false);
+                      setSimResults(null);
+                      setDateRangeError("");
+                    }}
+                    disabled={simulating}
+                  >
+                    Close
+                  </Button>
+                  <Button 
+                    onClick={async () => {
+                      // Validate inputs
+                      const bankrollNum = Number(simBankroll);
+
+                      if (!simBankroll || bankrollNum < 1000) {
+                        setError("Please enter a bankroll of at least ₦1,000");
+                        return;
+                      }
+
+                      if (bankrollNum > 100000000) {
+                        setError("Maximum bankroll is ₦100,000,000");
+                        return;
+                      }
+
+                      if (!dateRange.from || !dateRange.to) {
+                        setDateRangeError("Please select both start and end dates");
+                        return;
+                      }
+
+                      if (dateRange.from >= dateRange.to) {
+                        setDateRangeError("Start date must be before end date");
+                        return;
+                      }
+
+                      setSimulating(true);
+                      setError("");
+                      setDateRangeError("");
+                      
+                      try {
+                        // Format dates for API
+                        const startDate = format(dateRange.from, "yyyy-MM-dd");
+                        const endDate = format(dateRange.to, "yyyy-MM-dd");
+
+                        // Call API endpoint
+                        const response = await fetch("/api/edidangle", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "simulate_real_data",
+                            mode: simMode,
+                            levels: simLevels,
+                            startingBankroll: bankrollNum,
+                            compounding: simCompounding,
+                            startDate,
+                            endDate,
+                          }),
+                        });
+
+                        if (!response.ok) {
+                          const errorData = await response.json();
+                          throw new Error(errorData.error || `API error: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        
+                        if (!result.success) {
+                          throw new Error(result.error || "Simulation failed");
+                        }
+
+                        setSimResults(result);
+                      } catch (err) {
+                        console.error("Simulation error:", err);
+                        if (err instanceof Error) {
+                          if (err.message.includes("No data available")) {
+                            setDateRangeError(err.message);
+                          } else {
+                            setError(err.message);
+                          }
+                        } else {
+                          setError("Simulation failed. Please try again or adjust your parameters.");
+                        }
+                      } finally {
+                        setSimulating(false);
+                      }
+                    }}
+                    disabled={simulating || !simBankroll || !dateRange.from || !dateRange.to}
+                  >
+                    {simulating ? "Simulating..." : "Run Simulation"}
+                  </Button>
+                </div>
+
                 {/* Results - Bet History Table */}
                 {simResults && (
-                  <div className="space-y-4 min-w-0">
+                  <div className="space-y-4">
                     {/* Date Adjustment Warning */}
                     {simResults.wasAdjusted && simResults.adjustmentMessage && (
                       <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1">
@@ -370,13 +489,13 @@ function EdidanglePage() {
                     </div>
 
                     {/* Summary Stats */}
-                    <div className="grid grid-cols-2 gap-3 min-w-0">
-                      <div className="p-3 rounded-lg border bg-card min-w-0">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 rounded-lg border bg-card">
                         <div className="text-xs text-muted-foreground mb-1">Starting</div>
                         <div className="text-base sm:text-lg font-bold truncate">{formatCurrency(simResults.startingBankroll)}</div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card min-w-0">
+                      <div className="p-3 rounded-lg border bg-card">
                         <div className="text-xs text-muted-foreground mb-1">Final</div>
                         <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.finalBankroll >= simResults.startingBankroll ? "text-green-600" : "text-red-600"
@@ -385,7 +504,7 @@ function EdidanglePage() {
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card min-w-0">
+                      <div className="p-3 rounded-lg border bg-card">
                         <div className="text-xs text-muted-foreground mb-1">Profit/Loss</div>
                         <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.totalProfit >= 0 ? "text-green-600" : "text-red-600"
@@ -394,7 +513,7 @@ function EdidanglePage() {
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card min-w-0">
+                      <div className="p-3 rounded-lg border bg-card">
                         <div className="text-xs text-muted-foreground mb-1">Win Rate</div>
                         <div className="text-base sm:text-lg font-bold">
                           {simResults.winRate.toFixed(1)}%
@@ -406,7 +525,7 @@ function EdidanglePage() {
                     </div>
 
                     {/* Bet History - Exact same structure as tracker detail page */}
-                    <div className="min-w-0">
+                    <div>
                       <h4 className="font-semibold mb-2">Bet-by-Bet History</h4>
                       {simResults.bets.length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground">
@@ -414,42 +533,42 @@ function EdidanglePage() {
                         </div>
                       ) : (
                         <>
-                          {/* Mobile Card Layout */}
-                          <div className="block sm:hidden space-y-2">
-                            {simResults.bets.map((bet: any, idx: number) => (
-                              <div key={idx} className="rounded-lg border p-3 space-y-2 bg-card">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="font-medium text-sm truncate flex-1 min-w-0">
-                                    {bet.homeTeam} vs {bet.awayTeam}
-                                  </div>
-                                  <div className="flex-shrink-0">
-                                    {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs">Won</Badge>}
-                                    {bet.result === "lost" && <Badge variant="destructive" className="text-xs">Lost</Badge>}
-                                    {bet.result === "void" && <Badge variant="outline" className="text-xs">Void</Badge>}
-                                  </div>
+                          {/* Mobile Card Layout - Single scrollable card */}
+                          <div className="block sm:hidden rounded-lg border bg-card overflow-hidden">
+                            <div className="overflow-x-auto">
+                              <div className="min-w-[600px]">
+                                {/* Header Row */}
+                                <div className="grid grid-cols-[1fr,80px,80px,80px,90px] gap-2 p-3 border-b bg-muted/50 text-xs font-medium">
+                                  <div>Match</div>
+                                  <div className="text-center">Stake</div>
+                                  <div className="text-center">Result</div>
+                                  <div className="text-right">Profit</div>
+                                  <div className="text-right">Bankroll</div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                                  <div className="text-muted-foreground">Level:</div>
-                                  <div className="font-medium">Level {bet.level}</div>
-                                  
-                                  <div className="text-muted-foreground">Stake:</div>
-                                  <div className="font-mono">{formatCurrency(bet.stake)}</div>
-                                  
-                                  <div className="text-muted-foreground">Odds:</div>
-                                  <div className="font-mono">{bet.odds.toFixed(2)}</div>
-                                  
-                                  <div className="text-muted-foreground">Profit:</div>
-                                  <div className={`font-mono ${
-                                    bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
-                                  }`}>
-                                    {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
-                                  </div>
-                                  
-                                  <div className="text-muted-foreground">Bankroll:</div>
-                                  <div className="font-mono">{formatCurrency(bet.bankrollAfter)}</div>
+                                {/* Bet Rows */}
+                                <div className="divide-y">
+                                  {simResults.bets.map((bet: any, idx: number) => (
+                                    <div key={idx} className="grid grid-cols-[1fr,80px,80px,80px,90px] gap-2 p-3 text-xs items-center">
+                                      <div className="truncate font-medium">
+                                        {bet.homeTeam} vs {bet.awayTeam}
+                                      </div>
+                                      <div className="font-mono text-center">{formatCurrency(bet.stake)}</div>
+                                      <div className="flex justify-center">
+                                        {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs">Won</Badge>}
+                                        {bet.result === "lost" && <Badge variant="destructive" className="text-xs">Lost</Badge>}
+                                        {bet.result === "void" && <Badge variant="outline" className="text-xs">Void</Badge>}
+                                      </div>
+                                      <div className={`font-mono text-right ${
+                                        bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                      }`}>
+                                        {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                      </div>
+                                      <div className="font-mono text-right">{formatCurrency(bet.bankrollAfter)}</div>
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
-                            ))}
+                            </div>
                           </div>
 
                           {/* Desktop Table - hidden on mobile */}
@@ -508,105 +627,12 @@ function EdidanglePage() {
                     <div className="text-xs text-muted-foreground pt-2 border-t space-y-1">
                       <p>• Mode: {simResults.mode === "normal" ? "Normal 🔥" : "Turtle 🐢"} ({simResults.levels} levels)</p>
                       <p>• Base Stake: {formatCurrency(simResults.baseStake)}</p>
+                      <p>• Compounding: {simResults.compounding ? "Enabled ✓" : "Disabled"}</p>
                       <p>• Date Range: {new Date(simResults.startDate).toLocaleDateString()} - {new Date(simResults.endDate).toLocaleDateString()}</p>
                       <p>• Uses real platform picks with actual historical results</p>
                     </div>
                   </div>
                 )}
-
-                {/* Run Button */}
-                <div className="flex justify-end gap-3 pt-4 border-t">
-                  <Button 
-                    variant="outline" 
-                    onClick={() => {
-                      setSimulatorOpen(false);
-                      setSimResults(null);
-                      setDateRangeError("");
-                    }}
-                    disabled={simulating}
-                  >
-                    Close
-                  </Button>
-                  <Button 
-                    onClick={async () => {
-                      // Validate inputs
-                      const bankrollNum = Number(simBankroll);
-
-                      if (!simBankroll || bankrollNum < 1000) {
-                        setError("Please enter a bankroll of at least ₦1,000");
-                        return;
-                      }
-
-                      if (bankrollNum > 100000000) {
-                        setError("Maximum bankroll is ₦100,000,000");
-                        return;
-                      }
-
-                      if (!dateRange.from || !dateRange.to) {
-                        setDateRangeError("Please select both start and end dates");
-                        return;
-                      }
-
-                      if (dateRange.from >= dateRange.to) {
-                        setDateRangeError("Start date must be before end date");
-                        return;
-                      }
-
-                      setSimulating(true);
-                      setError("");
-                      setDateRangeError("");
-                      
-                      try {
-                        // Format dates for API
-                        const startDate = format(dateRange.from, "yyyy-MM-dd");
-                        const endDate = format(dateRange.to, "yyyy-MM-dd");
-
-                        // Call NEW API endpoint
-                        const response = await fetch("/api/edidangle", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            action: "simulate_real_data",
-                            mode: simMode,
-                            levels: simLevels,
-                            startingBankroll: bankrollNum,
-                            startDate,
-                            endDate,
-                          }),
-                        });
-
-                        if (!response.ok) {
-                          const errorData = await response.json();
-                          throw new Error(errorData.error || `API error: ${response.status}`);
-                        }
-
-                        const result = await response.json();
-                        
-                        if (!result.success) {
-                          throw new Error(result.error || "Simulation failed");
-                        }
-
-                        setSimResults(result);
-                      } catch (err) {
-                        console.error("Simulation error:", err);
-                        if (err instanceof Error) {
-                          if (err.message.includes("No data available")) {
-                            setDateRangeError(err.message);
-                          } else {
-                            setError(err.message);
-                          }
-                        } else {
-                          setError("Simulation failed. Please try again or adjust your parameters.");
-                        }
-                      } finally {
-                        setSimulating(false);
-                      }
-                    }}
-                    disabled={simulating || !simBankroll || !dateRange.from || !dateRange.to}
-                  >
-                    {simulating ? "Simulating..." : "Run Simulation"}
-                  </Button>
-                </div>
               </div>
             </DialogContent>
           </Dialog>

@@ -1673,9 +1673,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } else if (action === "simulate_real_data") {
     // NEW: SIMULATION WITH REAL PLATFORM DATA
-    const { mode, levels, startingBankroll, startDate, endDate } = req.body;
+    const { mode, levels, startingBankroll, compounding, startDate, endDate } = req.body;
 
-    console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, ${startDate} to ${endDate}`);
+    console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, compounding: ${compounding || false}, ${startDate} to ${endDate}`);
 
     try {
       // 1. First, get available data range
@@ -1788,13 +1788,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // 3. Run simulation using ACTUAL results
       let bankroll = startingBankroll;
       let currentLevel = 1;
+      let currentBaseStake = baseStake;
       let wins = 0;
       let losses = 0;
       let voids = 0;
       const betHistory: any[] = [];
 
       for (const pick of picks) {
-        const stake = Math.round(baseStake * multipliers[currentLevel - 1]!);
+        const stake = Math.round(currentBaseStake * multipliers[currentLevel - 1]!);
 
         // Check if bankrupt
         if (bankroll < stake) {
@@ -1813,6 +1814,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           bankroll += profit;
           newLevel = 1;
           wins++;
+          
+          // Apply compounding if enabled and won at level 1
+          if (compounding && currentLevel === 1) {
+            const newMultiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
+            currentBaseStake = Math.round(bankroll / newMultiplierSum);
+            console.log(`[REAL_DATA_SIM] 📈 Compounding: Base stake increased to ₦${currentBaseStake}`);
+          }
         } else if (pickStatus === "lost") {
           // Loss: Lose stake and move to next level
           profit = -stake;
@@ -1863,6 +1871,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         mode,
         levels,
         baseStake,
+        compounding: compounding || false,
         startDate: actualStartDate,  // Return adjusted dates
         endDate: actualEndDate,
         wasAdjusted,
