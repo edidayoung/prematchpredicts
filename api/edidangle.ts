@@ -1671,47 +1671,58 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: error.message || "Simulation failed",
       });
     }
-  } else if (action === "edidangle_simulate") {
-    // EDIDANGLE SIMULATION
-    const { 
-      mode, 
-      levels, 
-      startingBankroll, 
-      winRateMode, 
-      customWinRate, 
-      maxStreak, 
-      days, 
-      numPaths = 1000 
-    } = req.body;
+  } else if (action === "simulate_real_data") {
+    // NEW: SIMULATION WITH REAL PLATFORM DATA
+    const { mode, levels, startingBankroll, startDate, endDate } = req.body;
 
-    console.log(`[EDIDANGLE_SIM] Starting: ${mode} mode, ${levels} levels, ${days} days, ${numPaths} paths`);
+    console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, ${startDate} to ${endDate}`);
 
     try {
-      // Fetch historical data
+      // 1. Fetch actual daily picks within date range
       const { data: picks, error } = await supabase
         .from("daily_picks")
-        .select("status, odds")
-        .gte("pick_date", "2026-09-06")
-        .in("status", ["won", "lost", "push", "void"]);
+        .select("pick_date, home_team, away_team, selection, line, odds, status")
+        .gte("pick_date", startDate)
+        .lte("pick_date", endDate)
+        .in("status", ["won", "lost", "push", "void"])
+        .order("pick_date", { ascending: true });
 
-      if (error || !picks || picks.length === 0) {
-        console.error("[EDIDANGLE_SIM] Failed to fetch historical data:", error);
-        return res.status(500).json({ error: "Failed to fetch historical data" });
+      if (error) {
+        console.error("[REAL_DATA_SIM] Database error:", error);
+        return res.status(500).json({ 
+          success: false,
+          error: "Failed to fetch historical data" 
+        });
       }
 
-      // Calculate actual win rate
-      const wins = picks.filter(p => p.status === "won").length;
-      const losses = picks.filter(p => p.status === "lost").length;
-      const decided = wins + losses;
-      const actualWinRate = decided > 0 ? (wins / decided) * 100 : 55;
-      const avgOdds = picks.reduce((sum, p) => sum + Number(p.odds), 0) / picks.length;
+      if (!picks || picks.length === 0) {
+        // Get available date range
+        const { data: firstPick } = await supabase
+          .from("daily_picks")
+          .select("pick_date")
+          .in("status", ["won", "lost", "push", "void"])
+          .order("pick_date", { ascending: true })
+          .limit(1);
 
-      console.log(`[EDIDANGLE_SIM] Historical: ${picks.length} picks, ${actualWinRate.toFixed(1)}% win rate, ${avgOdds.toFixed(2)} avg odds`);
+        const { data: lastPick } = await supabase
+          .from("daily_picks")
+          .select("pick_date")
+          .in("status", ["won", "lost", "push", "void"])
+          .order("pick_date", { ascending: false })
+          .limit(1);
 
-      // Use platform or custom win rate
-      const winRate = winRateMode === "platform" ? actualWinRate : (customWinRate ?? 55);
+        const availableFrom = firstPick?.[0]?.pick_date || "unknown";
+        const availableTo = lastPick?.[0]?.pick_date || "unknown";
 
-      // Multipliers for Edidangle levels
+        return res.status(400).json({ 
+          success: false,
+          error: `No data available for selected date range. Platform has data from ${availableFrom} to ${availableTo}.`
+        });
+      }
+
+      console.log(`[REAL_DATA_SIM] Found ${picks.length} historical picks`);
+
+      // 2. Determine multipliers based on mode and levels
       const MULTIPLIERS: Record<string, Record<number, number[]>> = {
         normal: {
           6: [1, 3, 7, 15, 31, 63],
@@ -1728,100 +1739,102 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const multipliers = mode === "normal"
         ? MULTIPLIERS.normal[levels as 6 | 7 | 8]
         : MULTIPLIERS.turtle[levels as 8 | 9 | 10];
-      
+
       if (!multipliers) {
-        return res.status(400).json({ error: `Invalid levels ${levels} for ${mode} mode` });
+        return res.status(400).json({ 
+          success: false,
+          error: `Invalid levels ${levels} for ${mode} mode` 
+        });
       }
-      
+
       const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
       const baseStake = Math.round(startingBankroll / multiplierSum);
 
-      const finalBankrolls: number[] = [];
-      const maxLevelsHit: number[] = [];
-      let bustedCount = 0;
+      console.log(`[REAL_DATA_SIM] Base stake: ₦${baseStake}`);
 
-      // Run simulation paths
-      for (let path = 0; path < numPaths; path++) {
-        let bankroll = startingBankroll;
-        let currentLevel = 1;
-        let consecutiveLosses = 0;
-        let maxLevelReached = 1;
-        let busted = false;
+      // 3. Run simulation using ACTUAL results
+      let bankroll = startingBankroll;
+      let currentLevel = 1;
+      let wins = 0;
+      let losses = 0;
+      let voids = 0;
+      const betHistory: any[] = [];
 
-        for (let day = 0; day < days; day++) {
-          const stake = baseStake * multipliers[currentLevel - 1]!;
+      for (const pick of picks) {
+        const stake = Math.round(baseStake * multipliers[currentLevel - 1]!);
 
-          // Check bankruptcy
-          if (bankroll < stake) {
-            busted = true;
-            bustedCount++;
-            finalBankrolls.push(0);
-            break;
-          }
-
-          // Sample random historical pick for odds
-          const historicalPick = picks[Math.floor(Math.random() * picks.length)]!;
-          const odds = Number(historicalPick.odds);
-
-          // Simulate win/loss
-          const random = Math.random() * 100;
-          const won = random < winRate;
-
-          if (won) {
-            bankroll += stake * (odds - 1);
-            currentLevel = 1;
-            consecutiveLosses = 0;
-          } else {
-            consecutiveLosses++;
-
-            // Apply streak limiter
-            if (consecutiveLosses >= maxStreak) {
-              bankroll += stake * (odds - 1);
-              currentLevel = 1;
-              consecutiveLosses = 0;
-            } else {
-              bankroll -= stake;
-              currentLevel = Math.min(currentLevel + 1, levels);
-              maxLevelReached = Math.max(maxLevelReached, currentLevel);
-            }
-          }
+        // Check if bankrupt
+        if (bankroll < stake) {
+          console.log(`[REAL_DATA_SIM] ❌ Bankrupt at ${pick.pick_date}`);
+          break;
         }
 
-        if (!busted) {
-          finalBankrolls.push(bankroll);
+        const pickStatus = pick.status;
+        const odds = Number(pick.odds);
+        let profit = 0;
+        let newLevel = currentLevel;
+
+        if (pickStatus === "won") {
+          // Win: Get profit and reset to level 1
+          profit = stake * (odds - 1);
+          bankroll += profit;
+          newLevel = 1;
+          wins++;
+        } else if (pickStatus === "lost") {
+          // Loss: Lose stake and move to next level
+          profit = -stake;
+          bankroll -= stake;
+          newLevel = Math.min(currentLevel + 1, levels);
+          losses++;
+        } else if (pickStatus === "push" || pickStatus === "void") {
+          // Void: Money returned, stay at same level
+          profit = 0;
+          voids++;
+          // newLevel stays the same
         }
-        maxLevelsHit.push(maxLevelReached);
+
+        // Record bet
+        betHistory.push({
+          date: pick.pick_date,
+          homeTeam: pick.home_team,
+          awayTeam: pick.away_team,
+          selection: pick.selection,
+          level: currentLevel,
+          stake,
+          odds,
+          result: pickStatus,
+          profit,
+          bankrollAfter: bankroll,
+        });
+
+        currentLevel = newLevel;
       }
 
-      // Calculate percentiles
-      finalBankrolls.sort((a, b) => a - b);
-      const p10 = finalBankrolls[Math.floor(numPaths * 0.1)] ?? 0;
-      const p50 = finalBankrolls[Math.floor(numPaths * 0.5)] ?? 0;
-      const p90 = finalBankrolls[Math.floor(numPaths * 0.9)] ?? 0;
+      const totalProfit = bankroll - startingBankroll;
+      const totalDecided = wins + losses;
+      const winRate = totalDecided > 0 ? (wins / totalDecided) * 100 : 0;
 
-      const maxLevel = Math.max(...maxLevelsHit);
-      const bustRisk = (bustedCount / numPaths) * 100;
-
-      console.log(`[EDIDANGLE_SIM] ✅ Complete! Bust risk: ${bustRisk.toFixed(1)}%, Median: ₦${p50.toFixed(0)}`);
+      console.log(`[REAL_DATA_SIM] ✅ Complete: ${wins}W-${losses}L-${voids}V | Final: ₦${bankroll.toFixed(0)}`);
 
       return res.status(200).json({
         success: true,
-        bestCase: p90,
-        bestCaseROI: ((p90 - startingBankroll) / startingBankroll) * 100,
-        avgCase: p50,
-        avgCaseROI: ((p50 - startingBankroll) / startingBankroll) * 100,
-        worstCase: p10,
-        worstCaseROI: ((p10 - startingBankroll) / startingBankroll) * 100,
-        bustRisk,
-        maxLevelReached: maxLevel,
-        baseStake,
+        startingBankroll,
+        finalBankroll: bankroll,
+        totalProfit,
+        totalBets: picks.length,
+        wins,
+        losses,
+        voids,
         winRate,
-        avgOdds,
-        days,
-        pathsRun: numPaths,
+        bets: betHistory,
+        mode,
+        levels,
+        baseStake,
+        startDate,
+        endDate,
       });
     } catch (error: any) {
-      console.error("[EDIDANGLE_SIM] Error:", error);
+      console.error("[REAL_DATA_SIM] Error:", error);
       return res.status(500).json({
         success: false,
         error: error.message || "Simulation failed",
@@ -2383,6 +2396,6 @@ CRITICAL RULES:
       });
     }
   } else {
-    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', 'edidangle_simulate', 'preqict', or 'preqict_feedback'" });
+    return res.status(400).json({ error: "Invalid action. Use 'create', 'delete', 'montecarlo', 'simulate_real_data', 'preqict', or 'preqict_feedback'" });
   }
 }

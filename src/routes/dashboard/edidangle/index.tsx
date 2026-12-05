@@ -8,8 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Info, Plus, TrendingUp, Calculator } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { AlertCircle, Info, Plus, TrendingUp, Calculator, CalendarIcon } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { format } from "date-fns";
 
 type EdidangleTracker = {
   id: string;
@@ -63,12 +67,13 @@ function EdidanglePage() {
   const [simMode, setSimMode] = useState<"normal" | "turtle">("normal");
   const [simLevels, setSimLevels] = useState<number>(6);
   const [simBankroll, setSimBankroll] = useState("");
-  const [simWinRateMode, setSimWinRateMode] = useState<"platform" | "custom">("platform");
-  const [simCustomWinRate, setSimCustomWinRate] = useState("55");
-  const [simMaxStreak, setSimMaxStreak] = useState("5");
-  const [simDays, setSimDays] = useState("30");
+  const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
+    from: undefined,
+    to: undefined,
+  });
   const [simulating, setSimulating] = useState(false);
   const [simResults, setSimResults] = useState<any>(null);
+  const [dateRangeError, setDateRangeError] = useState("");
 
   const LEVEL_MULTIPLIERS = {
     normal: {
@@ -174,23 +179,23 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
+            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Calculator className="w-5 h-5" />
-                  Edidangle Simulator
+                  Edidangle Simulator - Real Platform Data
                 </DialogTitle>
                 <DialogDescription>
-                  Test different scenarios to see potential outcomes before committing real money
+                  Simulate using actual historical picks and results from the platform
                 </DialogDescription>
               </DialogHeader>
               
               <div className="space-y-6">
-                {/* Error Message - Login style */}
-                {error && (
+                {/* Error Messages */}
+                {(error || dateRangeError) && (
                   <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300">
                     <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-                    <span>{error}</span>
+                    <span>{error || dateRangeError}</span>
                   </div>
                 )}
 
@@ -254,7 +259,7 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Levels */}
                   <div className="space-y-2">
                     <Label>Levels</Label>
@@ -290,196 +295,155 @@ function EdidanglePage() {
                       onChange={(e) => setSimBankroll(e.target.value)}
                       className="h-10"
                     />
-                    <p className="text-xs text-muted-foreground">Max: ₦100M</p>
-                  </div>
-                </div>
-
-                {/* Win Rate Selection */}
-                <div className="space-y-3">
-                  <Label className="text-base font-semibold">Win Rate</Label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSimWinRateMode("platform")}
-                      className={`relative p-3 rounded-xl border-2 transition-all text-left ${
-                        simWinRateMode === "platform"
-                          ? "border-primary bg-primary/10 shadow-md"
-                          : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <div className="font-semibold mb-1">Platform Data</div>
-                      <div className="text-xs text-muted-foreground">Use real AI model win rate</div>
-                      {simWinRateMode === "platform" && (
-                        <div className="absolute top-2 right-2">
-                          <div className="w-4 h-4 rounded-full bg-primary flex items-center justify-center">
-                            <svg className="w-2.5 h-2.5 text-primary-foreground" fill="currentColor" viewBox="0 0 20 20">
-                              <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                            </svg>
-                          </div>
-                        </div>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSimWinRateMode("custom")}
-                      className={`relative p-3 rounded-xl border-2 transition-all text-left ${
-                        simWinRateMode === "custom"
-                          ? "border-primary bg-primary/10 shadow-md"
-                          : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <div className="font-semibold mb-1">Custom Win Rate</div>
-                      <div className="text-xs text-muted-foreground">Test specific scenarios</div>
-                      {simWinRateMode === "custom" && (
-                        <div className="absolute top-2 right-2">
-                          <div className="w-4 h-4 rounded-full bg-primary flex items-center justify-center">
-                            <svg className="w-2.5 h-2.5 text-primary-foreground" fill="currentColor" viewBox="0 0 20 20">
-                              <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                            </svg>
-                          </div>
-                        </div>
-                      )}
-                    </button>
+                    <p className="text-xs text-muted-foreground">Min: ₦1,000</p>
                   </div>
 
-                  {/* Custom Win Rate Input - REMOVED (moved to grid below) */}
-                </div>
-
-                {/* All inputs in one row - Win Rate, Max Streak & Days */}
-                <div className={`grid gap-3 ${simWinRateMode === "custom" ? "grid-cols-3" : "grid-cols-1"}`}>
-                  {/* Win Rate % (Custom mode only) */}
-                  {simWinRateMode === "custom" && (
-                    <div className="space-y-2">
-                      <Label htmlFor="simCustomWinRate" className="text-sm">Win Rate (%)</Label>
-                      <Input
-                        id="simCustomWinRate"
-                        type="number"
-                        min="30"
-                        max="80"
-                        step="1"
-                        value={simCustomWinRate}
-                        onChange={(e) => setSimCustomWinRate(e.target.value)}
-                        className="h-10"
-                      />
-                    </div>
-                  )}
-
-                  {/* Max Losing Streak - Only show for custom mode */}
-                  {simWinRateMode === "custom" && (
-                    <div className="space-y-2">
-                      <Label htmlFor="simMaxStreak" className="text-sm">Max Streak</Label>
-                      <Input
-                        id="simMaxStreak"
-                        type="number"
-                        min="1"
-                        max="10"
-                        value={simMaxStreak}
-                        onChange={(e) => setSimMaxStreak(e.target.value)}
-                        className="h-10"
-                      />
-                    </div>
-                  )}
-
-                  {/* Days */}
+                  {/* Date Range Selection */}
                   <div className="space-y-2">
-                    <Label htmlFor="simDays" className="text-sm">Days</Label>
-                    <Input
-                      id="simDays"
-                      type="number"
-                      min="14"
-                      max="365"
-                      value={simDays}
-                      onChange={(e) => setSimDays(e.target.value)}
-                      className="h-10"
-                    />
+                    <Label>Time Period</Label>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={`w-full justify-start text-left font-normal h-10 ${
+                            !dateRange.from && !dateRange.to && "text-muted-foreground"
+                          }`}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {dateRange.from ? (
+                            dateRange.to ? (
+                              <>
+                                {format(dateRange.from, "MMM dd, yyyy")} - {format(dateRange.to, "MMM dd, yyyy")}
+                              </>
+                            ) : (
+                              format(dateRange.from, "MMM dd, yyyy")
+                            )
+                          ) : (
+                            <span>Pick a date range</span>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="range"
+                          selected={dateRange}
+                          onSelect={(range) => {
+                            setDateRange(range || { from: undefined, to: undefined });
+                            setDateRangeError("");
+                          }}
+                          numberOfMonths={1}
+                          disabled={(date) => date > new Date()}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    <p className="text-xs text-muted-foreground">Select start and end dates</p>
                   </div>
                 </div>
 
-                {/* Helper text and warnings */}
-                <div className="space-y-2">
-                  {simWinRateMode === "custom" && Number(simMaxStreak) > 7 && (
-                    <p className="text-xs text-amber-600 flex items-start gap-1">
-                      <AlertCircle className="w-3 h-3 mt-0.5 flex-shrink-0" />
-                      <span>Setting max streak above 7 may show unrealistic scenarios.</span>
-                    </p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    {simWinRateMode === "custom" 
-                      ? "Win rate: 30-80% • Days: 14-365" 
-                      : "Days: 14-365"}
-                  </p>
-                </div>
-
-                {/* Results */}
+                {/* Results - Bet History Table */}
                 {simResults && (
                   <div className="space-y-4 p-4 bg-muted/50 rounded-xl border">
-                    <h3 className="font-semibold text-lg">
-                      Simulation Results
-                      <span className="text-sm font-normal text-muted-foreground ml-2">
-                        (1,000 paths over {simResults.days} days)
-                      </span>
-                    </h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold text-lg">
+                        Simulation Results
+                      </h3>
+                      <Badge variant="outline">
+                        {simResults.totalBets} Bets
+                      </Badge>
+                    </div>
 
-                    <div className="space-y-3">
-                      {/* Best Case */}
-                      <div className="p-4 rounded-lg border bg-card">
-                        <div className="text-xs text-muted-foreground text-center mb-2">BEST CASE (90TH PERCENTILE)</div>
-                        <div className="text-2xl font-bold text-center text-green-600">
-                          {formatCurrency(simResults.bestCase)}
-                        </div>
-                        <div className="text-sm font-medium text-center mt-1 text-green-600">
-                          {simResults.bestCaseROI > 0 ? '+' : ''}{simResults.bestCaseROI.toFixed(2)}%
+                    {/* Summary Stats */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-lg border bg-card">
+                        <div className="text-xs text-muted-foreground mb-1">Starting</div>
+                        <div className="text-lg font-bold">{formatCurrency(simResults.startingBankroll)}</div>
+                      </div>
+
+                      <div className="p-3 rounded-lg border bg-card">
+                        <div className="text-xs text-muted-foreground mb-1">Final</div>
+                        <div className={`text-lg font-bold ${
+                          simResults.finalBankroll >= simResults.startingBankroll ? "text-green-600" : "text-red-600"
+                        }`}>
+                          {formatCurrency(simResults.finalBankroll)}
                         </div>
                       </div>
 
-                      {/* Average */}
-                      <div className="p-4 rounded-lg border bg-card">
-                        <div className="text-xs text-muted-foreground text-center mb-2">AVERAGE (50TH PERCENTILE)</div>
-                        <div className="text-2xl font-bold text-center">
-                          {formatCurrency(simResults.avgCase)}
-                        </div>
-                        <div className={`text-sm font-medium text-center mt-1 ${simResults.avgCaseROI > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {simResults.avgCaseROI > 0 ? '+' : ''}{simResults.avgCaseROI.toFixed(2)}%
+                      <div className="p-3 rounded-lg border bg-card">
+                        <div className="text-xs text-muted-foreground mb-1">Profit/Loss</div>
+                        <div className={`text-lg font-bold ${
+                          simResults.totalProfit >= 0 ? "text-green-600" : "text-red-600"
+                        }`}>
+                          {simResults.totalProfit > 0 ? "+" : ""}{formatCurrency(simResults.totalProfit)}
                         </div>
                       </div>
 
-                      {/* Worst Case */}
-                      <div className="p-4 rounded-lg border bg-card">
-                        <div className="text-xs text-muted-foreground text-center mb-2">WORST CASE (10TH PERCENTILE)</div>
-                        <div className="text-2xl font-bold text-center text-red-600">
-                          {formatCurrency(simResults.worstCase)}
+                      <div className="p-3 rounded-lg border bg-card">
+                        <div className="text-xs text-muted-foreground mb-1">Win Rate</div>
+                        <div className="text-lg font-bold">
+                          {simResults.winRate.toFixed(1)}%
                         </div>
-                        <div className="text-sm font-medium text-center mt-1 text-red-600">
-                          {simResults.worstCaseROI > 0 ? '+' : ''}{simResults.worstCaseROI.toFixed(2)}%
+                        <div className="text-xs text-muted-foreground">
+                          {simResults.wins}W-{simResults.losses}L-{simResults.voids}V
                         </div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-3 border-t">
-                      <div>
-                        <div className="text-sm text-muted-foreground mb-1">Bankruptcy Risk</div>
-                        <div className={`text-2xl font-bold ${
-                          simResults.bustRisk > 10 ? 'text-red-600' : 
-                          simResults.bustRisk > 3 ? 'text-amber-600' : 'text-green-600'
-                        }`}>
-                          {simResults.bustRisk.toFixed(2)}%
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-sm text-muted-foreground mb-1">Max Level Hit</div>
-                        <div className="text-2xl font-bold">
-                          Level {simResults.maxLevelReached}
-                        </div>
+                    {/* Bet History Table */}
+                    <div className="mt-4">
+                      <h4 className="font-semibold mb-2">Bet-by-Bet History</h4>
+                      <div className="rounded-md border max-h-[400px] overflow-y-auto">
+                        <Table>
+                          <TableHeader className="sticky top-0 bg-background z-10">
+                            <TableRow>
+                              <TableHead>Date</TableHead>
+                              <TableHead>Match</TableHead>
+                              <TableHead>Selection</TableHead>
+                              <TableHead>Level</TableHead>
+                              <TableHead>Stake</TableHead>
+                              <TableHead>Odds</TableHead>
+                              <TableHead>Result</TableHead>
+                              <TableHead>Profit</TableHead>
+                              <TableHead>Bankroll</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {simResults.bets.map((bet: any, idx: number) => (
+                              <TableRow key={idx}>
+                                <TableCell className="text-sm whitespace-nowrap">
+                                  {new Date(bet.date).toLocaleDateString()}
+                                </TableCell>
+                                <TableCell className="font-medium min-w-[200px]">
+                                  {bet.homeTeam} vs {bet.awayTeam}
+                                </TableCell>
+                                <TableCell className="text-sm">{bet.selection}</TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">L{bet.level}</Badge>
+                                </TableCell>
+                                <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
+                                <TableCell className="font-mono">{bet.odds.toFixed(2)}</TableCell>
+                                <TableCell>
+                                  {bet.result === "won" && <Badge className="bg-green-500">Won</Badge>}
+                                  {bet.result === "lost" && <Badge variant="destructive">Lost</Badge>}
+                                  {bet.result === "void" && <Badge variant="outline">Void</Badge>}
+                                </TableCell>
+                                <TableCell className={`font-mono ${
+                                  bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                }`}>
+                                  {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                </TableCell>
+                                <TableCell className="font-mono">{formatCurrency(bet.bankrollAfter)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </div>
                     </div>
 
                     <div className="text-xs text-muted-foreground pt-2 border-t space-y-1">
-                      <p>• Win rate used: {simResults.winRate.toFixed(2)}% ({simWinRateMode === "platform" ? "real platform data" : "custom"})</p>
-                      <p>• Average odds: {simResults.avgOdds.toFixed(2)} (from historical picks)</p>
-                      <p>• Base stake: {formatCurrency(simResults.baseStake)}</p>
-                      <p>• Mode: {simMode === "normal" ? "Normal 🔥" : "Turtle 🐢"} ({simLevels} levels)</p>
+                      <p>• Mode: {simResults.mode === "normal" ? "Normal 🔥" : "Turtle 🐢"} ({simResults.levels} levels)</p>
+                      <p>• Base Stake: {formatCurrency(simResults.baseStake)}</p>
+                      <p>• Date Range: {new Date(simResults.startDate).toLocaleDateString()} - {new Date(simResults.endDate).toLocaleDateString()}</p>
+                      <p>• Uses real platform picks with actual historical results</p>
                     </div>
                   </div>
                 )}
@@ -491,6 +455,7 @@ function EdidanglePage() {
                     onClick={() => {
                       setSimulatorOpen(false);
                       setSimResults(null);
+                      setDateRangeError("");
                     }}
                     disabled={simulating}
                   >
@@ -500,56 +465,53 @@ function EdidanglePage() {
                     onClick={async () => {
                       // Validate inputs
                       const bankrollNum = Number(simBankroll);
-                      const maxStreak = Number(simMaxStreak);
-                      const days = Number(simDays);
 
                       if (!simBankroll || bankrollNum < 1000) {
-                        alert("Please enter a bankroll of at least ₦1,000");
+                        setError("Please enter a bankroll of at least ₦1,000");
                         return;
                       }
 
                       if (bankrollNum > 100000000) {
-                        alert("Maximum bankroll is ₦100,000,000");
+                        setError("Maximum bankroll is ₦100,000,000");
                         return;
                       }
 
-                      // Validate custom win rate
-                      if (simWinRateMode === "custom") {
-                        const customRate = Number(simCustomWinRate);
-                        if (customRate < 30 || customRate > 80) {
-                          alert("Custom win rate must be between 30% and 80% for realistic simulation");
-                          return;
-                        }
+                      if (!dateRange.from || !dateRange.to) {
+                        setDateRangeError("Please select both start and end dates");
+                        return;
                       }
 
-                      if (days < 14 || days > 365) {
-                        alert("Days must be between 14 and 365");
+                      if (dateRange.from >= dateRange.to) {
+                        setDateRangeError("Start date must be before end date");
                         return;
                       }
 
                       setSimulating(true);
                       setError("");
+                      setDateRangeError("");
                       
                       try {
-                        // Call API (same pattern as Monte Carlo)
+                        // Format dates for API
+                        const startDate = format(dateRange.from, "yyyy-MM-dd");
+                        const endDate = format(dateRange.to, "yyyy-MM-dd");
+
+                        // Call NEW API endpoint
                         const response = await fetch("/api/edidangle", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
-                            action: "edidangle_simulate",
+                            action: "simulate_real_data",
                             mode: simMode,
                             levels: simLevels,
                             startingBankroll: bankrollNum,
-                            winRateMode: simWinRateMode,
-                            customWinRate: simWinRateMode === "custom" ? Number(simCustomWinRate) : undefined,
-                            maxStreak: simWinRateMode === "platform" ? 5 : maxStreak,
-                            days,
-                            numPaths: 1000,
+                            startDate,
+                            endDate,
                           }),
                         });
 
                         if (!response.ok) {
-                          throw new Error(`API error: ${response.status}`);
+                          const errorData = await response.json();
+                          throw new Error(errorData.error || `API error: ${response.status}`);
                         }
 
                         const result = await response.json();
@@ -561,12 +523,20 @@ function EdidanglePage() {
                         setSimResults(result);
                       } catch (err) {
                         console.error("Simulation error:", err);
-                        setError("Simulation failed. Please try again or adjust your parameters.");
+                        if (err instanceof Error) {
+                          if (err.message.includes("No data available")) {
+                            setDateRangeError(err.message);
+                          } else {
+                            setError(err.message);
+                          }
+                        } else {
+                          setError("Simulation failed. Please try again or adjust your parameters.");
+                        }
                       } finally {
                         setSimulating(false);
                       }
                     }}
-                    disabled={simulating || !simBankroll}
+                    disabled={simulating || !simBankroll || !dateRange.from || !dateRange.to}
                   >
                     {simulating ? "Simulating..." : "Run Simulation"}
                   </Button>
