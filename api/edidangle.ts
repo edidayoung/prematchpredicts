@@ -1678,12 +1678,63 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, ${startDate} to ${endDate}`);
 
     try {
-      // 1. Fetch actual daily picks within date range
+      // 1. First, get available data range
+      const { data: firstPick } = await supabase
+        .from("daily_picks")
+        .select("pick_date")
+        .in("status", ["won", "lost", "push", "void"])
+        .order("pick_date", { ascending: true })
+        .limit(1);
+
+      const { data: lastPick } = await supabase
+        .from("daily_picks")
+        .select("pick_date")
+        .in("status", ["won", "lost", "push", "void"])
+        .order("pick_date", { ascending: false })
+        .limit(1);
+
+      const availableFrom = firstPick?.[0]?.pick_date;
+      const availableTo = lastPick?.[0]?.pick_date;
+
+      if (!availableFrom || !availableTo) {
+        return res.status(400).json({ 
+          success: false,
+          error: "No historical data available yet. Platform needs at least some settled picks."
+        });
+      }
+
+      // 2. Check if user's date range needs adjustment
+      let actualStartDate = startDate;
+      let actualEndDate = endDate;
+      let wasAdjusted = false;
+      let adjustmentMessage = "";
+
+      // Auto-adjust if start date is before available data
+      if (startDate < availableFrom) {
+        actualStartDate = availableFrom;
+        wasAdjusted = true;
+        adjustmentMessage = `No data available before ${new Date(availableFrom).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Simulation started from earliest available date.`;
+        console.log(`[REAL_DATA_SIM] ⚠️ Adjusted start: ${startDate} → ${actualStartDate}`);
+      }
+
+      // Auto-adjust if end date is after available data
+      if (endDate > availableTo) {
+        actualEndDate = availableTo;
+        if (wasAdjusted) {
+          adjustmentMessage = `Date range adjusted to available data (${new Date(actualStartDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} - ${new Date(actualEndDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}).`;
+        } else {
+          adjustmentMessage = `No data available after ${new Date(availableTo).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Simulation ended at latest available date.`;
+          wasAdjusted = true;
+        }
+        console.log(`[REAL_DATA_SIM] ⚠️ Adjusted end: ${endDate} → ${actualEndDate}`);
+      }
+
+      // 3. Fetch actual daily picks within adjusted date range
       const { data: picks, error } = await supabase
         .from("daily_picks")
         .select("pick_date, home_team, away_team, selection, line, odds, status")
-        .gte("pick_date", startDate)
-        .lte("pick_date", endDate)
+        .gte("pick_date", actualStartDate)
+        .lte("pick_date", actualEndDate)
         .in("status", ["won", "lost", "push", "void"])
         .order("pick_date", { ascending: true });
 
@@ -1696,31 +1747,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (!picks || picks.length === 0) {
-        // Get available date range
-        const { data: firstPick } = await supabase
-          .from("daily_picks")
-          .select("pick_date")
-          .in("status", ["won", "lost", "push", "void"])
-          .order("pick_date", { ascending: true })
-          .limit(1);
-
-        const { data: lastPick } = await supabase
-          .from("daily_picks")
-          .select("pick_date")
-          .in("status", ["won", "lost", "push", "void"])
-          .order("pick_date", { ascending: false })
-          .limit(1);
-
-        const availableFrom = firstPick?.[0]?.pick_date || "unknown";
-        const availableTo = lastPick?.[0]?.pick_date || "unknown";
-
         return res.status(400).json({ 
           success: false,
-          error: `No data available for selected date range. Platform has data from ${availableFrom} to ${availableTo}.`
+          error: `No data available in this date range. Platform has data from ${availableFrom} to ${availableTo}.`
         });
       }
 
-      console.log(`[REAL_DATA_SIM] Found ${picks.length} historical picks`);
+      console.log(`[REAL_DATA_SIM] Found ${picks.length} historical picks${wasAdjusted ? ' (date range auto-adjusted)' : ''}`);
 
       // 2. Determine multipliers based on mode and levels
       const MULTIPLIERS: Record<string, Record<number, number[]>> = {
@@ -1830,8 +1863,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         mode,
         levels,
         baseStake,
-        startDate,
-        endDate,
+        startDate: actualStartDate,  // Return adjusted dates
+        endDate: actualEndDate,
+        wasAdjusted,
+        adjustmentMessage,
+        requestedStartDate: startDate,  // Keep original for reference
+        requestedEndDate: endDate,
       });
     } catch (error: any) {
       console.error("[REAL_DATA_SIM] Error:", error);

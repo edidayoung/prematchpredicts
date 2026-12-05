@@ -40,31 +40,11 @@ export type AccDataPoint = {
   winRate: number;
 };
 
-export type AccPickPositionStats = {
-  position: number;
-  total: number;
-  wins: number;
-  losses: number;
-  winRate: number;
-  games: Array<{
-    id: string;
-    home_team: string;
-    away_team: string;
-    league: string;
-    market: string;
-    selection: string;
-    odds: number;
-    status: string;
-    slate_date: string;
-  }>;
-};
-
 export type AnalyticsData = {
   overview: OverviewStats;
   dailyPicksChart: DailyPickDataPoint[];
   accStats: AccStats;
   accChart: AccDataPoint[];
-  accPickPositions: AccPickPositionStats[];
 };
 
 function calculateStreak(picks: Pick[]): number {
@@ -245,87 +225,6 @@ async function buildAccStats(): Promise<{ stats: AccStats; chart: AccDataPoint[]
   };
 }
 
-async function buildAccPickPositions(): Promise<AccPickPositionStats[]> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-  // Get ALL ACC picks (including pending)
-  const { data: picks } = await supabaseAdmin
-    .from("acc_picks")
-    .select("*, acc_slates!inner(slate_date)")
-    .order("created_at", { ascending: true });
-
-  if (!picks || picks.length === 0) {
-    return [];
-  }
-
-  // Group picks by slate_id to determine position
-  const slateGroups = new Map<string, any[]>();
-  
-  for (const pick of picks) {
-    if (!slateGroups.has(pick.slate_id)) {
-      slateGroups.set(pick.slate_id, []);
-    }
-    slateGroups.get(pick.slate_id)!.push(pick);
-  }
-
-  // Calculate stats and collect games for each position
-  const positionData = new Map<number, { wins: number; losses: number; games: any[] }>();
-
-  for (const [slateId, slatePicks] of slateGroups) {
-    // Sort picks by created_at to get position
-    slatePicks.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-
-    slatePicks.forEach((pick, index) => {
-      const position = index + 1; // 1-indexed
-      
-      if (!positionData.has(position)) {
-        positionData.set(position, { wins: 0, losses: 0, games: [] });
-      }
-
-      const data = positionData.get(position)!;
-      
-      // Track stats (only for settled games)
-      if (pick.status === "won") {
-        data.wins++;
-      } else if (pick.status === "lost") {
-        data.losses++;
-      }
-      
-      // Collect game details (all games including pending)
-      data.games.push({
-        id: pick.id,
-        home_team: pick.home_team,
-        away_team: pick.away_team,
-        league: pick.league,
-        market: pick.market,
-        selection: pick.selection,
-        odds: pick.odds,
-        status: pick.status,
-        slate_date: pick.acc_slates?.slate_date || pick.created_at,
-      });
-    });
-  }
-
-  // Convert to array format
-  const result: AccPickPositionStats[] = [];
-  
-  for (const [position, data] of positionData) {
-    const total = data.wins + data.losses;
-    const winRate = total > 0 ? (data.wins / total) * 100 : 0;
-    
-    result.push({
-      position,
-      total,
-      wins: data.wins,
-      losses: data.losses,
-      winRate,
-      games: data.games.sort((a, b) => new Date(b.slate_date).getTime() - new Date(a.slate_date).getTime()), // Most recent first
-    });
-  }
-
-  return result.sort((a, b) => a.position - b.position);
-}
-
 export const getAnalytics = createServerFn({ method: "GET" })
   .validator((data: { range?: TimeRange }) => data)
   .handler(async ({ data }): Promise<AnalyticsData> => {
@@ -345,13 +244,11 @@ export const getAnalytics = createServerFn({ method: "GET" })
     const overview = buildOverviewStats(filteredPicks);
     const dailyPicksChart = buildDailyPicksChart(filteredPicks);
     const { stats: accStats, chart: accChart } = await buildAccStats();
-    const accPickPositions = await buildAccPickPositions();
 
     return {
       overview,
       dailyPicksChart,
       accStats,
       accChart,
-      accPickPositions,
     };
   });

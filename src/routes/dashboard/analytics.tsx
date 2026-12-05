@@ -7,13 +7,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TrendingUp, TrendingDown, Target, Flame, Snowflake } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { PageLoader } from "@/components/ui/page-loader";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/dashboard/analytics")({
   component: AnalyticsPage,
@@ -38,8 +31,6 @@ function AnalyticsPage() {
   const data = Route.useLoaderData();
   
   const [timeRange, setTimeRange] = useState<TimeRange>(currentRange || "all");
-  const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
-  const [positionGames, setPositionGames] = useState<any[]>([]);
 
   const handleRangeChange = (newRange: string) => {
     const range = newRange as TimeRange;
@@ -47,15 +38,7 @@ function AnalyticsPage() {
     navigate({ search: { range } });
   };
 
-  const handlePositionClick = (position: number) => {
-    const positionData = accPickPositions.find(p => p.position === position);
-    if (positionData) {
-      setSelectedPosition(position);
-      setPositionGames(positionData.games);
-    }
-  };
-
-  const { overview, dailyPicksChart, accStats, accChart, accPickPositions } = data;
+  const { overview, dailyPicksChart, accStats, accChart } = data;
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -438,163 +421,6 @@ function AnalyticsPage() {
           </div>
         </CardContent>
       </Card>
-
-      {/* Section 4: ACC Pick Position Analysis */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Target className="h-4 w-4" />
-            ACC Pick Position Performance
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Win rate by pick position • 🔥 badge shows current best
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {accPickPositions.length === 0 ? (
-            <div className="h-32 flex items-center justify-center text-sm text-muted-foreground border border-border rounded-lg">
-              No position data yet
-            </div>
-          ) : (
-            <>
-              {(() => {
-                // Find the highest win rate (but only among positions with at least 5 games)
-                const qualifiedPositions = accPickPositions.filter(p => p.total >= 5);
-                
-                if (qualifiedPositions.length === 0) {
-                  // No one has 5+ games yet, show all data but no badges
-                  const bestPositions: typeof accPickPositions = [];
-                } else {
-                  var maxWinRate = Math.max(...qualifiedPositions.map(p => p.winRate));
-                  // All qualified positions with max win rate get the badge
-                  var bestPositions = qualifiedPositions.filter(p => p.winRate === maxWinRate);
-                }
-
-                return (
-                  <div className="overflow-x-auto -mx-2 sm:mx-0">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border">
-                          <th className="text-left py-2 px-2 font-semibold text-muted-foreground">Position</th>
-                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground">Win Rate</th>
-                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground">Record</th>
-                          <th className="text-right py-2 px-2 font-semibold text-muted-foreground hidden sm:table-cell">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {accPickPositions.map((pos) => {
-                          const isBest = bestPositions.some(bp => bp.position === pos.position);
-                          return (
-                            <tr
-                              key={pos.position}
-                              onClick={() => handlePositionClick(pos.position)}
-                              className={`border-b border-border last:border-0 cursor-pointer hover:bg-secondary/20 transition-colors ${
-                                isBest ? "bg-[#10B981]/5" : ""
-                              }`}
-                            >
-                              <td className="py-3 px-2">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold">Pick {pos.position}</span>
-                                  {isBest && (
-                                    <Badge className="bg-[#10B981] text-white text-[10px] p-1">
-                                      <Flame className="h-3 w-3" />
-                                    </Badge>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="py-3 px-2 text-right">
-                                <span
-                                  className={`font-bold ${
-                                    pos.winRate >= 70
-                                      ? "text-success"
-                                      : pos.winRate >= 50
-                                        ? "text-[#10B981]"
-                                        : "text-destructive"
-                                  }`}
-                                >
-                                  {pos.winRate.toFixed(1)}%
-                                </span>
-                              </td>
-                              <td className="py-3 px-2 text-right font-mono text-xs">
-                                {pos.wins}W-{pos.losses}L
-                              </td>
-                              <td className="py-3 px-2 text-right font-semibold hidden sm:table-cell">
-                                {pos.total}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              })()}
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Position Games Modal */}
-      <Dialog open={selectedPosition !== null} onOpenChange={() => setSelectedPosition(null)}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Pick {selectedPosition} - Game Details</DialogTitle>
-            <DialogDescription>
-              All games for this pick position
-            </DialogDescription>
-          </DialogHeader>
-          
-          {positionGames.length === 0 ? (
-            <div className="py-8 text-center text-muted-foreground">
-              No games found for this position
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {positionGames.map((game: any) => (
-                <div 
-                  key={game.id} 
-                  className={`rounded-lg border p-4 ${
-                    game.status === 'won' ? 'border-success/30 bg-success/5' : 
-                    game.status === 'lost' ? 'border-destructive/30 bg-destructive/5' : 
-                    'border-border bg-secondary/20'
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex-1">
-                      <p className="font-semibold text-sm">
-                        {game.home_team} vs {game.away_team}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">{game.league}</p>
-                    </div>
-                    <Badge variant={
-                      game.status === 'won' ? 'default' : 
-                      game.status === 'lost' ? 'destructive' : 
-                      'secondary'
-                    }>
-                      {game.status}
-                    </Badge>
-                  </div>
-                  
-                  <div className="flex items-center gap-4 text-xs mt-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">Prediction:</span>
-                      <span className="font-semibold">{game.market}: {game.selection}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">Odds:</span>
-                      <span className="font-semibold">{Number(game.odds).toFixed(2)}</span>
-                    </div>
-                  </div>
-                  
-                  <div className="text-xs text-muted-foreground mt-2">
-                    {new Date(game.slate_date).toLocaleDateString()}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

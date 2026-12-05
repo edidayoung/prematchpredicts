@@ -179,7 +179,7 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
+            <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Calculator className="w-5 h-5" />
@@ -305,22 +305,24 @@ function EdidanglePage() {
                       <PopoverTrigger asChild>
                         <Button
                           variant="outline"
-                          className={`w-full justify-start text-left font-normal h-10 ${
+                          className={`w-full justify-start text-left font-normal h-auto min-h-10 whitespace-normal ${
                             !dateRange.from && !dateRange.to && "text-muted-foreground"
                           }`}
                         >
-                          <CalendarIcon className="mr-2 h-4 w-4" />
-                          {dateRange.from ? (
-                            dateRange.to ? (
-                              <>
-                                {format(dateRange.from, "MMM dd, yyyy")} - {format(dateRange.to, "MMM dd, yyyy")}
-                              </>
+                          <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
+                          <span className="break-words">
+                            {dateRange.from ? (
+                              dateRange.to ? (
+                                <>
+                                  {format(dateRange.from, "MMM dd, yyyy")} - {format(dateRange.to, "MMM dd, yyyy")}
+                                </>
+                              ) : (
+                                format(dateRange.from, "MMM dd, yyyy")
+                              )
                             ) : (
-                              format(dateRange.from, "MMM dd, yyyy")
-                            )
-                          ) : (
-                            <span>Pick a date range</span>
-                          )}
+                              "Pick a range"
+                            )}
+                          </span>
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-0" align="start">
@@ -342,7 +344,24 @@ function EdidanglePage() {
 
                 {/* Results - Bet History Table */}
                 {simResults && (
-                  <div className="space-y-4 p-4 bg-muted/50 rounded-xl border">
+                  <div className="space-y-4">
+                    {/* Date Adjustment Warning */}
+                    {simResults.wasAdjusted && simResults.adjustmentMessage && (
+                      <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-3">
+                        <div className="flex gap-2">
+                          <div className="flex-shrink-0 mt-0.5">
+                            <svg className="h-4 w-4 text-blue-600 dark:text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                            </svg>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-blue-800 dark:text-blue-300">Date Range Adjusted</p>
+                            <p className="text-xs text-blue-700 dark:text-blue-400 mt-0.5">{simResults.adjustmentMessage}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between">
                       <h3 className="font-semibold text-lg">
                         Simulation Results
@@ -388,55 +407,61 @@ function EdidanglePage() {
                       </div>
                     </div>
 
-                    {/* Bet History Table */}
-                    <div className="mt-4">
+                    {/* Bet History - Exact same structure as tracker detail page */}
+                    <div>
                       <h4 className="font-semibold mb-2">Bet-by-Bet History</h4>
-                      <div className="rounded-md border max-h-[400px] overflow-y-auto">
-                        <Table>
-                          <TableHeader className="sticky top-0 bg-background z-10">
-                            <TableRow>
-                              <TableHead>Date</TableHead>
-                              <TableHead>Match</TableHead>
-                              <TableHead>Selection</TableHead>
-                              <TableHead>Level</TableHead>
-                              <TableHead>Stake</TableHead>
-                              <TableHead>Odds</TableHead>
-                              <TableHead>Result</TableHead>
-                              <TableHead>Profit</TableHead>
-                              <TableHead>Bankroll</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {simResults.bets.map((bet: any, idx: number) => (
-                              <TableRow key={idx}>
-                                <TableCell className="text-sm whitespace-nowrap">
-                                  {new Date(bet.date).toLocaleDateString()}
-                                </TableCell>
-                                <TableCell className="font-medium min-w-[200px]">
-                                  {bet.homeTeam} vs {bet.awayTeam}
-                                </TableCell>
-                                <TableCell className="text-sm">{bet.selection}</TableCell>
-                                <TableCell>
-                                  <Badge variant="outline">L{bet.level}</Badge>
-                                </TableCell>
-                                <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
-                                <TableCell className="font-mono">{bet.odds.toFixed(2)}</TableCell>
-                                <TableCell>
-                                  {bet.result === "won" && <Badge className="bg-green-500">Won</Badge>}
-                                  {bet.result === "lost" && <Badge variant="destructive">Lost</Badge>}
-                                  {bet.result === "void" && <Badge variant="outline">Void</Badge>}
-                                </TableCell>
-                                <TableCell className={`font-mono ${
-                                  bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
-                                }`}>
-                                  {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
-                                </TableCell>
-                                <TableCell className="font-mono">{formatCurrency(bet.bankrollAfter)}</TableCell>
+                      {simResults.bets.length === 0 ? (
+                        <div className="text-center py-8 text-muted-foreground">
+                          No bets in this simulation
+                        </div>
+                      ) : (
+                        <div className="rounded-md border">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Match</TableHead>
+                                <TableHead>Selection</TableHead>
+                                <TableHead>Level</TableHead>
+                                <TableHead>Stake</TableHead>
+                                <TableHead>Odds</TableHead>
+                                <TableHead>Result</TableHead>
+                                <TableHead>Profit</TableHead>
+                                <TableHead>Bankroll</TableHead>
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
+                            </TableHeader>
+                            <TableBody>
+                              {simResults.bets.map((bet: any, idx: number) => (
+                                <TableRow key={idx}>
+                                  <TableCell className="text-sm">
+                                    {format(new Date(bet.date), "MMM d, yyyy")}
+                                  </TableCell>
+                                  <TableCell className="font-medium">
+                                    {bet.homeTeam} vs {bet.awayTeam}
+                                  </TableCell>
+                                  <TableCell className="text-sm">{bet.selection}</TableCell>
+                                  <TableCell>
+                                    <Badge variant="outline">Level {bet.level}</Badge>
+                                  </TableCell>
+                                  <TableCell className="font-mono">{formatCurrency(bet.stake)}</TableCell>
+                                  <TableCell className="font-mono">{bet.odds.toFixed(2)}</TableCell>
+                                  <TableCell>
+                                    {bet.result === "won" && <Badge variant="default" className="bg-green-500">Won</Badge>}
+                                    {bet.result === "lost" && <Badge variant="destructive">Lost</Badge>}
+                                    {bet.result === "void" && <Badge variant="outline">Void</Badge>}
+                                  </TableCell>
+                                  <TableCell className={`font-mono ${
+                                    bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                  }`}>
+                                    {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                  </TableCell>
+                                  <TableCell className="font-mono">{formatCurrency(bet.bankrollAfter)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
                     </div>
 
                     <div className="text-xs text-muted-foreground pt-2 border-t space-y-1">
