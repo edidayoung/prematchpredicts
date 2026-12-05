@@ -180,45 +180,45 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-[95vw] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 sm:rounded-2xl">
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Calculator className="w-5 h-5" />
-                  Edidangle Simulator - Real Platform Data
+                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                  <Calculator className="w-5 h-5 flex-shrink-0" />
+                  <span className="truncate">Edidangle Simulator - Real Platform Data</span>
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription className="text-xs sm:text-sm">
                   Simulate using actual historical picks and results from the platform
                 </DialogDescription>
               </DialogHeader>
               
-              <div className="space-y-6">
+              <div className="space-y-6 min-w-0 w-full">
                 {/* Error Messages */}
                 {(error || dateRangeError) && (
-                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300 min-w-0">
                     <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-                    <span>{error || dateRangeError}</span>
+                    <span className="min-w-0">{error || dateRangeError}</span>
                   </div>
                 )}
 
                 {/* Mode Selection */}
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   <Label className="text-base font-semibold">Strategy Mode</Label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() => {
                         setSimMode("normal");
                         setSimLevels(6);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all ${
+                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
                         simMode === "normal"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">🔥</span>
-                        <span className="font-bold">Normal</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xl flex-shrink-0">🔥</span>
+                        <span className="font-bold truncate">Normal</span>
                       </div>
                       {simMode === "normal" && (
                         <div className="absolute top-2 right-2">
@@ -237,15 +237,15 @@ function EdidanglePage() {
                         setSimMode("turtle");
                         setSimLevels(8);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all ${
+                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
                         simMode === "turtle"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">🐢</span>
-                        <span className="font-bold">Turtle</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xl flex-shrink-0">🐢</span>
+                        <span className="font-bold truncate">Turtle</span>
                       </div>
                       {simMode === "turtle" && (
                         <div className="absolute top-2 right-2">
@@ -260,11 +260,11 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
                   {/* Levels */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label>Levels</Label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 min-w-0">
                       {(simMode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => (
                         <button
                           key={level}
@@ -283,7 +283,7 @@ function EdidanglePage() {
                   </div>
 
                   {/* Starting Bankroll */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label htmlFor="simBankroll">Starting Bankroll (₦)</Label>
                     <Input
                       id="simBankroll"
@@ -294,13 +294,13 @@ function EdidanglePage() {
                       placeholder="e.g., 50,000"
                       value={simBankroll}
                       onChange={(e) => setSimBankroll(e.target.value)}
-                      className="h-10"
+                      className="h-10 w-full"
                     />
                     <p className="text-xs text-muted-foreground">Min: ₦1,000</p>
                   </div>
 
                   {/* Date Range Selection */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label>Time Period</Label>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -311,7 +311,7 @@ function EdidanglePage() {
                           }`}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
-                          <span className="break-words">
+                          <span className="break-words min-w-0">
                             {dateRange.from ? (
                               dateRange.to ? (
                                 <>
@@ -471,10 +471,10 @@ function EdidanglePage() {
 
                 {/* Results - Bet History Table */}
                 {simResults && (
-                  <div className="space-y-4">
+                  <div className="space-y-4 min-w-0">
                     {/* Date Adjustment Warning */}
                     {simResults.wasAdjusted && simResults.adjustmentMessage && (
-                      <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1">
+                      <div className="text-xs text-muted-foreground italic border-l-2 border-muted pl-3 py-1 min-w-0">
                         {simResults.adjustmentMessage}
                       </div>
                     )}
@@ -489,13 +489,13 @@ function EdidanglePage() {
                     </div>
 
                     {/* Summary Stats */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3 rounded-lg border bg-card">
+                    <div className="grid grid-cols-2 gap-3 min-w-0">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Starting</div>
                         <div className="text-base sm:text-lg font-bold truncate">{formatCurrency(simResults.startingBankroll)}</div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Final</div>
                         <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.finalBankroll >= simResults.startingBankroll ? "text-green-600" : "text-red-600"
@@ -504,7 +504,7 @@ function EdidanglePage() {
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Profit/Loss</div>
                         <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.totalProfit >= 0 ? "text-green-600" : "text-red-600"
@@ -513,7 +513,7 @@ function EdidanglePage() {
                         </div>
                       </div>
 
-                      <div className="p-3 rounded-lg border bg-card">
+                      <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Win Rate</div>
                         <div className="text-base sm:text-lg font-bold">
                           {simResults.winRate.toFixed(1)}%
@@ -525,7 +525,7 @@ function EdidanglePage() {
                     </div>
 
                     {/* Bet History - Exact same structure as tracker detail page */}
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="font-semibold mb-2">Bet-by-Bet History</h4>
                       {simResults.bets.length === 0 ? (
                         <div className="text-center py-8 text-muted-foreground">
