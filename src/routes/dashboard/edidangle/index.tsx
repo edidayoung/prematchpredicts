@@ -179,18 +179,18 @@ function EdidanglePage() {
                 Simulate
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-[95vw] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto sm:rounded-2xl">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-5xl lg:max-w-6xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 sm:rounded-2xl">
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Calculator className="w-5 h-5" />
-                  Edidangle Simulator - Real Platform Data
+                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+                  <Calculator className="w-5 h-5 flex-shrink-0" />
+                  <span className="truncate">Edidangle Simulator - Real Platform Data</span>
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription className="text-xs sm:text-sm">
                   Simulate using actual historical picks and results from the platform
                 </DialogDescription>
               </DialogHeader>
               
-              <div className="space-y-6">
+              <div className="space-y-6 min-w-0 w-full">
                 {/* Error Messages */}
                 {(error || dateRangeError) && (
                   <div className="flex items-start gap-3 p-4 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg animate-in fade-in slide-in-from-top-2 duration-300 min-w-0">
@@ -200,24 +200,24 @@ function EdidanglePage() {
                 )}
 
                 {/* Mode Selection */}
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   <Label className="text-base font-semibold">Strategy Mode</Label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() => {
                         setSimMode("normal");
                         setSimLevels(6);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all ${
+                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
                         simMode === "normal"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">🔥</span>
-                        <span className="font-bold">Normal</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xl flex-shrink-0">🔥</span>
+                        <span className="font-bold truncate">Normal</span>
                       </div>
                       {simMode === "normal" && (
                         <div className="absolute top-2 right-2">
@@ -236,15 +236,15 @@ function EdidanglePage() {
                         setSimMode("turtle");
                         setSimLevels(8);
                       }}
-                      className={`relative p-3 rounded-xl border-2 transition-all ${
+                      className={`relative p-3 rounded-xl border-2 transition-all min-w-0 ${
                         simMode === "turtle"
                           ? "border-primary bg-primary/10 shadow-md"
                           : "border-border hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">🐢</span>
-                        <span className="font-bold">Turtle</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xl flex-shrink-0">🐢</span>
+                        <span className="font-bold truncate">Turtle</span>
                       </div>
                       {simMode === "turtle" && (
                         <div className="absolute top-2 right-2">
@@ -259,11 +259,11 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
                   {/* Levels */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label>Levels</Label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 min-w-0">
                       {(simMode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => (
                         <button
                           key={level}
@@ -282,7 +282,7 @@ function EdidanglePage() {
                   </div>
 
                   {/* Starting Bankroll */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label htmlFor="simBankroll">Starting Bankroll (₦)</Label>
                     <Input
                       id="simBankroll"
@@ -293,13 +293,13 @@ function EdidanglePage() {
                       placeholder="e.g., 50,000"
                       value={simBankroll}
                       onChange={(e) => setSimBankroll(e.target.value)}
-                      className="h-10"
+                      className="h-10 w-full"
                     />
                     <p className="text-xs text-muted-foreground">Min: ₦1,000</p>
                   </div>
 
                   {/* Date Range Selection */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     <Label>Time Period</Label>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -310,7 +310,7 @@ function EdidanglePage() {
                           }`}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 flex-shrink-0" />
-                          <span className="break-words">
+                          <span className="break-words min-w-0">
                             {dateRange.from ? (
                               dateRange.to ? (
                                 <>
@@ -370,15 +370,15 @@ function EdidanglePage() {
                     </div>
 
                     {/* Summary Stats */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 min-w-0">
+                    <div className="grid grid-cols-2 gap-3 min-w-0">
                       <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Starting</div>
-                        <div className="text-lg font-bold truncate">{formatCurrency(simResults.startingBankroll)}</div>
+                        <div className="text-base sm:text-lg font-bold truncate">{formatCurrency(simResults.startingBankroll)}</div>
                       </div>
 
                       <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Final</div>
-                        <div className={`text-lg font-bold truncate ${
+                        <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.finalBankroll >= simResults.startingBankroll ? "text-green-600" : "text-red-600"
                         }`}>
                           {formatCurrency(simResults.finalBankroll)}
@@ -387,7 +387,7 @@ function EdidanglePage() {
 
                       <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Profit/Loss</div>
-                        <div className={`text-lg font-bold truncate ${
+                        <div className={`text-base sm:text-lg font-bold truncate ${
                           simResults.totalProfit >= 0 ? "text-green-600" : "text-red-600"
                         }`}>
                           {simResults.totalProfit > 0 ? "+" : ""}{formatCurrency(simResults.totalProfit)}
@@ -396,7 +396,7 @@ function EdidanglePage() {
 
                       <div className="p-3 rounded-lg border bg-card min-w-0">
                         <div className="text-xs text-muted-foreground mb-1">Win Rate</div>
-                        <div className="text-lg font-bold">
+                        <div className="text-base sm:text-lg font-bold">
                           {simResults.winRate.toFixed(1)}%
                         </div>
                         <div className="text-xs text-muted-foreground">
@@ -413,12 +413,52 @@ function EdidanglePage() {
                           No bets in this simulation
                         </div>
                       ) : (
-                        <div className="overflow-x-auto -mx-2 px-2">
-                          <div className="rounded-md border inline-block min-w-full">
+                        <>
+                          {/* Mobile Card Layout */}
+                          <div className="block sm:hidden space-y-2">
+                            {simResults.bets.map((bet: any, idx: number) => (
+                              <div key={idx} className="rounded-lg border p-3 space-y-2 bg-card">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="font-medium text-sm truncate flex-1 min-w-0">
+                                    {bet.homeTeam} vs {bet.awayTeam}
+                                  </div>
+                                  <div className="flex-shrink-0">
+                                    {bet.result === "won" && <Badge variant="default" className="bg-green-500 text-xs">Won</Badge>}
+                                    {bet.result === "lost" && <Badge variant="destructive" className="text-xs">Lost</Badge>}
+                                    {bet.result === "void" && <Badge variant="outline" className="text-xs">Void</Badge>}
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                                  <div className="text-muted-foreground">Level:</div>
+                                  <div className="font-medium">Level {bet.level}</div>
+                                  
+                                  <div className="text-muted-foreground">Stake:</div>
+                                  <div className="font-mono">{formatCurrency(bet.stake)}</div>
+                                  
+                                  <div className="text-muted-foreground">Odds:</div>
+                                  <div className="font-mono">{bet.odds.toFixed(2)}</div>
+                                  
+                                  <div className="text-muted-foreground">Profit:</div>
+                                  <div className={`font-mono ${
+                                    bet.profit > 0 ? "text-green-600" : bet.profit < 0 ? "text-red-600" : ""
+                                  }`}>
+                                    {bet.profit > 0 ? "+" : ""}{formatCurrency(bet.profit)}
+                                  </div>
+                                  
+                                  <div className="text-muted-foreground">Bankroll:</div>
+                                  <div className="font-mono">{formatCurrency(bet.bankrollAfter)}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Desktop Table - hidden on mobile */}
+                          <div className="hidden sm:block overflow-x-auto -mx-2 px-2">
+                        <div className="rounded-md border inline-block min-w-full">
                             <Table>
                               <TableHeader>
                                 <TableRow>
-                                  <TableHead className="hidden sm:table-cell text-xs whitespace-nowrap">Date</TableHead>
+                                  <TableHead className="text-xs whitespace-nowrap">Date</TableHead>
                                   <TableHead className="text-xs">Match</TableHead>
                                   <TableHead className="text-xs whitespace-nowrap">Selection</TableHead>
                                   <TableHead className="text-xs whitespace-nowrap">Level</TableHead>
@@ -432,7 +472,7 @@ function EdidanglePage() {
                               <TableBody>
                                 {simResults.bets.map((bet: any, idx: number) => (
                                   <TableRow key={idx}>
-                                    <TableCell className="hidden sm:table-cell text-xs py-2 whitespace-nowrap">
+                                    <TableCell className="text-xs py-2 whitespace-nowrap">
                                       {format(new Date(bet.date), "MMM d")}
                                     </TableCell>
                                     <TableCell className="text-xs py-2 max-w-[120px] truncate">
@@ -461,6 +501,7 @@ function EdidanglePage() {
                             </Table>
                           </div>
                         </div>
+                        </>
                       )}
                     </div>
 
