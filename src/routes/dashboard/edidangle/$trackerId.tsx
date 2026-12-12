@@ -500,7 +500,8 @@ function EdidangleDetailPage() {
         
         {/* Meta info below */}
         <p className="text-sm text-muted-foreground">
-          Created {format(new Date(tracker.created_at), "PPP")} • {tracker.max_level} Levels
+          Created {format(new Date(tracker.created_at), "PPP")}
+          {tracker.mode !== "turtle" && ` • ${tracker.max_level} Levels`}
         </p>
       </div>
 
@@ -544,12 +545,26 @@ function EdidangleDetailPage() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription className="text-xs">Current Level</CardDescription>
-            <CardTitle className="text-xl md:text-2xl">Level {tracker.current_level}</CardTitle>
+            <CardDescription className="text-xs">
+              {tracker.mode === "turtle" ? "Next Stake (5%)" : "Current Level"}
+            </CardDescription>
+            <CardTitle className="text-xl md:text-2xl">
+              {tracker.mode === "turtle" 
+                ? formatCurrency(
+                    tracker.compounding_enabled 
+                      ? Math.round(tracker.current_bankroll * 0.05)
+                      : Math.round(tracker.starting_bankroll * 0.05)
+                  )
+                : `Level ${tracker.current_level}`
+              }
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              Next stake: {formatCurrency(levels[tracker.current_level - 1]?.stake || 0)}
+              {tracker.mode === "turtle"
+                ? (tracker.compounding_enabled ? "Compounding enabled" : "Fixed 5% stake")
+                : `Next stake: ${formatCurrency(levels[tracker.current_level - 1]?.stake || 0)}`
+              }
             </p>
           </CardContent>
         </Card>
@@ -1021,22 +1036,21 @@ function EdidangleDetailPage() {
       </Card>
       )}
 
+      {/* Betting Levels - Hide for Turtle mode */}
+      {tracker.mode !== "turtle" && (
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2">
                 Betting Levels
-                {tracker.mode === "turtle" && <span className="text-xl">🐢</span>}
-                {tracker.mode === "normal" && <span className="text-xl">🔥</span>}
+                <span className="text-xl">🔥</span>
               </CardTitle>
               <CardDescription>
-                Your {tracker.max_level} {tracker.mode === "turtle" ? "smooth" : "progressive"} stake levels based on ₦{tracker.base_stake.toLocaleString()} base
+                Your {tracker.max_level} progressive stake levels based on ₦{tracker.base_stake.toLocaleString()} base
               </CardDescription>
             </div>
-            <Badge variant="outline">
-              {tracker.mode === "turtle" ? "Turtle Mode" : "Normal Mode"}
-            </Badge>
+            <Badge variant="outline">Normal Mode</Badge>
           </div>
         </CardHeader>
         <CardContent>
@@ -1061,6 +1075,7 @@ function EdidangleDetailPage() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardHeader>

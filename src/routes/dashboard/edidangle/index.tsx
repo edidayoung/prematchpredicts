@@ -81,25 +81,30 @@ function EdidanglePage() {
       7: [1, 3, 7, 15, 31, 63, 127],
       8: [1, 3, 7, 15, 31, 63, 127, 255],
     },
-    turtle: {
-      8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
-      9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
-      10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
-    },
   };
 
-  const multipliers = mode === "normal"
-    ? LEVEL_MULTIPLIERS.normal[maxLevel as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6]
-    : LEVEL_MULTIPLIERS.turtle[maxLevel as 8 | 9 | 10] || LEVEL_MULTIPLIERS.turtle[8];
-  const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
-  const minBankroll = multiplierSum * 100; // Min base stake is ₦100
-  
-  const calculatedBase = bankroll ? Math.round(Number(bankroll) / multiplierSum) : 0;
-  const levels = multipliers.map((mult, idx) => ({
-    level: idx + 1,
-    multiplier: mult,
-    stake: Math.round(calculatedBase * mult),
-  }));
+  const TURTLE_MIN_BANKROLL = 10000; // ₦10,000 minimum for Turtle
+
+  // Calculate min bankroll and base stake based on mode
+  let minBankroll: number;
+  let calculatedBase: number;
+  let levels: Array<{ level: number; multiplier: number; stake: number }>;
+
+  if (mode === "turtle") {
+    minBankroll = TURTLE_MIN_BANKROLL;
+    calculatedBase = bankroll ? Math.round(Number(bankroll) * 0.05) : 0; // 5% of bankroll
+    levels = [{ level: 1, multiplier: 1, stake: calculatedBase }]; // Single "level" for display
+  } else {
+    const multipliers = LEVEL_MULTIPLIERS.normal[maxLevel as 6 | 7 | 8] || LEVEL_MULTIPLIERS.normal[6];
+    const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+    minBankroll = multiplierSum * 100; // Min base stake is ₦100
+    calculatedBase = bankroll ? Math.round(Number(bankroll) / multiplierSum) : 0;
+    levels = multipliers.map((mult, idx) => ({
+      level: idx + 1,
+      multiplier: mult,
+      stake: Math.round(calculatedBase * mult),
+    }));
+  }
 
   const handleCreate = async () => {
     setError("");
@@ -678,7 +683,7 @@ function EdidanglePage() {
                       <span className="font-bold text-lg">Turtle</span>
                     </div>
                     <p className="text-xs text-muted-foreground text-left">
-                      Smooth progression. Much safer.
+                      Flat 5% stake. Steady & safe.
                     </p>
                     {mode === "turtle" && (
                       <div className="absolute top-2 right-2">
@@ -705,14 +710,13 @@ function EdidanglePage() {
                 />
               </div>
 
-              {/* Maximum Level */}
+              {/* Maximum Level - Only show for Normal mode */}
+              {mode === "normal" && (
               <div className="space-y-2">
                 <Label htmlFor="maxLevel">Maximum Level</Label>
                 <div className="grid grid-cols-3 gap-3">
-                  {(mode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => {
-                    const levelMultipliers = mode === "normal"
-                      ? LEVEL_MULTIPLIERS.normal[level as 6 | 7 | 8]
-                      : LEVEL_MULTIPLIERS.turtle[level as 8 | 9 | 10];
+                  {[6, 7, 8].map((level) => {
+                    const levelMultipliers = LEVEL_MULTIPLIERS.normal[level as 6 | 7 | 8];
                     const levelSum = levelMultipliers.reduce((a, b) => a + b, 0);
                     const levelMin = levelSum * 100;
                     
@@ -744,6 +748,7 @@ function EdidanglePage() {
                     : "Turtle mode uses smooth multipliers for safer progression."}
                 </p>
               </div>
+              )}
 
               {/* Starting Bankroll */}
               <div className="space-y-2">
@@ -761,7 +766,10 @@ function EdidanglePage() {
                 <div className="flex items-center gap-2">
                   <Info className="w-4 h-4 text-muted-foreground" />
                   <p className="text-sm text-muted-foreground">
-                    Minimum: ₦{minBankroll.toLocaleString()} for {maxLevel} levels in {mode} mode
+                    {mode === "turtle" 
+                      ? `Minimum: ₦${minBankroll.toLocaleString()} for Turtle mode`
+                      : `Minimum: ₦${minBankroll.toLocaleString()} for ${maxLevel} levels in Normal mode`
+                    }
                   </p>
                 </div>
               </div>
