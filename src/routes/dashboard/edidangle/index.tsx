@@ -785,9 +785,40 @@ function EdidanglePage() {
                     <span className="text-xl font-bold">{formatCurrency(calculatedBase)}</span>
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    Base stake per level
+                    {mode === "turtle" ? "Flat 5% stake" : "Base stake per level"}
                   </div>
 
+                  {mode === "turtle" ? (
+                    // Turtle Mode: Show flat 5% explanation
+                    <div className="space-y-3 mt-4">
+                      <div className="p-4 bg-background rounded-lg border">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium">Every Bet Stake</span>
+                          <span className="text-2xl font-bold">{formatCurrency(calculatedBase)}</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Always 5% of your {bankroll ? "current" : ""} bankroll
+                        </p>
+                      </div>
+
+                      <div className="text-xs text-muted-foreground space-y-1 pt-3 border-t">
+                        <p className="font-semibold mb-2">How Turtle Mode Works:</p>
+                        <p className="flex items-center gap-1">
+                          <span className="text-green-500">✓</span> <strong>Win:</strong> Bankroll grows → Next stake increases (if compounding on)
+                        </p>
+                        <p className="flex items-center gap-1">
+                          <span className="text-red-500">✗</span> <strong>Lose:</strong> Bankroll drops → Stake stays same until next win
+                        </p>
+                        <p className="flex items-center gap-1">
+                          <span className="text-gray-500">↻</span> <strong>Void/Push:</strong> Money returned → No change
+                        </p>
+                        <p className="mt-2 text-xs italic">
+                          💡 No levels to worry about - just consistent 5% betting every day
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    // Normal Mode: Show all betting levels
                   <div className="space-y-2 mt-4">
                     <p className="text-sm font-semibold">Your {maxLevel} Betting Levels:</p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -802,19 +833,20 @@ function EdidanglePage() {
                         </div>
                       ))}
                     </div>
-                  </div>
 
-                  <div className="text-xs text-muted-foreground mt-4 space-y-1 pt-3 border-t">
-                    <p className="flex items-center gap-1">
-                      <span className="text-green-500">✓</span> Win → Reset to Level 1
-                    </p>
-                    <p className="flex items-center gap-1">
-                      <span className="text-red-500">✗</span> Lose → Move to next level (max Level {maxLevel})
-                    </p>
-                    <p className="flex items-center gap-1">
-                      <span className="text-gray-500">↻</span> Void/Push → Stay at same level
-                    </p>
+                    <div className="text-xs text-muted-foreground mt-4 space-y-1 pt-3 border-t">
+                      <p className="flex items-center gap-1">
+                        <span className="text-green-500">✓</span> Win → Reset to Level 1
+                      </p>
+                      <p className="flex items-center gap-1">
+                        <span className="text-red-500">✗</span> Lose → Move to next level (max Level {maxLevel})
+                      </p>
+                      <p className="flex items-center gap-1">
+                        <span className="text-gray-500">↻</span> Void/Push → Stay at same level
+                      </p>
+                    </div>
                   </div>
+                  )}
                 </div>
               )}
 
