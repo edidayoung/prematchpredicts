@@ -67,6 +67,7 @@ function EdidanglePage() {
   const [simMode, setSimMode] = useState<"normal" | "turtle">("normal");
   const [simLevels, setSimLevels] = useState<number>(6);
   const [simBankroll, setSimBankroll] = useState("");
+  const [simCompounding, setSimCompounding] = useState(false);
   const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
     from: undefined,
     to: undefined,
@@ -264,7 +265,7 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
                   {/* Levels */}
                   <div className="space-y-2 min-w-0">
                     <Label>Levels</Label>
@@ -286,23 +287,41 @@ function EdidanglePage() {
                     </div>
                   </div>
 
-                  {/* Starting Bankroll */}
+                  {/* Starting Bankroll with Compounding Toggle */}
                   <div className="space-y-2 min-w-0">
                     <Label htmlFor="simBankroll">Starting Bankroll (₦)</Label>
-                    <Input
-                      id="simBankroll"
-                      type="number"
-                      min="1000"
-                      max="100000000"
-                      step="1000"
-                      placeholder="e.g., 50,000"
-                      value={simBankroll}
-                      onChange={(e) => setSimBankroll(e.target.value)}
-                      className="h-10 w-full"
-                    />
-                    <p className="text-xs text-muted-foreground">Min: ₦1,000</p>
+                    <div className="relative">
+                      <Input
+                        id="simBankroll"
+                        type="number"
+                        min="1000"
+                        max="100000000"
+                        step="1000"
+                        placeholder="e.g., 50,000"
+                        value={simBankroll}
+                        onChange={(e) => setSimBankroll(e.target.value)}
+                        className="h-10 w-full pr-24"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSimCompounding(!simCompounding)}
+                        className={`absolute right-1 top-1 h-8 px-3 rounded-md text-xs font-medium transition-all flex items-center gap-1 ${
+                          simCompounding
+                            ? "bg-green-500 text-white hover:bg-green-600"
+                            : "bg-muted text-muted-foreground hover:bg-muted/80"
+                        }`}
+                      >
+                        {simCompounding ? "✓" : "✗"}
+                        <span className="hidden sm:inline">Compound</span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {simCompounding ? "Base stake will grow with wins" : "Fixed base stake"}
+                    </p>
                   </div>
+                </div>
 
+                <div className="min-w-0">
                   {/* Date Range Selection */}
                   <div className="space-y-2 min-w-0">
                     <Label>Time Period</Label>
@@ -413,6 +432,7 @@ function EdidanglePage() {
                             startingBankroll: bankrollNum,
                             startDate,
                             endDate,
+                            compounding: simCompounding,
                           }),
                         });
 

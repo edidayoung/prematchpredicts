@@ -1673,9 +1673,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } else if (action === "simulate_real_data") {
     // NEW: SIMULATION WITH REAL PLATFORM DATA
-    const { mode, levels, startingBankroll, startDate, endDate } = req.body;
+    const { mode, levels, startingBankroll, startDate, endDate, compounding } = req.body;
 
-    console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, ${startDate} to ${endDate}`);
+    console.log(`[REAL_DATA_SIM] Starting: ${mode} mode, ${levels} levels, ${startDate} to ${endDate}, compounding: ${compounding ? 'ON' : 'OFF'}`);
 
     try {
       // 1. First, get available data range
@@ -1781,9 +1781,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
-      const baseStake = Math.round(startingBankroll / multiplierSum);
+      let baseStake = Math.round(startingBankroll / multiplierSum);
 
-      console.log(`[REAL_DATA_SIM] Base stake: ₦${baseStake}`);
+      console.log(`[REAL_DATA_SIM] Starting base stake: ₦${baseStake}`);
+      console.log(`[REAL_DATA_SIM] Compounding: ${compounding ? 'ENABLED' : 'DISABLED'}`);
 
       // 3. Run simulation using ACTUAL results
       let bankroll = startingBankroll;
@@ -1813,6 +1814,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           bankroll += profit;
           newLevel = 1;
           wins++;
+
+          // Compounding logic: Recalculate base stake after ANY win
+          if (compounding) {
+            const theoreticalBase = Math.floor(bankroll / multiplierSum);
+            if (theoreticalBase > baseStake) {
+              const oldBase = baseStake;
+              baseStake = theoreticalBase;
+              console.log(`[REAL_DATA_SIM] 🔄 Compounded at ${pick.pick_date}: ₦${oldBase} → ₦${baseStake}`);
+            }
+          }
         } else if (pickStatus === "lost") {
           // Loss: Lose stake and move to next level
           profit = -stake;
