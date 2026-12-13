@@ -746,7 +746,13 @@ function EdidangleDetailPage() {
 
                   <div className="p-3 bg-muted rounded-lg space-y-1 text-sm">
                     <p><strong>Current Bankroll:</strong> {formatCurrency(tracker.current_bankroll)}</p>
-                    <p><strong>Current Base Stake:</strong> {formatCurrency(tracker.base_stake)}</p>
+                    <p><strong>Current Base Stake:</strong> {formatCurrency(
+                      tracker.mode === "turtle" 
+                        ? (tracker.compounding_enabled 
+                            ? Math.round(tracker.current_bankroll * 0.05)
+                            : Math.round(tracker.starting_bankroll * 0.05))
+                        : tracker.base_stake
+                    )}</p>
                     <p><strong>Minimum Bankroll Needed:</strong> {formatCurrency(minimumBankroll)}</p>
                     {withdrawAmount && Number(withdrawAmount) > 0 && (
                       <>
@@ -877,7 +883,13 @@ function EdidangleDetailPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Current Base Stake</p>
-                <p className="text-xl font-bold">{formatCurrency(tracker.base_stake)}</p>
+                <p className="text-xl font-bold">{formatCurrency(
+                  tracker.mode === "turtle" 
+                    ? (tracker.compounding_enabled 
+                        ? Math.round(tracker.current_bankroll * 0.05)
+                        : Math.round(tracker.starting_bankroll * 0.05))
+                    : tracker.base_stake
+                )}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Current Bankroll</p>

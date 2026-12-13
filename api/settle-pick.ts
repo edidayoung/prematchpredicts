@@ -272,6 +272,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               nextLevel = currentLevel; // Stay at same level
             }
 
+            let newBaseStake = baseStake;
+            let didCompound = false;
+
+            if (tracker.compounding_enabled && status === "won") {
+              // Calculate multiplier sum for this tracker
+              const multiplierSum = multipliers.reduce((a, b) => a + b, 0);
+              const theoreticalBase = Math.floor(bankrollAfter / multiplierSum);
+              
+              // Only increase base, never decrease
+              if (theoreticalBase > baseStake) {
+                newBaseStake = theoreticalBase;
+                didCompound = true;
+                console.log(`[EDIDANGLE] 🔄 Compounding at L${currentLevel}: ${tracker.name} base stake ₦${baseStake} → ₦${newBaseStake}`);
+              }
+            }
+
             // Update tracker
             const wins = status === "won" ? tracker.wins + 1 : tracker.wins;
             const losses = status === "lost" ? tracker.losses + 1 : tracker.losses;
@@ -283,6 +299,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .update({
                 current_bankroll: bankrollAfter,
                 current_level: nextLevel,
+                base_stake: newBaseStake,
                 total_bets: tracker.total_bets + 1,
                 wins,
                 losses,
@@ -291,7 +308,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               })
               .eq("id", tracker.id);
 
-            console.log(`[EDIDANGLE] 🔥 Normal ${tracker.name}: L${currentLevel} ₦${stake} @ ${pickOdds.toFixed(2)} → ${status} → L${nextLevel}`);
+            console.log(`[EDIDANGLE] 🔥 Normal ${tracker.name}: L${currentLevel} ₦${stake} @ ${pickOdds.toFixed(2)} → ${status} → L${nextLevel}${didCompound ? ` (Compounded to ₦${newBaseStake})` : ''}`);
           }
         }
       }

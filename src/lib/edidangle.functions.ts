@@ -223,11 +223,11 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
         settled_at: new Date().toISOString(),
       });
 
-      // Calculate new base stake if compounding is enabled and we won at Level 1
+      // Calculate new base stake if compounding is enabled and we won at ANY level
       let newBaseStake = tracker.base_stake;
       let didCompound = false;
 
-      if (pickStatus === "won" && tracker.current_level === 1 && tracker.compounding_enabled) {
+      if (pickStatus === "won" && tracker.compounding_enabled) {
         // Get multipliers for this tracker
         const multipliers = trackerMode === "normal"
           ? LEVEL_MULTIPLIERS.normal[trackerMaxLevel as 6 | 7 | 8]
@@ -241,7 +241,7 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
           if (theoreticalBase > tracker.base_stake) {
             newBaseStake = theoreticalBase;
             didCompound = true;
-            console.log(`[APPLY_EDIDANGLE] 🔄 Compounding: ${tracker.name} base stake ₦${tracker.base_stake} → ₦${newBaseStake}`);
+            console.log(`[APPLY_EDIDANGLE] 🔄 Compounding at Level ${tracker.current_level}: ${tracker.name} base stake ₦${tracker.base_stake} → ₦${newBaseStake}`);
           }
         }
       }
