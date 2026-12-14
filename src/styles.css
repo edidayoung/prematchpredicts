@@ -184,3 +184,29 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
 }
+
+/* Marquee animation for long text - scrolls to reveal full content */
+@keyframes marquee-scroll {
+  0%, 20% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-100%);
+  }
+  50.1% {
+    transform: translateX(100%);
+  }
+  80%, 100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-marquee-auto {
+  display: inline-block;
+  animation: marquee-scroll 8s ease-in-out infinite;
+  animation-delay: 1s;
+}
+
+.group:hover .animate-marquee-auto {
+  animation-play-state: paused;
+}

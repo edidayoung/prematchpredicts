@@ -918,47 +918,52 @@ function EdidanglePage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-2 lg:grid-cols-3">
           {trackers.map((tracker) => (
             <Card
               key={tracker.id}
               className="cursor-pointer hover:shadow-lg transition-shadow"
               onClick={() => navigate({ to: `/dashboard/edidangle/${tracker.id}` })}
             >
-              <CardHeader>
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-xl">{tracker.name}</CardTitle>
+              <CardHeader className="pb-3 space-y-1">
+                <div className="flex justify-between items-start gap-1">
+                  <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden relative group">
+                    <div className="overflow-hidden flex-1 max-w-[75%]">
+                      <CardTitle className="text-sm md:text-xl whitespace-nowrap inline-block animate-marquee-auto group-hover:[animation-play-state:paused]">
+                        {tracker.name}
+                      </CardTitle>
+                    </div>
                     {tracker.mode === "turtle" && (
-                      <span className="text-xl" title="Turtle Mode">🐢</span>
+                      <span className="text-sm md:text-xl flex-shrink-0 ml-0.5" title="Turtle Mode">🐢</span>
                     )}
                     {tracker.mode === "normal" && (
-                      <span className="text-xl" title="Normal Mode">🔥</span>
+                      <span className="text-sm md:text-xl flex-shrink-0 ml-0.5" title="Normal Mode">🔥</span>
                     )}
                   </div>
                   {tracker.is_active && (
-                    <Badge variant="default" className="bg-green-500">
+                    <Badge variant="default" className="bg-green-500 text-[10px] flex-shrink-0 px-1.5 py-0">
                       Active
                     </Badge>
                   )}
                 </div>
-                <CardDescription>
-                  Level {tracker.current_level} • {tracker.total_bets} bets
+                <CardDescription className="text-xs">
+                  <span className="hidden md:inline">Level {tracker.current_level} • {tracker.total_bets} bets</span>
+                  <span className="md:hidden">L{tracker.current_level} • {tracker.total_bets}</span>
                   {tracker.mode && tracker.max_level && (
-                    <span className="text-muted-foreground"> • {tracker.mode === "turtle" ? "Turtle" : "Normal"} {tracker.max_level}L</span>
+                    <span className="text-muted-foreground"> • {tracker.mode === "turtle" ? "🐢" : "🔥"}{tracker.max_level}L</span>
                   )}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-1">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Current Bankroll:</span>
-                    <span className="font-semibold">{formatCurrency(tracker.current_bankroll)}</span>
+              <CardContent className="space-y-2 md:space-y-3">
+                <div className="space-y-0.5 md:space-y-1">
+                  <div className="flex justify-between text-xs md:text-sm">
+                    <span className="text-muted-foreground text-xs">Bankroll:</span>
+                    <span className="font-semibold text-xs md:text-sm">{formatCurrency(tracker.current_bankroll)}</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Total Profit:</span>
+                  <div className="flex justify-between text-xs md:text-sm">
+                    <span className="text-muted-foreground text-xs">Profit:</span>
                     <span
-                      className={`font-semibold ${
+                      className={`font-semibold text-xs md:text-sm ${
                         tracker.total_profit > 0 ? "text-green-600" : tracker.total_profit < 0 ? "text-red-600" : ""
                       }`}
                     >
@@ -968,25 +973,25 @@ function EdidanglePage() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t">
-                  <div className="flex justify-between text-sm mb-1">
+                <div className="pt-1.5 md:pt-2 border-t space-y-0.5 md:space-y-1">
+                  <div className="flex justify-between text-xs">
                     <span className="text-muted-foreground">Win Rate:</span>
                     <span className="font-medium">{getWinRate(tracker)}</span>
                   </div>
-                  <div className="flex justify-between text-sm">
+                  <div className="flex justify-between text-xs">
                     <span className="text-muted-foreground">ROI:</span>
                     <span className="font-medium">{getROI(tracker)}</span>
                   </div>
                 </div>
 
-                <div className="flex gap-2 text-xs">
-                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                <div className="flex gap-1.5 md:gap-2 text-xs flex-wrap">
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 text-[10px] md:text-xs px-1.5 md:px-2">
                     {tracker.wins}W
                   </Badge>
-                  <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
+                  <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 text-[10px] md:text-xs px-1.5 md:px-2">
                     {tracker.losses}L
                   </Badge>
-                  <Badge variant="outline" className="bg-gray-100 text-gray-700 border-gray-300">
+                  <Badge variant="outline" className="bg-gray-100 text-gray-700 border-gray-300 text-[10px] md:text-xs px-1.5 md:px-2">
                     {tracker.voids}V
                   </Badge>
                 </div>
