@@ -266,26 +266,28 @@ function EdidanglePage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
-                  {/* Levels */}
-                  <div className="space-y-2 min-w-0">
-                    <Label>Levels</Label>
-                    <div className="grid grid-cols-3 gap-2 min-w-0">
-                      {(simMode === "normal" ? [6, 7, 8] : [8, 9, 10]).map((level) => (
-                        <button
-                          key={level}
-                          type="button"
-                          onClick={() => setSimLevels(level)}
-                          className={`p-2 rounded-lg border-2 transition-all ${
-                            simLevels === level
-                              ? "border-primary bg-primary/10 font-bold"
-                              : "border-border hover:border-primary/50"
-                          }`}
-                        >
-                          {level}
-                        </button>
-                      ))}
+                  {/* Levels - Only show for Normal Mode */}
+                  {simMode === "normal" && (
+                    <div className="space-y-2 min-w-0">
+                      <Label>Levels</Label>
+                      <div className="grid grid-cols-3 gap-2 min-w-0">
+                        {[6, 7, 8].map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            onClick={() => setSimLevels(level)}
+                            className={`p-2 rounded-lg border-2 transition-all ${
+                              simLevels === level
+                                ? "border-primary bg-primary/10 font-bold"
+                                : "border-border hover:border-primary/50"
+                            }`}
+                          >
+                            {level}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Starting Bankroll with Compounding Toggle */}
                   <div className="space-y-2 min-w-0">
@@ -316,7 +318,10 @@ function EdidanglePage() {
                       </button>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {simCompounding ? "Base stake will grow with wins" : "Fixed base stake"}
+                      {simMode === "turtle" 
+                        ? (simCompounding ? "5% stake grows with bankroll" : "Fixed 5% of starting bankroll")
+                        : (simCompounding ? "Base stake will grow with wins" : "Fixed base stake")
+                      }
                     </p>
                   </div>
                 </div>

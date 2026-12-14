@@ -1755,47 +1755,79 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       console.log(`[REAL_DATA_SIM] Found ${picks.length} historical picks${wasAdjusted ? ' (date range auto-adjusted)' : ''}`);
 
-      // 2. Determine multipliers based on mode and levels
-      const MULTIPLIERS: Record<string, Record<number, number[]>> = {
-        normal: {
-          6: [1, 3, 7, 15, 31, 63],
-          7: [1, 3, 7, 15, 31, 63, 127],
-          8: [1, 3, 7, 15, 31, 63, 127, 255],
-        },
-        turtle: {
-          8: [1, 1.5, 2.5, 4, 6, 9, 13, 18],
-          9: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25],
-          10: [1, 1.5, 2.5, 4, 6, 9, 13, 18, 25, 35],
-        },
-      };
+      // 2. Determine multipliers and base stake based on mode
+      let baseStake: number;
+      let currentLevel = 1;
+      let turtleBaseStake: number | undefined; // For locking stake after losses
 
-      const multipliers = mode === "normal"
-        ? MULTIPLIERS.normal[levels as 6 | 7 | 8]
-        : MULTIPLIERS.turtle[levels as 8 | 9 | 10];
+      if (mode === "turtle") {
+        // TURTLE MODE: Flat 5% staking system (no levels, no multipliers)
+        if (compounding) {
+          // With compounding: Start with 5% of starting bankroll, will update on wins
+          turtleBaseStake = startingBankroll * 0.05;
+          baseStake = turtleBaseStake;
+        } else {
+          // Without compounding: Always use 5% of starting bankroll
+          baseStake = startingBankroll * 0.05;
+        }
+        console.log(`[REAL_DATA_SIM] 🐢 Turtle Mode: ${compounding ? '5% with compounding' : '5% fixed'}`);
+      } else {
+        // NORMAL MODE: Level progression with multipliers
+        const MULTIPLIERS: Record<string, Record<number, number[]>> = {
+          normal: {
+            6: [1, 3, 7, 15, 31, 63],
+            7: [1, 3, 7, 15, 31, 63, 127],
+            8: [1, 3, 7, 15, 31, 63, 127, 255],
+          },
+        };
 
-      if (!multipliers) {
-        return res.status(400).json({ 
-          success: false,
-          error: `Invalid levels ${levels} for ${mode} mode` 
-        });
+        const multipliers = MULTIPLIERS.normal[levels as 6 | 7 | 8];
+
+        if (!multipliers) {
+          return res.status(400).json({ 
+            success: false,
+            error: `Invalid levels ${levels} for normal mode` 
+          });
+        }
+
+        const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
+        baseStake = Math.round(startingBankroll / multiplierSum);
       }
-
-      const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
-      let baseStake = Math.round(startingBankroll / multiplierSum);
 
       console.log(`[REAL_DATA_SIM] Starting base stake: ₦${baseStake}`);
       console.log(`[REAL_DATA_SIM] Compounding: ${compounding ? 'ENABLED' : 'DISABLED'}`);
 
       // 3. Run simulation using ACTUAL results
       let bankroll = startingBankroll;
-      let currentLevel = 1;
       let wins = 0;
       let losses = 0;
       let voids = 0;
       const betHistory: any[] = [];
 
       for (const pick of picks) {
-        const stake = Math.round(baseStake * multipliers[currentLevel - 1]!);
+        let stake: number;
+
+        if (mode === "turtle") {
+          // TURTLE MODE: Always use 5% (no level multipliers)
+          if (compounding && turtleBaseStake !== undefined) {
+            // With compounding: Use locked turtle_base_stake
+            stake = Math.round(turtleBaseStake);
+          } else {
+            // Without compounding: Always 5% of starting bankroll
+            stake = Math.round(startingBankroll * 0.05);
+          }
+        } else {
+          // NORMAL MODE: Use level multipliers
+          const MULTIPLIERS = {
+            normal: {
+              6: [1, 3, 7, 15, 31, 63],
+              7: [1, 3, 7, 15, 31, 63, 127],
+              8: [1, 3, 7, 15, 31, 63, 127, 255],
+            },
+          };
+          const multipliers = MULTIPLIERS.normal[levels as 6 | 7 | 8]!;
+          stake = Math.round(baseStake * multipliers[currentLevel - 1]!);
+        }
 
         // Check if bankrupt
         if (bankroll < stake) {
@@ -1809,32 +1841,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let newLevel = currentLevel;
 
         if (pickStatus === "won") {
-          // Win: Get profit and reset to level 1
+          // Win: Get profit
           profit = stake * (odds - 1);
           bankroll += profit;
-          newLevel = 1;
           wins++;
 
-          // Compounding logic: Recalculate base stake after ANY win
-          if (compounding) {
-            const theoreticalBase = Math.floor(bankroll / multiplierSum);
-            if (theoreticalBase > baseStake) {
-              const oldBase = baseStake;
-              baseStake = theoreticalBase;
-              console.log(`[REAL_DATA_SIM] 🔄 Compounded at ${pick.pick_date}: ₦${oldBase} → ₦${baseStake}`);
+          if (mode === "turtle") {
+            // TURTLE: Always stays at level 1, update stake if compounding
+            newLevel = 1;
+            if (compounding) {
+              // Recalculate to 5% of new bankroll after win
+              turtleBaseStake = bankroll * 0.05;
+              console.log(`[REAL_DATA_SIM] 🐢 Compounded: ₦${stake.toFixed(2)} → ₦${turtleBaseStake.toFixed(2)}`);
+            }
+          } else {
+            // NORMAL: Reset to level 1
+            newLevel = 1;
+            if (compounding) {
+              const MULTIPLIERS = {
+                normal: {
+                  6: [1, 3, 7, 15, 31, 63],
+                  7: [1, 3, 7, 15, 31, 63, 127],
+                  8: [1, 3, 7, 15, 31, 63, 127, 255],
+                },
+              };
+              const multipliers = MULTIPLIERS.normal[levels as 6 | 7 | 8]!;
+              const multiplierSum = multipliers.reduce((a: number, b: number) => a + b, 0);
+              const theoreticalBase = Math.floor(bankroll / multiplierSum);
+              if (theoreticalBase > baseStake) {
+                const oldBase = baseStake;
+                baseStake = theoreticalBase;
+                console.log(`[REAL_DATA_SIM] 🔄 Compounded: ₦${oldBase} → ₦${baseStake}`);
+              }
             }
           }
         } else if (pickStatus === "lost") {
-          // Loss: Lose stake and move to next level
+          // Loss: Lose stake
           profit = -stake;
           bankroll -= stake;
-          newLevel = Math.min(currentLevel + 1, levels);
           losses++;
+
+          if (mode === "turtle") {
+            // TURTLE: Stay at level 1, stake STAYS THE SAME (key feature!)
+            newLevel = 1;
+            // turtleBaseStake does NOT change on loss (locked until next win)
+          } else {
+            // NORMAL: Advance to next level
+            newLevel = Math.min(currentLevel + 1, levels);
+          }
         } else if (pickStatus === "push" || pickStatus === "void") {
           // Void: Money returned, stay at same level
           profit = 0;
           voids++;
-          // newLevel stays the same
+          // Both modes: newLevel stays the same, stakes stay the same
         }
 
         // Record bet
@@ -1843,7 +1902,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           homeTeam: pick.home_team,
           awayTeam: pick.away_team,
           selection: pick.selection,
-          level: currentLevel,
+          level: mode === "turtle" ? 1 : currentLevel,
           stake,
           odds,
           result: pickStatus,
