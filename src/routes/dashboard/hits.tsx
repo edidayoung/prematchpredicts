@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
-import { getAccHistory } from "@/lib/acc.functions";
+import { getSupportPickHistory } from "@/lib/support-pick.functions";
 import { getTenOddsHistory } from "@/lib/ten-odds.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -18,17 +18,17 @@ export const Route = createFileRoute("/dashboard/hits")({
   loader: async () => {
     try {
       const board = await getBoard();
-      const accData = await getAccHistory();
+      const supportPickData = await getSupportPickHistory();
       const tenOddsData = await getTenOddsHistory();
       
-      // Safely handle accData - ensure it has the expected structure
-      const slates = Array.isArray(accData?.slates) ? accData.slates : [];
-      const picks = Array.isArray(accData?.picks) ? accData.picks : [];
+      // Safely handle supportPickData - ensure it has the expected structure
+      const slates = Array.isArray(supportPickData?.slates) ? supportPickData.slates : [];
+      const picks = Array.isArray(supportPickData?.picks) ? supportPickData.picks : [];
       
       // Combine slates with their picks
-      const accHistory = slates.map((slate: any) => ({
+      const supportPickHistory = slates.map((slate: any) => ({
         ...slate,
-        acc_picks: picks.filter((p: any) => p.slate_id === slate.id),
+        support_picks: picks.filter((p: any) => p.slate_id === slate.id),
       }));
 
       // Safely handle tenOddsData
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/dashboard/hits")({
         ten_odds_picks: tenOddsPicks.filter((p: any) => p.slate_id === slate.id),
       }));
       
-      return { board, accHistory, tenOddsHistory, error: null };
+      return { board, supportPickHistory, tenOddsHistory, error: null };
     } catch (error) {
       console.error("[HITS_LOADER] Error loading data:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
@@ -65,7 +65,7 @@ export const Route = createFileRoute("/dashboard/hits")({
           },
           message: null,
         },
-        accHistory: [],
+        supportPickHistory: [],
         tenOddsHistory: [],
         error: `Failed to load hits data: ${errorMessage}. Please check your internet connection or try again later.`,
       };
@@ -88,13 +88,13 @@ export const Route = createFileRoute("/dashboard/hits")({
 });
 
 function HitsPage() {
-  const { board, accHistory, tenOddsHistory, error } = Route.useLoaderData();
+  const { board, supportPickHistory, tenOddsHistory, error } = Route.useLoaderData();
   const { today, history } = board;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  const [selectedAccSlate, setSelectedAccSlate] = useState<any | null>(null);
+  const [selectedSupportPickSlate, setSelectedSupportPickSlate] = useState<any | null>(null);
   const [selectedTenOddsSlate, setSelectedTenOddsSlate] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "acc" | "10odds">("2odds");
+  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "10odds">("2odds");
 
   useAutoRefresh(5);
 
@@ -243,15 +243,15 @@ function HitsPage() {
           <span className="sm:hidden">2-Odds</span>
         </button>
         <button
-          onClick={() => setActiveTab("acc")}
+          onClick={() => setActiveTab("supportPick")}
           className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
-            activeTab === "acc"
+            activeTab === "supportPick"
               ? "bg-green-600 text-white shadow-md"
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
-          <span className="hidden sm:inline">Rollover Hits</span>
-          <span className="sm:hidden">Rollover</span>
+          <span className="hidden sm:inline">Support Pick Hits</span>
+          <span className="sm:hidden">Support Pick</span>
         </button>
         <button
           onClick={() => setActiveTab("10odds")}
@@ -429,14 +429,14 @@ function HitsPage() {
         </>
       )}
 
-      {/* ACC Calendar */}
-      {activeTab === "acc" && (
-        <AccCalendar
-          accHistory={accHistory}
+      {/* Support Pick Calendar */}
+      {activeTab === "supportPick" && (
+        <SupportPickCalendar
+          supportPickHistory={supportPickHistory}
           currentMonth={currentMonth}
           setCurrentMonth={setCurrentMonth}
-          selectedAccSlate={selectedAccSlate}
-          setSelectedAccSlate={setSelectedAccSlate}
+          selectedSupportPickSlate={selectedSupportPickSlate}
+          setSelectedSupportPickSlate={setSelectedSupportPickSlate}
         />
       )}
 
@@ -556,22 +556,22 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
 }
 
 
-// ACC Calendar Component
-function AccCalendar({
-  accHistory,
+// Support Pick Calendar Component
+function SupportPickCalendar({
+  supportPickHistory,
   currentMonth,
   setCurrentMonth,
-  selectedAccSlate,
-  setSelectedAccSlate,
+  selectedSupportPickSlate,
+  setSelectedSupportPickSlate,
 }: {
-  accHistory: any[];
+  supportPickHistory: any[];
   currentMonth: Date;
   setCurrentMonth: (date: Date) => void;
-  selectedAccSlate: any;
-  setSelectedAccSlate: (slate: any) => void;
+  selectedSupportPickSlate: any;
+  setSelectedSupportPickSlate: (slate: any) => void;
 }) {
-  // Create a map of date -> acc slate
-  const slatesByDate = accHistory.reduce((acc, slate) => {
+  // Create a map of date -> Support Pick slate
+  const slatesByDate = supportPickHistory.reduce((acc, slate) => {
     acc[slate.slate_date] = slate;
     return acc;
   }, {} as Record<string, any>);
@@ -702,7 +702,7 @@ function AccCalendar({
             return (
               <div
                 key={day}
-                onClick={() => slate && setSelectedAccSlate(slate)}
+                onClick={() => slate && setSelectedSupportPickSlate(slate)}
                 className={`group relative aspect-square rounded-lg border-2 transition-all ${
                   slate
                     ? `${getStatusColor(slate.status)} cursor-pointer hover:scale-105 hover:shadow-lg`
@@ -733,7 +733,7 @@ function AccCalendar({
                 {slate && (
                   <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
                     <p className="text-xs font-semibold text-foreground">
-                      ACC Slate - {slate.acc_picks?.length || 0} Picks
+                      Support Pick Slate - {slate.support_picks?.length || 0} Picks
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Total Odds: {Number(slate.total_odds).toFixed(2)}
@@ -781,22 +781,22 @@ function AccCalendar({
         </div>
       </div>
 
-      {/* ACC Slate Detail Modal */}
-      {selectedAccSlate && (
-        <Dialog open={!!selectedAccSlate} onOpenChange={() => setSelectedAccSlate(null)}>
+      {/* Support Pick Slate Detail Modal */}
+      {selectedSupportPickSlate && (
+        <Dialog open={!!selectedSupportPickSlate} onOpenChange={() => setSelectedSupportPickSlate(null)}>
           <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
             {/* Custom Header - No automatic close button */}
             <div className="pb-3 flex items-center justify-center gap-3 relative mb-4">
               <button
-                onClick={() => setSelectedAccSlate(null)}
+                onClick={() => setSelectedSupportPickSlate(null)}
                 className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0"
               >
                 Back
               </button>
               <div className="flex-1 text-center">
-                <h2 className="text-lg sm:text-xl font-bold text-foreground">ACC Slate</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-foreground">Support Pick Slate</h2>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {new Date(selectedAccSlate.slate_date).toLocaleDateString('en-US', { 
+                  {new Date(selectedSupportPickSlate.slate_date).toLocaleDateString('en-US', { 
                     weekday: 'short', 
                     month: 'short', 
                     day: 'numeric' 
@@ -804,11 +804,11 @@ function AccCalendar({
                 </p>
               </div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 ${
-                selectedAccSlate.status === "won" ? "bg-success/15 text-success" :
-                selectedAccSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
+                selectedSupportPickSlate.status === "won" ? "bg-success/15 text-success" :
+                selectedSupportPickSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
                 "bg-green-600/15 text-green-600"
               }`}>
-                {selectedAccSlate.status.toUpperCase()}
+                {selectedSupportPickSlate.status.toUpperCase()}
               </span>
             </div>
 
@@ -816,20 +816,20 @@ function AccCalendar({
             <div className="grid grid-cols-3 gap-2 mb-4">
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
-                <p className="text-lg font-bold text-green-600">{Number(selectedAccSlate.total_odds).toFixed(2)}</p>
+                <p className="text-lg font-bold text-green-600">{Number(selectedSupportPickSlate.total_odds).toFixed(2)}</p>
               </div>
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
-                <p className="text-lg font-bold text-foreground">{selectedAccSlate.acc_picks?.length || 0}</p>
+                <p className="text-lg font-bold text-foreground">{selectedSupportPickSlate.support_picks?.length || 0}</p>
               </div>
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
                 <p className={`text-lg font-bold ${
-                  selectedAccSlate.profit && selectedAccSlate.profit > 0 ? "text-success" :
-                  selectedAccSlate.profit && selectedAccSlate.profit < 0 ? "text-destructive" :
+                  selectedSupportPickSlate.profit && selectedSupportPickSlate.profit > 0 ? "text-success" :
+                  selectedSupportPickSlate.profit && selectedSupportPickSlate.profit < 0 ? "text-destructive" :
                   "text-muted-foreground"
                 }`}>
-                  {selectedAccSlate.profit ? `${selectedAccSlate.profit > 0 ? '+' : ''}₦${Number(selectedAccSlate.profit).toFixed(0)}` : '₦0'}
+                  {selectedSupportPickSlate.profit ? `${selectedSupportPickSlate.profit > 0 ? '+' : ''}₦${Number(selectedSupportPickSlate.profit).toFixed(0)}` : '₦0'}
                 </p>
               </div>
             </div>
@@ -837,7 +837,7 @@ function AccCalendar({
             {/* Individual Picks - Compact List */}
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Selections</p>
-              {selectedAccSlate.acc_picks?.map((pick: any, index: number) => (
+              {selectedSupportPickSlate.support_picks?.map((pick: any, index: number) => (
                 <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex-1 min-w-0">
@@ -881,7 +881,7 @@ function AccCalendar({
 }
 
 
-// Expert Pick Calendar Component (Exact copy of ACC Calendar but for Expert Picks)
+// Expert Pick Calendar Component (Exact copy of Support Pick Calendar but for Expert Picks)
 function TenOddsCalendar({
   tenOddsHistory,
   currentMonth,

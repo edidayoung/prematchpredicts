@@ -38,7 +38,7 @@ function AnalyticsPage() {
     navigate({ search: { range } });
   };
 
-  const { overview, dailyPicksChart, accStats, accChart } = data;
+  const { overview, dailyPicksChart, supportPickStats, supportPickChart } = data;
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -270,53 +270,53 @@ function AnalyticsPage() {
         </CardContent>
       </Card>
 
-      {/* Section 3: 2-Odds Accumulator Performance */}
+      {/* Section 3: Support Pick Performance */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
             <Target className="h-5 w-5" />
-            2-Odds Accumulator Performance
+            Support Pick Performance
           </CardTitle>
           <CardDescription>
             Win/Loss performance of your 2-pick parlay slates over time
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 sm:space-y-6">
-          {/* ACC Stats Grid */}
+          {/* Support Pick Stats Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
             <div className="p-3 sm:p-4 rounded-lg bg-secondary/20 border border-border">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Total Slates</p>
-              <p className="text-xl sm:text-2xl font-bold">{accStats.totalSlates}</p>
+              <p className="text-xl sm:text-2xl font-bold">{supportPickStats.totalSlates}</p>
             </div>
             <div className="p-3 sm:p-4 rounded-lg bg-secondary/20 border border-border">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Win Rate</p>
               <p className="text-xl sm:text-2xl font-bold">
-                {accStats.winRate.toFixed(1)}%
+                {supportPickStats.winRate.toFixed(1)}%
               </p>
             </div>
             <div className="p-3 sm:p-4 rounded-lg bg-secondary/20 border border-border">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Record</p>
               <p className="text-xl sm:text-2xl font-bold">
-                {accStats.won}W-{accStats.lost}L
+                {supportPickStats.won}W-{supportPickStats.lost}L
               </p>
             </div>
             <div className="p-3 sm:p-4 rounded-lg bg-secondary/20 border border-border">
               <p className="text-xs sm:text-sm text-muted-foreground mb-1">Avg Odds</p>
               <p className="text-xl sm:text-2xl font-bold">
-                {accStats.avgOdds.toFixed(2)}x
+                {supportPickStats.avgOdds.toFixed(2)}x
               </p>
             </div>
           </div>
 
           {/* Win/Loss Chart */}
-          {accChart.length === 0 ? (
+          {supportPickChart.length === 0 ? (
             <div className="h-64 flex items-center justify-center text-muted-foreground border border-border rounded-lg">
-              No ACC data available yet
+              No Support Pick data available yet
             </div>
           ) : (
             <div className="w-full h-[350px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={accChart} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                <AreaChart data={supportPickChart} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorWins" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
@@ -408,15 +408,15 @@ function AnalyticsPage() {
           <div className="grid grid-cols-3 gap-3 sm:gap-4">
             <div className="p-3 rounded-lg bg-green-500/10 border border-green-500/30">
               <p className="text-xs text-green-400 mb-1">Wins</p>
-              <p className="text-lg sm:text-xl font-bold text-green-500">{accStats.won}</p>
+              <p className="text-lg sm:text-xl font-bold text-green-500">{supportPickStats.won}</p>
             </div>
             <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30">
               <p className="text-xs text-red-400 mb-1">Losses</p>
-              <p className="text-lg sm:text-xl font-bold text-red-500">{accStats.lost}</p>
+              <p className="text-lg sm:text-xl font-bold text-red-500">{supportPickStats.lost}</p>
             </div>
             <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
               <p className="text-xs text-blue-400 mb-1">Pending</p>
-              <p className="text-lg sm:text-xl font-bold text-blue-500">{accStats.pending}</p>
+              <p className="text-lg sm:text-xl font-bold text-blue-500">{supportPickStats.pending}</p>
             </div>
           </div>
         </CardContent>

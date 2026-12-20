@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getEdidangleTrackers, type EdidangleTracker } from "@/lib/edidangle.functions";
-import { getPendingAccSlates } from "@/lib/acc.functions";
+import { getPendingSupportPickSlates } from "@/lib/support-pick.functions";
 import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -28,12 +28,12 @@ export const Route = createFileRoute("/dashboard/admin")({
     try {
       const board = await getBoard();
       const edidangleTrackers = await getEdidangleTrackers();
-      const pendingAccSlates = await getPendingAccSlates();
+      const pendingSupportPickSlates = await getPendingSupportPickSlates();
       const pendingTenOddsSlates = await getPendingTenOddsSlates();
       return { 
         board, 
         edidangleTrackers, 
-        pendingAccSlates, 
+        pendingSupportPickSlates, 
         pendingTenOddsSlates 
       };
     } catch (error) {
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/dashboard/admin")({
       return {
         board: { todaysPick: null, history: [], stats: { streak: 0 } },
         edidangleTrackers: [],
-        pendingAccSlates: [],
+        pendingSupportPickSlates: [],
         pendingTenOddsSlates: []
       };
     }
@@ -50,7 +50,7 @@ export const Route = createFileRoute("/dashboard/admin")({
 });
 
 function AdminPage() {
-  const { board, edidangleTrackers, pendingAccSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
+  const { board, edidangleTrackers, pendingSupportPickSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -71,9 +71,9 @@ function AdminPage() {
   const [settling, setSettling] = useState(false);
   const [finalTotal, setFinalTotal] = useState("");
 
-  // ACC settlement state
-  const [settlingAcc, setSettlingAcc] = useState(false);
-  const [accPickResults, setAccPickResults] = useState<Record<string, string>>({});
+  // Support Pick settlement state
+  const [settlingSupportPick, setSettlingSupportPick] = useState(false);
+  const [supportPickResults, setSupportPickResults] = useState<Record<string, string>>({});
 
   // Expert Pick settlement state
   const [settlingTenOdds, setSettlingTenOdds] = useState(false);
@@ -86,7 +86,7 @@ function AdminPage() {
 
   // Regeneration delete states
   const [deletingDaily, setDeletingDaily] = useState(false);
-  const [deletingAcc, setDeletingAcc] = useState(false);
+  const [deletingSupportPick, setDeletingSupportPick] = useState(false);
   const [deletingTenOdds, setDeletingTenOdds] = useState(false);
   const [regenerationMessage, setRegenerationMessage] = useState<string | null>(null);
   const [regenerationError, setRegenerationError] = useState<string | null>(null);
@@ -101,7 +101,7 @@ function AdminPage() {
     setTodayDisplay(displayDate);
   }, []);
 
-  // ONLY daily picks for manual settlement (not ACC or Expert Picks)
+  // ONLY daily picks for manual settlement (not Support Pick or Expert Picks)
   const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
   // Check admin auth
@@ -304,13 +304,13 @@ function AdminPage() {
     }
   };
 
-  const handleDeleteAccSlate = async () => {
-    setDeletingAcc(true);
+  const handleDeleteSupportPickSlate = async () => {
+    setDeletingSupportPick(true);
     setRegenerationError(null);
     setRegenerationMessage(null);
 
     try {
-      const response = await fetch("/api/acc/generate", {
+      const response = await fetch("/api/support-pick/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete" }),
@@ -319,17 +319,17 @@ function AdminPage() {
       const result = await response.json();
 
       if (result.success) {
-        setRegenerationMessage(`ACC slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
+        setRegenerationMessage(`Support Pick slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
         setRegenerationConfirm(null);
         setTimeout(() => window.location.reload(), 1500);
       } else {
-        setRegenerationError(result.error || "Failed to delete ACC slate");
+        setRegenerationError(result.error || "Failed to delete Support Pick slate");
       }
     } catch (err: any) {
-      console.error("Delete ACC slate error:", err);
-      setRegenerationError(err.message || "Failed to delete ACC slate");
+      console.error("Delete Support Pick slate error:", err);
+      setRegenerationError(err.message || "Failed to delete Support Pick slate");
     } finally {
-      setDeletingAcc(false);
+      setDeletingSupportPick(false);
     }
   };
 
@@ -484,14 +484,14 @@ function AdminPage() {
                 Daily
               </button>
 
-              {/* Rollover */}
+              {/* Support Pick */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  setRegenerationConfirm("acc");
+                  setRegenerationConfirm("supportPick");
                 }}
                 className="rounded-lg border border-green-500 bg-green-500/20 px-2 py-1.5 text-xs font-medium text-green-400 transition-colors hover:bg-green-500/30"
-                disabled={deletingAcc}
+                disabled={deletingSupportPick}
               >
                 Roll
               </button>
@@ -536,13 +536,13 @@ function AdminPage() {
           </AlertDialogContent>
         </AlertDialog>
 
-        {/* Rollover Alert Dialog */}
-        <AlertDialog open={regenerationConfirm === "acc"} onOpenChange={(open) => {
+        {/* Support Pick Alert Dialog */}
+        <AlertDialog open={regenerationConfirm === "supportPick"} onOpenChange={(open) => {
           if (!open) setRegenerationConfirm("menu");
         }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete Today's Rollover?</AlertDialogTitle>
+              <AlertDialogTitle>Delete Today's Support Pick?</AlertDialogTitle>
               <AlertDialogDescription className="pt-3">
                 <p className="font-semibold text-foreground mb-2">Delete slate for <span className="text-green-600">{todayDisplay}</span>?</p>
                 <p className="text-sm text-muted-foreground">Deletes all picks and allows regeneration.</p>
@@ -551,11 +551,11 @@ function AdminPage() {
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => setRegenerationConfirm("menu")}>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                onClick={handleDeleteAccSlate}
-                disabled={deletingAcc}
+                onClick={handleDeleteSupportPickSlate}
+                disabled={deletingSupportPick}
                 className="bg-destructive hover:bg-destructive/90"
               >
-                {deletingAcc ? "Deleting..." : "Delete"}
+                {deletingSupportPick ? "Deleting..." : "Delete"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -606,10 +606,10 @@ function AdminPage() {
             <span className="hidden sm:inline">Daily Pick</span>
             <span className="sm:hidden">Daily</span>
           </TabsTrigger>
-          <TabsTrigger value="acc" className="flex items-center gap-2">
+          <TabsTrigger value="supportPick" className="flex items-center gap-2">
             <Flame className="h-4 w-4" />
-            <span className="hidden sm:inline">ACC Slate</span>
-            <span className="sm:hidden">ACC</span>
+            <span className="hidden sm:inline">Support Pick Slate</span>
+            <span className="sm:hidden">Support Pick</span>
           </TabsTrigger>
           <TabsTrigger value="ten-odds" className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
@@ -728,20 +728,20 @@ function AdminPage() {
           </section>
         </TabsContent>
 
-        {/* TAB 2: ACC SLATE */}
-        <TabsContent value="acc">
-          {pendingAccSlates && pendingAccSlates.length > 0 ? (
-            pendingAccSlates.map((accData: any) => (
-              <section key={accData.slate.id} className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
+        {/* TAB 2: Support Pick SLATE */}
+        <TabsContent value="supportPick">
+          {pendingSupportPickSlates && pendingSupportPickSlates.length > 0 ? (
+            pendingSupportPickSlates.map((supportPickData: any) => (
+              <section key={supportPickData.slate.id} className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-lg">
                 <h2 className="text-xl font-bold text-foreground">
-                  Rollover Slate - {new Date(accData.slate.slate_date).toLocaleDateString()}
+                  Support Pick Slate - {new Date(supportPickData.slate.slate_date).toLocaleDateString()}
                 </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   Single high-confidence pick settlement
                 </p>
 
                 <div className="mt-6 space-y-4">
-                  {accData.picks.map((pick: any, index: number) => (
+                  {supportPickData.picks.map((pick: any, index: number) => (
                     <div key={pick.id} className="rounded-2xl border border-border bg-secondary/20 p-4">
                       <div className="mb-3">
                         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -764,8 +764,8 @@ function AdminPage() {
                       <div>
                         <Label>Result</Label>
                         <Select 
-                          value={accPickResults[pick.id] || ""} 
-                          onValueChange={(value) => setAccPickResults(prev => ({ ...prev, [pick.id]: value }))}
+                          value={supportPickResults[pick.id] || ""} 
+                          onValueChange={(value) => setSupportPickResults(prev => ({ ...prev, [pick.id]: value }))}
                         >
                           <SelectTrigger className="mt-2">
                             <SelectValue placeholder="Select result..." />
@@ -781,34 +781,34 @@ function AdminPage() {
 
                   <button
                     onClick={async () => {
-                      const allPicks = accData.picks;
-                      const allSettled = allPicks.every((p: any) => accPickResults[p.id]);
+                      const allPicks = supportPickData.picks;
+                      const allSettled = allPicks.every((p: any) => supportPickResults[p.id]);
                       
                       if (!allSettled) {
                         setError("Please settle all picks");
                         return;
                       }
 
-                      setSettlingAcc(true);
+                      setSettlingSupportPick(true);
                       setError(null);
                       setMessage(null);
 
                       try {
-                        const anyLost = allPicks.some((p: any) => accPickResults[p.id] === "lost");
+                        const anyLost = allPicks.some((p: any) => supportPickResults[p.id] === "lost");
                         const allWonOrVoid = allPicks.every((p: any) => 
-                          accPickResults[p.id] === "won" || accPickResults[p.id] === "void"
+                          supportPickResults[p.id] === "won" || supportPickResults[p.id] === "void"
                         );
                         const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
-                        const response = await fetch("/api/settle-acc", {
+                        const response = await fetch("/api/settle-support-pick", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
-                            slateId: accData.slate.id,
+                            slateId: supportPickData.slate.id,
                             slateStatus,
                             pickResults: allPicks.map((p: any) => ({
                               pickId: p.id,
-                              status: accPickResults[p.id],
+                              status: supportPickResults[p.id],
                             })),
                           }),
                         });
@@ -816,7 +816,7 @@ function AdminPage() {
                         const result = await response.json();
 
                         if (result.success) {
-                          setMessage(`ACC settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                          setMessage(`Support Pick settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
                           setTimeout(() => window.location.reload(), 1500);
                         } else {
                           setError(result.error || "Settlement failed");
@@ -824,13 +824,13 @@ function AdminPage() {
                       } catch (err: any) {
                         setError(err.message || "Settlement failed");
                       } finally {
-                        setSettlingAcc(false);
+                        setSettlingSupportPick(false);
                       }
                     }}
-                    disabled={settlingAcc || !accData.picks.every((p: any) => accPickResults[p.id])}
+                    disabled={settlingSupportPick || !supportPickData.picks.every((p: any) => supportPickResults[p.id])}
                     className="w-full rounded-xl bg-[#10B981] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#10B981]/90 disabled:opacity-50"
                   >
-                    {settlingAcc ? "Settling..." : "Settle ACC Slate"}
+                    {settlingSupportPick ? "Settling..." : "Settle Support Pick Slate"}
                   </button>
                 </div>
 
@@ -848,7 +848,7 @@ function AdminPage() {
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-              No pending ACC slates
+              No pending Support Pick slates
             </div>
           )}
         </TabsContent>

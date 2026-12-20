@@ -1,5 +1,5 @@
 /**
- * API Endpoint: Get ALL Pending ACC Slates (for admin settlement)
+ * API Endpoint: Get ALL Pending Support Pick Slates (for admin settlement)
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -15,7 +15,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !supabaseServiceKey) {
-      console.error("[ACC_PENDING] Missing Supabase credentials");
+      console.error("[SUPPORT_PICK_PENDING] Missing Supabase credentials");
       return res.status(500).json({ error: "Server configuration error" });
     }
 
@@ -26,39 +26,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
     });
 
-    console.log(`[ACC_PENDING] Fetching all pending slates...`);
+    console.log(`[SUPPORT_PICK_PENDING] Fetching all pending slates...`);
 
-    // Get all pending ACC slates
+    // Get all pending Support Pick slates
     const { data: slates, error: slatesError } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .select("*")
       .eq("status", "pending")
       .order("slate_date", { ascending: true });
 
     if (slatesError) {
-      console.error("[ACC_PENDING] Error fetching slates:", slatesError);
+      console.error("[SUPPORT_PICK_PENDING] Error fetching slates:", slatesError);
       return res.status(500).json({ error: "Failed to fetch pending slates" });
     }
 
     if (!slates || slates.length === 0) {
-      console.log(`[ACC_PENDING] No pending slates found`);
+      console.log(`[SUPPORT_PICK_PENDING] No pending slates found`);
       return res.status(200).json({ success: true, slates: [] });
     }
 
     // Get all picks for these slates
     const slateIds = slates.map((s) => s.id);
     const { data: picks, error: picksError } = await supabase
-      .from("acc_picks")
+      .from("support_picks")
       .select("*")
       .in("slate_id", slateIds)
       .order("kickoff", { ascending: true });
 
     if (picksError) {
-      console.error("[ACC_PENDING] Error fetching picks:", picksError);
+      console.error("[SUPPORT_PICK_PENDING] Error fetching picks:", picksError);
       return res.status(500).json({ error: "Failed to fetch picks" });
     }
 
-    console.log(`[ACC_PENDING] ✅ Found ${slates.length} pending slates`);
+    console.log(`[SUPPORT_PICK_PENDING] ✅ Found ${slates.length} pending slates`);
 
     // Group picks by slate
     const result = slates.map((slate) => ({
@@ -71,7 +71,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       slates: result,
     });
   } catch (error: any) {
-    console.error("[ACC_PENDING] ❌ CRITICAL ERROR:", error);
+    console.error("[SUPPORT_PICK_PENDING] ❌ CRITICAL ERROR:", error);
     return res.status(500).json({
       success: false,
       error: error.message || "Internal server error",

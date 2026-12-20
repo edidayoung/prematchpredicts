@@ -24,7 +24,7 @@ export type DailyPickDataPoint = {
   pick: Pick;
 };
 
-export type AccStats = {
+export type SupportPickStats = {
   totalSlates: number;
   won: number;
   lost: number;
@@ -33,7 +33,7 @@ export type AccStats = {
   avgOdds: number;
 };
 
-export type AccDataPoint = {
+export type SupportPickDataPoint = {
   date: string;
   cumulativeWins: number;
   cumulativeLosses: number;
@@ -43,8 +43,8 @@ export type AccDataPoint = {
 export type AnalyticsData = {
   overview: OverviewStats;
   dailyPicksChart: DailyPickDataPoint[];
-  accStats: AccStats;
-  accChart: AccDataPoint[];
+  supportPickStats: SupportPickStats;
+  supportPickChart: SupportPickDataPoint[];
 };
 
 function calculateStreak(picks: Pick[]): number {
@@ -155,11 +155,11 @@ function buildDailyPicksChart(picks: Pick[]): DailyPickDataPoint[] {
   });
 }
 
-async function buildAccStats(): Promise<{ stats: AccStats; chart: AccDataPoint[] }> {
+async function buildSupportPickStats(): Promise<{ stats: SupportPickStats; chart: SupportPickDataPoint[] }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const { data: slates } = await supabaseAdmin
-    .from("acc_slates")
+    .from("support_pick_slates")
     .select("*")
     .order("created_at", { ascending: true }); // Oldest to newest for chart
 
@@ -192,7 +192,7 @@ async function buildAccStats(): Promise<{ stats: AccStats; chart: AccDataPoint[]
   let cumulativeWins = 0;
   let cumulativeLosses = 0;
   
-  const chart: AccDataPoint[] = slates
+  const chart: SupportPickDataPoint[] = slates
     .filter(s => s.status !== "pending")
     .map(slate => {
       if (slate.status === "won") {
@@ -243,12 +243,12 @@ export const getAnalytics = createServerFn({ method: "GET" })
 
     const overview = buildOverviewStats(filteredPicks);
     const dailyPicksChart = buildDailyPicksChart(filteredPicks);
-    const { stats: accStats, chart: accChart } = await buildAccStats();
+    const { stats: supportPickStats, chart: supportPickChart } = await buildSupportPickStats();
 
     return {
       overview,
       dailyPicksChart,
-      accStats,
-      accChart,
+      supportPickStats,
+      supportPickChart,
     };
   });

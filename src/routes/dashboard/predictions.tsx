@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
-import { getTodayAcc, getAccHistory } from "@/lib/acc.functions";
+import { getTodaySupportPick, getSupportPickHistory } from "@/lib/support-pick.functions";
 import { getTodayTenOdds, getTenOddsHistory } from "@/lib/ten-odds.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useSwipe } from "@/hooks/use-swipe";
@@ -21,22 +21,22 @@ import { TeamLogo } from "@/components/ui/team-logo";
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
     // Call API endpoints to trigger generation if needed
-    const [pickGenResponse, accGenResponse, tenOddsGenResponse] = await Promise.all([
+    const [pickGenResponse, supportPickGenResponse, tenOddsGenResponse] = await Promise.all([
       fetch("/api/picks/generate", { method: "GET" }).catch(() => null),
-      fetch("/api/acc/generate", { method: "GET" }).catch(() => null),
+      fetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
       fetch("/api/ten-odds/generate", { method: "GET" }).catch(() => null),
     ]);
 
     // Now fetch the actual data
-    const [board, accData, accHistory, tenOddsData, tenOddsHistory] = await Promise.all([
+    const [board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory] = await Promise.all([
       getBoard(),
-      getTodayAcc(),
-      getAccHistory(),
+      getTodaySupportPick(),
+      getSupportPickHistory(),
       getTodayTenOdds(),
       getTenOddsHistory(),
     ]);
     
-    return { board, accData, accHistory, tenOddsData, tenOddsHistory };
+    return { board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory };
   },
   component: PredictionsPage,
   pendingComponent: () => (
@@ -187,7 +187,7 @@ function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; o
   );
 }
 
-function AccSlateModal() {
+function SupportPickSlateModal() {
   return null; // Removed
 }
 
@@ -328,7 +328,7 @@ function CountdownToMidnight() {
   );
 }
 
-function AccCarousel({ picks }: { picks: any[] }) {
+function SupportPickCarousel({ picks }: { picks: any[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const handleDotClick = (index: number) => {
@@ -579,10 +579,10 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
 }
 
 function PredictionsPage() {
-  const { board, accData, accHistory, tenOddsData, tenOddsHistory } = Route.useLoaderData();
+  const { board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory } = Route.useLoaderData();
   const { today, history, message } = board;
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "acc" | "10odds">("2odds");
+  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "10odds">("2odds");
   
   // Auto-refresh every 5 minutes
   useAutoRefresh(5);
@@ -611,14 +611,14 @@ function PredictionsPage() {
           <span className="sm:hidden">Today</span>
         </button>
         <button
-          onClick={() => setActiveTab("acc")}
+          onClick={() => setActiveTab("supportPick")}
           className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
-            activeTab === "acc"
+            activeTab === "supportPick"
               ? "bg-green-600 text-white shadow-md"
               : "bg-green-600/10 border border-green-600/30 text-green-600 hover:bg-green-600/20"
           }`}
         >
-          Rollover
+          Support Pick
         </button>
         <button
           onClick={() => setActiveTab("10odds")}
@@ -722,10 +722,10 @@ function PredictionsPage() {
         </>
       )}
 
-      {/* Rollover Content */}
-      {activeTab === "acc" && (
+      {/* Support Pick Content */}
+      {activeTab === "supportPick" && (
         <>
-          {accData.status === "ok" && accData.slate && accData.slate.status === "pending" && accData.picks.length > 0 ? (
+          {supportPickData.status === "ok" && supportPickData.slate && supportPickData.slate.status === "pending" && supportPickData.picks.length > 0 ? (
             <div className="space-y-6">
               {/* Summary Card */}
               <Card className="border-2 border-green-600/30 bg-green-600/5">
@@ -733,7 +733,7 @@ function PredictionsPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <span className="text-xs font-semibold text-green-600 uppercase tracking-wide">
-                        Rollover Pick
+                        Support Pick
                       </span>
                       <CardTitle className="text-lg mt-0.5">
                         Single Selection
@@ -743,20 +743,20 @@ function PredictionsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  {/* Rollover Stats */}
+                  {/* Support Pick Stats */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
-                      <p className="text-lg font-bold text-foreground">{accData.picks.length}</p>
+                      <p className="text-lg font-bold text-foreground">{supportPickData.picks.length}</p>
                     </div>
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
-                      <p className="text-lg font-bold text-green-600">{Number(accData.slate.total_odds).toFixed(2)}</p>
+                      <p className="text-lg font-bold text-green-600">{Number(supportPickData.slate.total_odds).toFixed(2)}</p>
                     </div>
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Confidence</p>
                       <p className="text-lg font-bold text-foreground">
-                        {Math.round(accData.picks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / accData.picks.length)}%
+                        {Math.round(supportPickData.picks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / supportPickData.picks.length)}%
                       </p>
                     </div>
                   </div>
@@ -764,7 +764,7 @@ function PredictionsPage() {
               </Card>
 
               {/* Picks Carousel */}
-              <AccCarousel picks={accData.picks} />
+              <SupportPickCarousel picks={supportPickData.picks} />
             </div>
           ) : (
             <CountdownToMidnight />
@@ -782,7 +782,7 @@ function PredictionsPage() {
                     const date = new Date(today);
                     date.setDate(date.getDate() - i);
                     const dateStr = date.toISOString().split('T')[0];
-                    const pick = accHistory.slates.find((s: any) => s.slate_date.startsWith(dateStr));
+                    const pick = supportPickHistory.slates.find((s: any) => s.slate_date.startsWith(dateStr));
                     days.push({ date, pick });
                   }
                   return days.map(({ date, pick }) => (
@@ -850,7 +850,7 @@ function PredictionsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  {/* Rollover Stats */}
+                  {/* Support Pick Stats */}
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Picks</p>

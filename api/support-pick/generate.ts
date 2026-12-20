@@ -1,5 +1,5 @@
 /**
- * API Endpoint: Generate ACC (Accumulator) Slate
+ * API Endpoint: Generate Support Pick Slate
  * Called automatically by loader or manually for testing
  */
 
@@ -23,7 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Handle DELETE action
   if (req.method === "POST" && req.body?.action === "delete") {
-    return handleDeleteAccSlate(req, res);
+    return handleDeleteSupportPickSlate(req, res);
   }
 
   try {
@@ -32,12 +32,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const apiFootballKey = process.env.API_FOOTBALL_KEY;
 
     if (!supabaseUrl || !supabaseServiceKey) {
-      console.error("[ACC_GENERATE] Missing Supabase credentials");
+      console.error("[SUPPORT_PICK_GENERATE] Missing Supabase credentials");
       return res.status(500).json({ error: "Server configuration error" });
     }
 
     if (!apiFootballKey) {
-      console.log("[ACC_GENERATE] ❌ API_FOOTBALL_KEY is missing");
+      console.log("[SUPPORT_PICK_GENERATE] ❌ API_FOOTBALL_KEY is missing");
       return res.status(200).json({
         success: false,
         message: "API Football key is missing",
@@ -55,19 +55,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const date = todayWAT();
 
     // Check if today already has a slate
-    console.log(`[ACC_GENERATE] Checking database for slate on ${date}...`);
+    console.log(`[SUPPORT_PICK_GENERATE] Checking database for slate on ${date}...`);
     const { data: existingSlate } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .select("*")
       .eq("slate_date", date)
       .maybeSingle();
 
     if (existingSlate) {
-      console.log(`[ACC_GENERATE] ✅ Slate already exists for ${date}`);
+      console.log(`[SUPPORT_PICK_GENERATE] ✅ Slate already exists for ${date}`);
       
       // Fetch picks for this slate
       const { data: picks } = await supabase
-        .from("acc_picks")
+        .from("support_picks")
         .select("*")
         .eq("slate_id", existingSlate.id)
         .order("kickoff", { ascending: true });
@@ -80,19 +80,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Generate new ACC slate
-    console.log(`[ACC_GENERATE] ✅ No slate found for ${date}. Generating new ACC...`);
+    // Generate new Support Pick slate
+    console.log(`[SUPPORT_PICK_GENERATE] ✅ No slate found for ${date}. Generating new Support Pick...`);
 
-    const { generateAccumulatorPicks } = await import("../../src/lib/acc.server");
-    const result = await generateAccumulatorPicks(apiFootballKey, date);
+    const { generateSupportPicks } = await import("../../src/lib/support-pick.server");
+    const result = await generateSupportPicks(apiFootballKey, date);
 
-    console.log(`[ACC_GENERATE] Generated ${result.picks.length} picks with total odds ${result.totalOdds}`);
+    console.log(`[SUPPORT_PICK_GENERATE] Generated ${result.picks.length} picks with total odds ${result.totalOdds}`);
 
     if (result.picks.length === 0) {
-      console.log("[ACC_GENERATE] ❌ No qualifying picks found");
+      console.log("[SUPPORT_PICK_GENERATE] ❌ No qualifying picks found");
       return res.status(200).json({
         success: true,
-        message: "No high-confidence accumulator available today",
+        message: "No high-confidence Support Pick available today",
         slate: null,
         picks: [],
       });
@@ -100,7 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Save slate
     const { data: newSlate, error: slateError } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .insert({
         slate_date: date,
         total_odds: result.totalOdds,
@@ -111,14 +111,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .single();
 
     if (slateError || !newSlate) {
-      console.error("[ACC_GENERATE] ❌ Error saving slate:", slateError);
+      console.error("[SUPPORT_PICK_GENERATE] ❌ Error saving slate:", slateError);
       throw slateError || new Error("Failed to save slate");
     }
 
     // Save picks
     if (result.picks.length > 0) {
       const { error: picksError } = await supabase
-        .from("acc_picks")
+        .from("support_picks")
         .insert(
           result.picks.map((p) => ({
             slate_id: newSlate.id,
@@ -135,28 +135,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         );
 
       if (picksError) {
-        console.error("[ACC_GENERATE] ❌ Error saving picks:", picksError);
+        console.error("[SUPPORT_PICK_GENERATE] ❌ Error saving picks:", picksError);
         throw picksError;
       }
     }
 
     // Fetch the saved picks
     const { data: savedPicks } = await supabase
-      .from("acc_picks")
+      .from("support_picks")
       .select("*")
       .eq("slate_id", newSlate.id)
       .order("kickoff", { ascending: true });
 
-    console.log(`[ACC_GENERATE] ✅ Slate saved to database with date ${date}`);
+    console.log(`[SUPPORT_PICK_GENERATE] ✅ Slate saved to database with date ${date}`);
 
     return res.status(200).json({
       success: true,
-      message: "ACC slate generated successfully",
+      message: "Support Pick slate generated successfully",
       slate: newSlate,
       picks: savedPicks || [],
     });
   } catch (error: any) {
-    console.error("[ACC_GENERATE] ❌ CRITICAL ERROR:", error);
+    console.error("[SUPPORT_PICK_GENERATE] ❌ CRITICAL ERROR:", error);
     return res.status(500).json({
       success: false,
       error: error.message || "Internal server error",
@@ -164,7 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 }
 
-async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
+async function handleDeleteSupportPickSlate(req: VercelRequest, res: VercelResponse) {
   try {
     const supabaseUrl = process.env.VITE_SUPABASE_URL;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -184,20 +184,20 @@ async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
     const date = todayWAT();
     const displayDate = formatDateForDisplay(date);
 
-    console.log(`[DELETE_ACC] Attempting to delete ACC slate for ${date}...`);
+    console.log(`[DELETE_SUPPORT_PICK] Attempting to delete Support Pick slate for ${date}...`);
 
     // Get the slate to check if it exists
     const { data: existingSlate } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .select("id")
       .eq("slate_date", date)
       .maybeSingle();
 
     if (!existingSlate) {
-      console.log(`[DELETE_ACC] ℹ️ No ACC slate found for ${date}`);
+      console.log(`[DELETE_SUPPORT_PICK] ℹ️ No Support Pick slate found for ${date}`);
       return res.status(200).json({
         success: true,
-        message: `No ACC slate found for ${displayDate}`,
+        message: `No Support Pick slate found for ${displayDate}`,
         deletedDate: date,
         displayDate,
       });
@@ -205,7 +205,7 @@ async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
 
     // Delete picks first (foreign key constraint)
     const { error: deletePicksError } = await supabase
-      .from("acc_picks")
+      .from("support_picks")
       .delete()
       .eq("slate_id", existingSlate.id);
 
@@ -213,7 +213,7 @@ async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
 
     // Delete slate
     const { error: deleteSlateError } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .delete()
       .eq("slate_date", date);
 
@@ -221,20 +221,20 @@ async function handleDeleteAccSlate(req: VercelRequest, res: VercelResponse) {
 
     const deletedAt = new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' });
 
-    console.log(`[DELETE_ACC] ✅ Deleted ACC slate for ${date} at ${deletedAt}`);
+    console.log(`[DELETE_SUPPORT_PICK] ✅ Deleted Support Pick slate for ${date} at ${deletedAt}`);
 
     return res.status(200).json({
       success: true,
-      message: `ACC slate for ${displayDate} deleted successfully`,
+      message: `Support Pick slate for ${displayDate} deleted successfully`,
       deletedDate: date,
       displayDate,
       deletedAt,
     });
   } catch (error: any) {
-    console.error("[DELETE_ACC] ❌ ERROR:", error);
+    console.error("[DELETE_SUPPORT_PICK] ❌ ERROR:", error);
     return res.status(500).json({
       success: false,
-      error: error.message || "Failed to delete ACC slate",
+      error: error.message || "Failed to delete Support Pick slate",
     });
   }
 }

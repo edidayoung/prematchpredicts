@@ -1,6 +1,6 @@
 /**
- * API Route: Settle ACC Slate
- * Updates ACC slate and individual pick statuses
+ * API Route: Settle Support Pick Slate
+ * Updates Support Pick slate and individual pick statuses
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -26,7 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Get data from request body
     const { slateId, slateStatus, pickResults } = req.body;
 
-    console.log("[SETTLE_ACC_API] Received:", { slateId, slateStatus, pickResults });
+    console.log("[SETTLE_SUPPORT_PICK_API] Received:", { slateId, slateStatus, pickResults });
 
     if (!slateId || !slateStatus || !pickResults) {
       return res.status(400).json({ error: "Missing required fields" });
@@ -34,24 +34,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // 1. Get the slate details
     const { data: slate, error: slateError } = await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .select("*")
       .eq("id", slateId)
       .single();
 
     if (slateError || !slate) {
-      console.error("[SETTLE_ACC_API] Slate not found:", slateError);
+      console.error("[SETTLE_SUPPORT_PICK_API] Slate not found:", slateError);
       return res.status(404).json({ error: "Slate not found" });
     }
 
     // 2. Get all picks for this slate
     const { data: picks } = await supabase
-      .from("acc_picks")
+      .from("support_picks")
       .select("*")
       .eq("slate_id", slateId);
 
     if (!picks || picks.length === 0) {
-      console.error("[SETTLE_ACC_API] No picks found");
+      console.error("[SETTLE_SUPPORT_PICK_API] No picks found");
       return res.status(404).json({ error: "No picks found for this slate" });
     }
 
@@ -69,21 +69,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 4. Update individual pick statuses
     for (const pickResult of pickResults) {
       await supabase
-        .from("acc_picks")
+        .from("support_picks")
         .update({ status: pickResult.status })
         .eq("id", pickResult.pickId);
     }
 
     // 5. Update slate with final status and profit
     await supabase
-      .from("acc_slates")
+      .from("support_pick_slates")
       .update({
         status: slateStatus,
         profit: Math.round(profit * 100) / 100,
       })
       .eq("id", slateId);
 
-    console.log("[SETTLE_ACC_API] ✅ Success:", { slateStatus, profit });
+    console.log("[SETTLE_SUPPORT_PICK_API] ✅ Success:", { slateStatus, profit });
 
     return res.status(200).json({
       success: true,
@@ -91,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       status: slateStatus,
     });
   } catch (error: any) {
-    console.error("[SETTLE_ACC_API] Error:", error);
+    console.error("[SETTLE_SUPPORT_PICK_API] Error:", error);
     return res.status(500).json({
       success: false,
       error: error.message || "Settlement failed",

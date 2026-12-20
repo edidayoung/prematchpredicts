@@ -1,5 +1,5 @@
 /**
- * Rollover System - Single High-Confidence Football Pick
+ * Support Pick System - Single High-Confidence Football Pick
  * 
  * Strategy:
  * 1. Fetch odds from multiple football markets using margin-removal
@@ -36,7 +36,7 @@ function isFixtureVoided(status: string): boolean {
   return voidedStatuses.includes(status.toUpperCase());
 }
 
-export type AccCandidateBet = {
+export type SupportPickCandidate = {
   fixtureId: number;
   home: string;
   away: string;
@@ -136,8 +136,8 @@ async function fetchFootballAllMarkets(
   date: string,
   minConfidence: number,
   minBookmakers: number,
-): Promise<AccCandidateBet[]> {
-  console.log(`[ROLLOVER] 🎯 Fetching football odds for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
+): Promise<SupportPickCandidate[]> {
+  console.log(`[SUPPORT_PICK] 🎯 Fetching football odds for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
   
   // 1. Get fixtures with team logos
   const fixturesRes = await fetch(
@@ -181,7 +181,7 @@ async function fetchFootballAllMarkets(
     });
   }
   
-  console.log(`[ROLLOVER] Fetched ${fixtures.size} football fixtures`);
+  console.log(`[SUPPORT_PICK] Fetched ${fixtures.size} football fixtures`);
   
   // 2. Get odds (up to 7 pages)
   const allOddsData: Array<{
@@ -199,7 +199,7 @@ async function fetchFootballAllMarkets(
   let currentPage = 1;
   
   while (currentPage <= maxPages) {
-    console.log(`[ROLLOVER] Fetching odds page ${currentPage}...`);
+    console.log(`[SUPPORT_PICK] Fetching odds page ${currentPage}...`);
     
     const oddsRes = await fetch(
       `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos&page=${currentPage}`,
@@ -224,11 +224,11 @@ async function fetchFootballAllMarkets(
     
     if (oddsJson.response && oddsJson.response.length > 0) {
       allOddsData.push(...oddsJson.response);
-      console.log(`[ROLLOVER] Page ${currentPage}: Got ${oddsJson.response.length} games (total: ${allOddsData.length})`);
+      console.log(`[SUPPORT_PICK] Page ${currentPage}: Got ${oddsJson.response.length} games (total: ${allOddsData.length})`);
     }
     
     if (!oddsJson.paging || currentPage >= oddsJson.paging.total) {
-      console.log(`[ROLLOVER] Reached last page (${currentPage})`);
+      console.log(`[SUPPORT_PICK] Reached last page (${currentPage})`);
       break;
     }
     
@@ -236,9 +236,9 @@ async function fetchFootballAllMarkets(
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   
-  console.log(`[ROLLOVER] Processing ${allOddsData.length} football games...`);
+  console.log(`[SUPPORT_PICK] Processing ${allOddsData.length} football games...`);
   
-  const candidates: AccCandidateBet[] = [];
+  const candidates: SupportPickCandidate[] = [];
   
   for (const item of allOddsData) {
     const fixtureInfo = fixtures.get(item.fixture.id);
@@ -247,7 +247,7 @@ async function fetchFootballAllMarkets(
     const { home, away, homeLogo, awayLogo, league, leagueId, kickoff, status } = fixtureInfo;
 
     if (isFixtureVoided(status)) {
-      console.log(`[ROLLOVER] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
+      console.log(`[SUPPORT_PICK] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
       continue;
     }
     
@@ -482,7 +482,7 @@ async function fetchFootballAllMarkets(
       const medianSelection = sortedSelection[Math.floor(sortedSelection.length / 2)]!;
       const medianComplement = sortedComplement[Math.floor(sortedComplement.length / 2)]!;
       
-      // Check odds range (1.30 - 1.50 for Rollover)
+      // Check odds range (1.30 - 1.50 for Support Pick)
       if (medianSelection < MIN_PICK_ODDS || medianSelection > MAX_PICK_ODDS) return;
       
       if (!isPriceConsistent(selectionOdds)) return;
@@ -500,7 +500,7 @@ async function fetchFootballAllMarkets(
       const ev = calculateExpectedValue(fairProbability, bestOdds);
       const edgePercent = ev * 100;
       
-      console.log(`[ROLLOVER] ✅ ${home} vs ${away} - ${displayName} @ ${medianSelection.toFixed(2)} | ${confidence}% | ${bookmakerCount} bookies | EV: ${edgePercent.toFixed(1)}%`);
+      console.log(`[SUPPORT_PICK] ✅ ${home} vs ${away} - ${displayName} @ ${medianSelection.toFixed(2)} | ${confidence}% | ${bookmakerCount} bookies | EV: ${edgePercent.toFixed(1)}%`);
       
       candidates.push({
         fixtureId: item.fixture.id,
@@ -623,7 +623,7 @@ async function fetchFootballAllMarkets(
     }
   }
   
-  console.log(`[ROLLOVER] ✅ Found ${candidates.length} candidates across all markets`);
+  console.log(`[SUPPORT_PICK] ✅ Found ${candidates.length} candidates across all markets`);
   
   return candidates;
 }
@@ -631,47 +631,47 @@ async function fetchFootballAllMarkets(
 /**
  * Main function: Fetch football odds with fallback thresholds
  */
-export async function fetchTodaysAccOdds(
+export async function fetchTodaysSupportPickOdds(
   apiKey: string, 
   date: string, 
   minConfidence: number = DEFAULT_MIN_CONFIDENCE,
   minBookmakers: number = DEFAULT_MIN_BOOKMAKERS,
-): Promise<AccCandidateBet[]> {
-  console.log(`[ROLLOVER] 🎯 Starting Rollover generation for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
+): Promise<SupportPickCandidate[]> {
+  console.log(`[SUPPORT_PICK] 🎯 Starting Support Pick generation for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
   
   const candidates = await fetchFootballAllMarkets(apiKey, date, minConfidence, minBookmakers);
   
   if (candidates.length === 0) {
-    console.log(`[ROLLOVER] ❌ No candidates found`);
+    console.log(`[SUPPORT_PICK] ❌ No candidates found`);
   }
   
   return candidates;
 }
 
 /**
- * Select SINGLE game with highest odds (Rollover strategy)
+ * Select SINGLE game with highest odds (Support Pick strategy)
  * Fallback: If no candidates at 70%, try 65%, 60%, 55%, 50%, 45%
  */
-export function buildTwoOddsCombo(candidates: AccCandidateBet[]): AccCandidateBet[] {
+export function buildTwoOddsCombo(candidates: SupportPickCandidate[]): SupportPickCandidate[] {
   if (candidates.length === 0) {
-    console.log(`[ROLLOVER] ❌ No candidates available`);
+    console.log(`[SUPPORT_PICK] ❌ No candidates available`);
     return [];
   }
   
-  console.log(`[ROLLOVER] 🎯 Selecting single highest-odds pick from ${candidates.length} candidates...`);
+  console.log(`[SUPPORT_PICK] 🎯 Selecting single highest-odds pick from ${candidates.length} candidates...`);
   
   // Sort by odds (highest first)
   const sorted = [...candidates].sort((a, b) => b.odds - a.odds);
   
   const best = sorted[0]!;
   
-  console.log(`[ROLLOVER] ✅ Selected single pick:`);
-  console.log(`[ROLLOVER]    ${best.home} vs ${best.away}`);
-  console.log(`[ROLLOVER]    ${best.selection} @ ${best.odds.toFixed(2)}`);
-  console.log(`[ROLLOVER]    Confidence: ${best.confidence}%`);
-  console.log(`[ROLLOVER]    League: ${best.league}`);
-  console.log(`[ROLLOVER]    Bookmakers: ${best.bookmakerCount}`);
-  console.log(`[ROLLOVER]    Edge: ${best.edge.toFixed(1)}%`);
+  console.log(`[SUPPORT_PICK] ✅ Selected single pick:`);
+  console.log(`[SUPPORT_PICK]    ${best.home} vs ${best.away}`);
+  console.log(`[SUPPORT_PICK]    ${best.selection} @ ${best.odds.toFixed(2)}`);
+  console.log(`[SUPPORT_PICK]    Confidence: ${best.confidence}%`);
+  console.log(`[SUPPORT_PICK]    League: ${best.league}`);
+  console.log(`[SUPPORT_PICK]    Bookmakers: ${best.bookmakerCount}`);
+  console.log(`[SUPPORT_PICK]    Edge: ${best.edge.toFixed(1)}%`);
   
   return [best];
 }

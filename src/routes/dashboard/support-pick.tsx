@@ -4,19 +4,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Trophy, Calendar, Target, RefreshCw, AlertCircle } from "lucide-react";
-import { getTodayAcc, getAccHistory, forceRefreshAcc } from "@/lib/acc.functions";
+import { getTodaySupportPick, getSupportPickHistory, forceRefreshSupportPick } from "@/lib/support-pick.functions";
 import { format } from "date-fns";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useState } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { TeamLogo } from "@/components/ui/team-logo";
 
-export const Route = createFileRoute("/dashboard/accumulators")({
-  component: AccumulatorsPage,
+export const Route = createFileRoute("/dashboard/support-pick")({
+  component: SupportPickPage,
   loader: async () => {
     const [today, history] = await Promise.all([
-      getTodayAcc(),
-      getAccHistory(),
+      getTodaySupportPick(),
+      getSupportPickHistory(),
     ]);
 
     return { today, history };
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/dashboard/accumulators")({
   pendingComponent: () => (
     <div className="container mx-auto py-8 px-4">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Rollover</h1>
+        <h1 className="text-3xl font-bold mb-2">Support Pick</h1>
         <p className="text-muted-foreground">
           Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
         </p>
@@ -34,19 +34,19 @@ export const Route = createFileRoute("/dashboard/accumulators")({
   ),
 });
 
-function AccumulatorsPage() {
+function SupportPickPage() {
   const { today, history } = Route.useLoaderData();
   const { timeRemaining } = useAutoRefresh();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleForceRefresh = async () => {
-    if (!confirm("⚠️ This will delete today's Rollover and generate a new one. Continue?")) {
+    if (!confirm("⚠️ This will delete today's Support Pick and generate a new one. Continue?")) {
       return;
     }
 
     setIsRefreshing(true);
     try {
-      await forceRefreshAcc();
+      await forceRefreshSupportPick();
       window.location.reload();
     } catch (error) {
       console.error("Force refresh failed:", error);
@@ -60,7 +60,7 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
+          <h1 className="text-3xl font-bold mb-2">Support Pick</h1>
           <p className="text-muted-foreground">
             Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
@@ -80,7 +80,7 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
+          <h1 className="text-3xl font-bold mb-2">Support Pick</h1>
           <p className="text-muted-foreground">
             Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
@@ -102,7 +102,7 @@ function AccumulatorsPage() {
     return (
       <div className="container mx-auto py-8 px-4">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Rollover</h1>
+          <h1 className="text-3xl font-bold mb-2">Support Pick</h1>
           <p className="text-muted-foreground">
             Single high-confidence pick (1.30-1.50 odds) • Powered by API-Football
           </p>
@@ -111,7 +111,7 @@ function AccumulatorsPage() {
         <Alert>
           <Target className="h-4 w-4" />
           <AlertDescription>
-            No Rollover available today. No games met the criteria (1.30-1.50 odds). Check back tomorrow!
+            No Support Pick available today. No games met the criteria (1.30-1.50 odds). Check back tomorrow!
           </AlertDescription>
         </Alert>
 
@@ -128,7 +128,7 @@ function AccumulatorsPage() {
       <div className="mb-8">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="text-3xl font-bold mb-2">Today's Rollover</h1>
+            <h1 className="text-3xl font-bold mb-2">Today's Support Pick</h1>
             <p className="text-muted-foreground">
               Single high-confidence pick • 1.30-1.50 odds range
             </p>
@@ -254,8 +254,8 @@ function AccumulatorsPage() {
 
       <Card className="mb-8">
         <CardHeader>
-          <CardTitle>How ACC Works</CardTitle>
-          <CardDescription>Understanding the accumulator strategy</CardDescription>
+          <CardTitle>How Support Pick Works</CardTitle>
+          <CardDescription>Understanding the Support Pick strategy</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
@@ -295,7 +295,7 @@ function HistorySection({ history }: { history: any }) {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold mb-4">Past ACCs</h2>
+      <h2 className="text-xl font-semibold mb-4">Past Support Picks</h2>
       <div className="space-y-4">
         {history.slates.slice(0, 10).map((slate: any) => {
           const slatePicks = history.picks.filter((p: any) => p.slate_id === slate.id);
