@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getSupportPickHistory } from "@/lib/support-pick.functions";
-import { getTenOddsHistory } from "@/lib/ten-odds.functions";
+import { getComboPickHistory } from "@/lib/combo-pick.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/dashboard/hits")({
     try {
       const board = await getBoard();
       const supportPickData = await getSupportPickHistory();
-      const tenOddsData = await getTenOddsHistory();
+      const comboPickData = await getComboPickHistory();
       
       // Safely handle supportPickData - ensure it has the expected structure
       const slates = Array.isArray(supportPickData?.slates) ? supportPickData.slates : [];
@@ -31,17 +31,17 @@ export const Route = createFileRoute("/dashboard/hits")({
         support_picks: picks.filter((p: any) => p.slate_id === slate.id),
       }));
 
-      // Safely handle tenOddsData
-      const tenOddsSlates = Array.isArray(tenOddsData?.slates) ? tenOddsData.slates : [];
-      const tenOddsPicks = Array.isArray(tenOddsData?.picks) ? tenOddsData.picks : [];
+      // Safely handle comboPickData
+      const comboPickSlates = Array.isArray(comboPickData?.slates) ? comboPickData.slates : [];
+      const comboPicks = Array.isArray(comboPickData?.picks) ? comboPickData.picks : [];
       
-      // Combine expert pick slates with their picks
-      const tenOddsHistory = tenOddsSlates.map((slate: any) => ({
+      // Combine combo pick slates with their picks
+      const comboPickHistory = comboPickSlates.map((slate: any) => ({
         ...slate,
-        ten_odds_picks: tenOddsPicks.filter((p: any) => p.slate_id === slate.id),
+        combo_picks: comboPicks.filter((p: any) => p.slate_id === slate.id),
       }));
       
-      return { board, supportPickHistory, tenOddsHistory, error: null };
+      return { board, supportPickHistory, comboPickHistory, error: null };
     } catch (error) {
       console.error("[HITS_LOADER] Error loading data:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
@@ -66,7 +66,7 @@ export const Route = createFileRoute("/dashboard/hits")({
           message: null,
         },
         supportPickHistory: [],
-        tenOddsHistory: [],
+        comboPickHistory: [],
         error: `Failed to load hits data: ${errorMessage}. Please check your internet connection or try again later.`,
       };
     }
@@ -88,13 +88,13 @@ export const Route = createFileRoute("/dashboard/hits")({
 });
 
 function HitsPage() {
-  const { board, supportPickHistory, tenOddsHistory, error } = Route.useLoaderData();
+  const { board, supportPickHistory, comboPickHistory, error } = Route.useLoaderData();
   const { today, history } = board;
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
   const [selectedSupportPickSlate, setSelectedSupportPickSlate] = useState<any | null>(null);
-  const [selectedTenOddsSlate, setSelectedTenOddsSlate] = useState<any | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "10odds">("2odds");
+  const [selectedComboPickSlate, setSelectedComboPickSlate] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "comboPick">("2odds");
 
   useAutoRefresh(5);
 
@@ -254,15 +254,15 @@ function HitsPage() {
           <span className="sm:hidden">Support Pick</span>
         </button>
         <button
-          onClick={() => setActiveTab("10odds")}
+          onClick={() => setActiveTab("comboPick")}
           className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
-            activeTab === "10odds"
+            activeTab === "comboPick"
               ? "bg-purple-600 text-white shadow-md"
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
           }`}
         >
-          <span className="hidden sm:inline">Expert Pick Hits</span>
-          <span className="sm:hidden">Expert</span>
+          <span className="hidden sm:inline">Combo Pick Hits</span>
+          <span className="sm:hidden">Combo</span>
         </button>
       </div>
 
@@ -440,14 +440,14 @@ function HitsPage() {
         />
       )}
 
-      {/* Expert Pick Calendar */}
-      {activeTab === "10odds" && (
-        <TenOddsCalendar
-          tenOddsHistory={tenOddsHistory}
+      {/* Combo Pick Calendar */}
+      {activeTab === "comboPick" && (
+        <ComboPickCalendar
+          comboPickHistory={comboPickHistory}
           currentMonth={currentMonth}
           setCurrentMonth={setCurrentMonth}
-          selectedTenOddsSlate={selectedTenOddsSlate}
-          setSelectedTenOddsSlate={setSelectedTenOddsSlate}
+          selectedComboPickSlate={selectedComboPickSlate}
+          setSelectedComboPickSlate={setSelectedComboPickSlate}
         />
       )}
     </div>
@@ -881,22 +881,22 @@ function SupportPickCalendar({
 }
 
 
-// Expert Pick Calendar Component (Exact copy of Support Pick Calendar but for Expert Picks)
-function TenOddsCalendar({
-  tenOddsHistory,
+// Combo Pick Calendar Component (Exact copy of Support Pick Calendar but for Combo Picks)
+function ComboPickCalendar({
+  comboPickHistory,
   currentMonth,
   setCurrentMonth,
-  selectedTenOddsSlate,
-  setSelectedTenOddsSlate,
+  selectedComboPickSlate,
+  setSelectedComboPickSlate,
 }: {
-  tenOddsHistory: any[];
+  comboPickHistory: any[];
   currentMonth: Date;
   setCurrentMonth: (date: Date) => void;
-  selectedTenOddsSlate: any;
-  setSelectedTenOddsSlate: (slate: any) => void;
+  selectedComboPickSlate: any;
+  setSelectedComboPickSlate: (slate: any) => void;
 }) {
-  // Create a map of date -> expert pick slate
-  const slatesByDate = tenOddsHistory.reduce((acc, slate) => {
+  // Create a map of date -> combo pick slate
+  const slatesByDate = comboPickHistory.reduce((acc, slate) => {
     acc[slate.slate_date] = slate;
     return acc;
   }, {} as Record<string, any>);
@@ -1027,7 +1027,7 @@ function TenOddsCalendar({
             return (
               <div
                 key={day}
-                onClick={() => slate && setSelectedTenOddsSlate(slate)}
+                onClick={() => slate && setSelectedComboPickSlate(slate)}
                 className={`group relative aspect-square rounded-lg border-2 transition-all ${
                   slate
                     ? `${getStatusColor(slate.status)} cursor-pointer hover:scale-105 hover:shadow-lg`
@@ -1058,7 +1058,7 @@ function TenOddsCalendar({
                 {slate && (
                   <div className="absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 rounded-lg border border-border bg-card p-3 shadow-lg group-hover:block w-64">
                     <p className="text-xs font-semibold text-foreground">
-                      Expert Pick Slate - {slate.ten_odds_picks?.length || 0} Picks
+                      Combo Pick Slate - {slate.combo_picks?.length || 0} Picks
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Total Odds: {Number(slate.total_odds).toFixed(2)}
@@ -1106,22 +1106,22 @@ function TenOddsCalendar({
         </div>
       </div>
 
-      {/* Expert Pick Slate Detail Modal */}
-      {selectedTenOddsSlate && (
-        <Dialog open={!!selectedTenOddsSlate} onOpenChange={() => setSelectedTenOddsSlate(null)}>
+      {/* Combo Pick Slate Detail Modal */}
+      {selectedComboPickSlate && (
+        <Dialog open={!!selectedComboPickSlate} onOpenChange={() => setSelectedComboPickSlate(null)}>
           <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
             {/* Custom Header */}
             <div className="pb-3 flex items-center justify-center gap-3 relative mb-4">
               <button
-                onClick={() => setSelectedTenOddsSlate(null)}
+                onClick={() => setSelectedComboPickSlate(null)}
                 className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors absolute left-0"
               >
                 Back
               </button>
               <div className="flex-1 text-center">
-                <h2 className="text-lg sm:text-xl font-bold text-foreground">Expert Pick Slate</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-foreground">Combo Pick Slate</h2>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {new Date(selectedTenOddsSlate.slate_date).toLocaleDateString('en-US', { 
+                  {new Date(selectedComboPickSlate.slate_date).toLocaleDateString('en-US', { 
                     weekday: 'short', 
                     month: 'short', 
                     day: 'numeric' 
@@ -1129,11 +1129,11 @@ function TenOddsCalendar({
                 </p>
               </div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap absolute right-0 ${
-                selectedTenOddsSlate.status === "won" ? "bg-success/15 text-success" :
-                selectedTenOddsSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
+                selectedComboPickSlate.status === "won" ? "bg-success/15 text-success" :
+                selectedComboPickSlate.status === "lost" ? "bg-destructive/15 text-destructive" :
                 "bg-purple-600/15 text-purple-600"
               }`}>
-                {selectedTenOddsSlate.status.toUpperCase()}
+                {selectedComboPickSlate.status.toUpperCase()}
               </span>
             </div>
 
@@ -1141,20 +1141,20 @@ function TenOddsCalendar({
             <div className="grid grid-cols-3 gap-2 mb-4">
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
-                <p className="text-lg font-bold text-purple-600">{Number(selectedTenOddsSlate.total_odds).toFixed(2)}</p>
+                <p className="text-lg font-bold text-purple-600">{Number(selectedComboPickSlate.total_odds).toFixed(2)}</p>
               </div>
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
-                <p className="text-lg font-bold text-foreground">{selectedTenOddsSlate.ten_odds_picks?.length || 0}</p>
+                <p className="text-lg font-bold text-foreground">{selectedComboPickSlate.combo_picks?.length || 0}</p>
               </div>
               <div className="bg-secondary/40 rounded-lg p-2 text-center">
                 <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
                 <p className={`text-lg font-bold ${
-                  selectedTenOddsSlate.profit && selectedTenOddsSlate.profit > 0 ? "text-success" :
-                  selectedTenOddsSlate.profit && selectedTenOddsSlate.profit < 0 ? "text-destructive" :
+                  selectedComboPickSlate.profit && selectedComboPickSlate.profit > 0 ? "text-success" :
+                  selectedComboPickSlate.profit && selectedComboPickSlate.profit < 0 ? "text-destructive" :
                   "text-muted-foreground"
                 }`}>
-                  {selectedTenOddsSlate.profit ? `${selectedTenOddsSlate.profit > 0 ? '+' : ''}₦${Number(selectedTenOddsSlate.profit).toFixed(0)}` : '₦0'}
+                  {selectedComboPickSlate.profit ? `${selectedComboPickSlate.profit > 0 ? '+' : ''}₦${Number(selectedComboPickSlate.profit).toFixed(0)}` : '₦0'}
                 </p>
               </div>
             </div>
@@ -1162,7 +1162,7 @@ function TenOddsCalendar({
             {/* Individual Picks - Compact List */}
             <div className="space-y-2">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Selections</p>
-              {selectedTenOddsSlate.ten_odds_picks?.map((pick: any, index: number) => (
+              {selectedComboPickSlate.combo_picks?.map((pick: any, index: number) => (
                 <div key={pick.id} className="bg-secondary/30 rounded-lg p-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <div className="flex-1 min-w-0">

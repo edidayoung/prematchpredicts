@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getEdidangleTrackers, type EdidangleTracker } from "@/lib/edidangle.functions";
 import { getPendingSupportPickSlates } from "@/lib/support-pick.functions";
-import { getPendingTenOddsSlates } from "@/lib/ten-odds.functions";
+import { getPendingComboPickSlates } from "@/lib/combo-pick.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,12 +29,12 @@ export const Route = createFileRoute("/dashboard/admin")({
       const board = await getBoard();
       const edidangleTrackers = await getEdidangleTrackers();
       const pendingSupportPickSlates = await getPendingSupportPickSlates();
-      const pendingTenOddsSlates = await getPendingTenOddsSlates();
+      const pendingComboPickSlates = await getPendingComboPickSlates();
       return { 
         board, 
         edidangleTrackers, 
         pendingSupportPickSlates, 
-        pendingTenOddsSlates 
+        pendingComboPickSlates 
       };
     } catch (error) {
       console.error("[ADMIN_LOADER] Error:", error);
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/dashboard/admin")({
         board: { todaysPick: null, history: [], stats: { streak: 0 } },
         edidangleTrackers: [],
         pendingSupportPickSlates: [],
-        pendingTenOddsSlates: []
+        pendingComboPickSlates: []
       };
     }
   },
@@ -50,7 +50,7 @@ export const Route = createFileRoute("/dashboard/admin")({
 });
 
 function AdminPage() {
-  const { board, edidangleTrackers, pendingSupportPickSlates, pendingTenOddsSlates } = Route.useLoaderData() as any;
+  const { board, edidangleTrackers, pendingSupportPickSlates, pendingComboPickSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -75,9 +75,9 @@ function AdminPage() {
   const [settlingSupportPick, setSettlingSupportPick] = useState(false);
   const [supportPickResults, setSupportPickResults] = useState<Record<string, string>>({});
 
-  // Expert Pick settlement state
-  const [settlingTenOdds, setSettlingTenOdds] = useState(false);
-  const [tenOddsPickResults, setTenOddsPickResults] = useState<Record<string, string>>({});
+  // Combo Pick settlement state
+  const [settlingComboPick, setSettlingComboPick] = useState(false);
+  const [comboPickResults, setComboPickResults] = useState<Record<string, string>>({});
 
   // Edidangle delete state
   const [edidangleTrackerToDelete, setEdidangleTrackerToDelete] = useState<EdidangleTracker | null>(null);
@@ -87,7 +87,7 @@ function AdminPage() {
   // Regeneration delete states
   const [deletingDaily, setDeletingDaily] = useState(false);
   const [deletingSupportPick, setDeletingSupportPick] = useState(false);
-  const [deletingTenOdds, setDeletingTenOdds] = useState(false);
+  const [deletingComboPick, setDeletingComboPick] = useState(false);
   const [regenerationMessage, setRegenerationMessage] = useState<string | null>(null);
   const [regenerationError, setRegenerationError] = useState<string | null>(null);
   const [regenerationConfirm, setRegenerationConfirm] = useState<string | null>(null);
@@ -101,7 +101,7 @@ function AdminPage() {
     setTodayDisplay(displayDate);
   }, []);
 
-  // ONLY daily picks for manual settlement (not Support Pick or Expert Picks)
+  // ONLY daily picks for manual settlement (not Support Pick or Combo Picks)
   const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
   // Check admin auth
@@ -333,13 +333,13 @@ function AdminPage() {
     }
   };
 
-  const handleDeleteTenOddsSlate = async () => {
-    setDeletingTenOdds(true);
+  const handleDeleteComboPickSlate = async () => {
+    setDeletingComboPick(true);
     setRegenerationError(null);
     setRegenerationMessage(null);
 
     try {
-      const response = await fetch("/api/ten-odds/generate", {
+      const response = await fetch("/api/combo-pick/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete" }),
@@ -348,17 +348,17 @@ function AdminPage() {
       const result = await response.json();
 
       if (result.success) {
-        setRegenerationMessage(`Expert Pick slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
+        setRegenerationMessage(`Combo Pick slate for ${result.displayDate} deleted at ${new Date().toLocaleTimeString()}`);
         setRegenerationConfirm(null);
         setTimeout(() => window.location.reload(), 1500);
       } else {
-        setRegenerationError(result.error || "Failed to delete Expert Pick slate");
+        setRegenerationError(result.error || "Failed to delete Combo Pick slate");
       }
     } catch (err: any) {
-      console.error("Delete Expert Pick slate error:", err);
-      setRegenerationError(err.message || "Failed to delete Expert Pick slate");
+      console.error("Delete Combo Pick slate error:", err);
+      setRegenerationError(err.message || "Failed to delete Combo Pick slate");
     } finally {
-      setDeletingTenOdds(false);
+      setDeletingComboPick(false);
     }
   };
 
@@ -496,16 +496,16 @@ function AdminPage() {
                 Roll
               </button>
 
-              {/* Expert Picks */}
+              {/* Combo Picks */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  setRegenerationConfirm("ten-odds");
+                  setRegenerationConfirm("combo-pick");
                 }}
                 className="rounded-lg border border-purple-500 bg-purple-500/20 px-2 py-1.5 text-xs font-medium text-purple-400 transition-colors hover:bg-purple-500/30"
-                disabled={deletingTenOdds}
+                disabled={deletingComboPick}
               >
-                Expert
+                Combo
               </button>
             </div>
           </div>
@@ -561,13 +561,13 @@ function AdminPage() {
           </AlertDialogContent>
         </AlertDialog>
 
-        {/* Expert Picks Alert Dialog */}
-        <AlertDialog open={regenerationConfirm === "ten-odds"} onOpenChange={(open) => {
+        {/* Combo Picks Alert Dialog */}
+        <AlertDialog open={regenerationConfirm === "combo-pick"} onOpenChange={(open) => {
           if (!open) setRegenerationConfirm("menu");
         }}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete Today's Expert Picks?</AlertDialogTitle>
+              <AlertDialogTitle>Delete Today's Combo Picks?</AlertDialogTitle>
               <AlertDialogDescription className="pt-3">
                 <p className="font-semibold text-foreground mb-2">Delete slate for <span className="text-purple-600">{todayDisplay}</span>?</p>
                 <p className="text-sm text-muted-foreground">Deletes all picks and allows regeneration.</p>
@@ -576,11 +576,11 @@ function AdminPage() {
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => setRegenerationConfirm("menu")}>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                onClick={handleDeleteTenOddsSlate}
-                disabled={deletingTenOdds}
+                onClick={handleDeleteComboPickSlate}
+                disabled={deletingComboPick}
                 className="bg-destructive hover:bg-destructive/90"
               >
-                {deletingTenOdds ? "Deleting..." : "Delete"}
+                {deletingComboPick ? "Deleting..." : "Delete"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -611,10 +611,10 @@ function AdminPage() {
             <span className="hidden sm:inline">Support Pick Slate</span>
             <span className="sm:hidden">Support Pick</span>
           </TabsTrigger>
-          <TabsTrigger value="ten-odds" className="flex items-center gap-2">
+          <TabsTrigger value="combo-pick" className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
-            <span className="hidden sm:inline">Expert Pick</span>
-            <span className="sm:hidden">Expert</span>
+            <span className="hidden sm:inline">Combo Pick</span>
+            <span className="sm:hidden">Combo</span>
           </TabsTrigger>
           <TabsTrigger value="trackers" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
@@ -853,20 +853,20 @@ function AdminPage() {
           )}
         </TabsContent>
 
-        {/* TAB 3: EXPERT PICK SLATE */}
-        <TabsContent value="ten-odds">
-          {pendingTenOddsSlates && pendingTenOddsSlates.length > 0 ? (
-            pendingTenOddsSlates.map((tenOddsData: any) => (
-              <section key={tenOddsData.slate.id} className="rounded-2xl border border-purple-500/50 bg-card p-4 sm:p-6 shadow-lg">
+        {/* TAB 3: COMBO PICK SLATE */}
+        <TabsContent value="combo-pick">
+          {pendingComboPickSlates && pendingComboPickSlates.length > 0 ? (
+            pendingComboPickSlates.map((comboPickData: any) => (
+              <section key={comboPickData.slate.id} className="rounded-2xl border border-purple-500/50 bg-card p-4 sm:p-6 shadow-lg">
                 <h2 className="text-xl font-bold text-foreground">
-                  Expert Pick Slate - {new Date(tenOddsData.slate.slate_date).toLocaleDateString()}
+                  Combo Pick Slate - {new Date(comboPickData.slate.slate_date).toLocaleDateString()}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {tenOddsData.picks.length} picks • {Number(tenOddsData.slate.total_odds).toFixed(2)} total odds
+                  {comboPickData.picks.length} picks • {Number(comboPickData.slate.total_odds).toFixed(2)} total odds
                 </p>
 
                 <div className="mt-6 space-y-3">
-                  {tenOddsData.picks.map((pick: any, index: number) => (
+                  {comboPickData.picks.map((pick: any, index: number) => (
                     <div key={pick.id} className="rounded-xl border border-border bg-secondary/20 p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="flex-1">
@@ -892,9 +892,9 @@ function AdminPage() {
                             Result
                           </Label>
                           <Select
-                            value={tenOddsPickResults[pick.id] || ""}
+                            value={comboPickResults[pick.id] || ""}
                             onValueChange={(value) =>
-                              setTenOddsPickResults((prev) => ({ ...prev, [pick.id]: value }))
+                              setComboPickResults((prev) => ({ ...prev, [pick.id]: value }))
                             }
                           >
                             <SelectTrigger className="w-32">
@@ -915,29 +915,29 @@ function AdminPage() {
                 <div className="mt-6">
                   <button
                     onClick={async () => {
-                      setSettlingTenOdds(true);
+                      setSettlingComboPick(true);
                       setMessage(null);
                       setError(null);
 
-                      const allPicks = tenOddsData.picks;
+                      const allPicks = comboPickData.picks;
 
                       try {
                         // Only count actual losses, not voids
-                        const anyLost = allPicks.some((p: any) => tenOddsPickResults[p.id] === "lost");
+                        const anyLost = allPicks.some((p: any) => comboPickResults[p.id] === "lost");
                         const allWonOrVoid = allPicks.every((p: any) => 
-                          tenOddsPickResults[p.id] === "won" || tenOddsPickResults[p.id] === "void"
+                          comboPickResults[p.id] === "won" || comboPickResults[p.id] === "void"
                         );
                         const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
-                        const response = await fetch("/api/settle-ten-odds", {
+                        const response = await fetch("/api/settle-combo-pick", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
-                            slateId: tenOddsData.slate.id,
+                            slateId: comboPickData.slate.id,
                             slateStatus,
                             pickResults: allPicks.map((p: any) => ({
                               pickId: p.id,
-                              status: tenOddsPickResults[p.id],
+                              status: comboPickResults[p.id],
                             })),
                           }),
                         });
@@ -945,7 +945,7 @@ function AdminPage() {
                         const result = await response.json();
 
                         if (result.success) {
-                          setMessage(`Expert Pick settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
+                          setMessage(`Combo Pick settled as ${slateStatus.toUpperCase()}! Profit: ₦${result.profit.toFixed(2)}`);
                           setTimeout(() => window.location.reload(), 1500);
                         } else {
                           setError(result.error || "Settlement failed");
@@ -953,13 +953,13 @@ function AdminPage() {
                       } catch (err: any) {
                         setError(err.message || "Settlement failed");
                       } finally {
-                        setSettlingTenOdds(false);
+                        setSettlingComboPick(false);
                       }
                     }}
-                    disabled={settlingTenOdds || !tenOddsData.picks.every((p: any) => tenOddsPickResults[p.id])}
+                    disabled={settlingComboPick || !comboPickData.picks.every((p: any) => comboPickResults[p.id])}
                     className="w-full rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-600/90 disabled:opacity-50"
                   >
-                    {settlingTenOdds ? "Settling..." : "Settle Expert Pick Slate"}
+                    {settlingComboPick ? "Settling..." : "Settle Combo Pick Slate"}
                   </button>
                 </div>
 
@@ -977,7 +977,7 @@ function AdminPage() {
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-              No pending Expert Pick slates
+              No pending Combo Pick slates
             </div>
           )}
         </TabsContent>

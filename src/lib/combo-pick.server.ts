@@ -1,5 +1,5 @@
 /**
- * Expert Picks System - Market-Consensus Strategy (Multiple Markets)
+ * Combo Picks System - Market-Consensus Strategy (Multiple Markets)
  * 
  * Strategy:
  * 1. Fetch MULTIPLE markets from bookmakers (not just Over 1.5)
@@ -25,7 +25,7 @@ const TOP_LEAGUES = [
   "UEFA Europa League"
 ];
 
-export type ExpertPickCandidate = {
+export type ComboPickCandidate = {
   fixtureId: number;
   home: string;
   away: string;
@@ -174,8 +174,8 @@ async function fetchFootballMarkets(
   date: string,
   minConfidence: number = DEFAULT_MIN_CONFIDENCE_FOOTBALL,
   minBookmakers: number = DEFAULT_MIN_BOOKMAKERS,
-): Promise<ExpertPickCandidate[]> {
-  console.log(`[EXPERT_PICKS] 🎯 Fetching multiple football markets for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
+): Promise<ComboPickCandidate[]> {
+  console.log(`[COMBO_PICK] 🎯 Fetching multiple football markets for ${date} (min confidence: ${minConfidence}%, min bookmakers: ${minBookmakers})...`);
   
   // 1. Get fixtures
   const fixturesRes = await fetch(
@@ -218,7 +218,7 @@ async function fetchFootballMarkets(
     });
   }
   
-  console.log(`[EXPERT_PICKS] Fetched ${fixtures.size} football fixtures`);
+  console.log(`[COMBO_PICK] Fetched ${fixtures.size} football fixtures`);
   
   // 2. Get odds - fetch multiple pages (10 results per page)
   const allOddsData: Array<{
@@ -233,7 +233,7 @@ async function fetchFootballMarkets(
   let currentPage = 1;
   
   while (currentPage <= maxPages) {
-    console.log(`[EXPERT_PICKS] Fetching odds page ${currentPage}...`);
+    console.log(`[COMBO_PICK] Fetching odds page ${currentPage}...`);
     
     const oddsRes = await fetch(
       `https://v3.football.api-sports.io/odds?date=${date}&timezone=Africa/Lagos&page=${currentPage}`,
@@ -259,12 +259,12 @@ async function fetchFootballMarkets(
     // Add results to our collection
     if (oddsJson.response && oddsJson.response.length > 0) {
       allOddsData.push(...oddsJson.response);
-      console.log(`[EXPERT_PICKS] Page ${currentPage}: Got ${oddsJson.response.length} games (total so far: ${allOddsData.length})`);
+      console.log(`[COMBO_PICK] Page ${currentPage}: Got ${oddsJson.response.length} games (total so far: ${allOddsData.length})`);
     }
     
     // Check if there are more pages
     if (!oddsJson.paging || currentPage >= oddsJson.paging.total) {
-      console.log(`[EXPERT_PICKS] Reached last page (${currentPage} of ${oddsJson.paging?.total ?? currentPage})`);
+      console.log(`[COMBO_PICK] Reached last page (${currentPage} of ${oddsJson.paging?.total ?? currentPage})`);
       break;
     }
     
@@ -276,11 +276,11 @@ async function fetchFootballMarkets(
     }
   }
   
-  console.log(`[EXPERT_PICKS] Fetched ${allOddsData.length} games with odds data across ${currentPage} pages`);
+  console.log(`[COMBO_PICK] Fetched ${allOddsData.length} games with odds data across ${currentPage} pages`);
   
-  const candidates: ExpertPickCandidate[] = [];
+  const candidates: ComboPickCandidate[] = [];
   
-  console.log(`[EXPERT_PICKS] Processing ${allOddsData.length} games...`);
+  console.log(`[COMBO_PICK] Processing ${allOddsData.length} games...`);
   
   for (const item of allOddsData) {
     const fixtureInfo = fixtures.get(item.fixture.id);
@@ -288,7 +288,7 @@ async function fetchFootballMarkets(
     
     const { home, away, homeLogo, awayLogo, league, leagueId, kickoff, status } = fixtureInfo;
     if (isFixtureVoided(status)) {
-      console.log(`[EXPERT_PICKS] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
+      console.log(`[COMBO_PICK] ⛔ VOIDED: Skipping ${home} vs ${away} - Status: ${status}`);
       continue;
     }
     
@@ -298,7 +298,7 @@ async function fetchFootballMarkets(
     const minBuffer = 60 * 60 * 1000; // 1 hour in milliseconds
     
     if (kickoffTime.getTime() - now.getTime() < minBuffer) {
-      console.log(`[EXPERT_PICKS] ⏭️ Skipping ${home} vs ${away} - Game starts too soon (${kickoffTime.toLocaleString('en-US', { timeZone: 'Africa/Lagos' })})`);
+      console.log(`[COMBO_PICK] ⏭️ Skipping ${home} vs ${away} - Game starts too soon (${kickoffTime.toLocaleString('en-US', { timeZone: 'Africa/Lagos' })})`);
       continue;
     }
     
@@ -548,7 +548,7 @@ async function fetchFootballMarkets(
       const ev = calculateExpectedValue(fairProbability, bestOdds);
       const edgePercent = ev * 100;
       
-      console.log(`[EXPERT_PICKS] ✅ ${home} vs ${away} - ${displayName} @ ${medianSelection.toFixed(2)} | ${confidence}% fair prob | ${bookmakerCount} bookies | EV: ${edgePercent.toFixed(1)}%`);
+      console.log(`[COMBO_PICK] ✅ ${home} vs ${away} - ${displayName} @ ${medianSelection.toFixed(2)} | ${confidence}% fair prob | ${bookmakerCount} bookies | EV: ${edgePercent.toFixed(1)}%`);
       
       candidates.push({
         fixtureId: item.fixture.id,
@@ -687,25 +687,25 @@ async function fetchFootballMarkets(
     }
   }
   
-  console.log(`[EXPERT_PICKS] ✅ Found ${candidates.length} validated picks across all markets (${minConfidence}%+ confidence, ${minBookmakers}+ bookies)`);
+  console.log(`[COMBO_PICK] ✅ Found ${candidates.length} validated picks across all markets (${minConfidence}%+ confidence, ${minBookmakers}+ bookies)`);
   
   return candidates;
 }
 
 /** 
- * Fetch today's expert picks with market-consensus strategy
+ * Fetch today's combo picks with market-consensus strategy
  * Includes fallback for confidence and bookmaker thresholds
  */
-export async function fetchTodaysTenOddsGames(
+export async function fetchTodaysComboPickGames(
   apiKey: string, 
   date: string,
   minConfidence: number = DEFAULT_MIN_CONFIDENCE_FOOTBALL,
   minBookmakers: number = DEFAULT_MIN_BOOKMAKERS,
-): Promise<ExpertPickCandidate[]> {
+): Promise<ComboPickCandidate[]> {
   // Fetch all markets with specified thresholds
   const picks = await fetchFootballMarkets(apiKey, date, minConfidence, minBookmakers);
   
-  console.log(`[EXPERT_PICKS] Total candidates: ${picks.length} picks across all markets`);
+  console.log(`[COMBO_PICK] Total candidates: ${picks.length} picks across all markets`);
   
   return picks;
 }
@@ -714,38 +714,38 @@ export async function fetchTodaysTenOddsGames(
  * Build combo targeting 1.40 - 1.80 total odds (good profit with safety)
  * Strategy: Add highest confidence picks until we hit the target range
  */
-export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPickCandidate[] {
+export function buildComboPick(candidates: ComboPickCandidate[]): ComboPickCandidate[] {
   if (candidates.length === 0) {
-    console.log(`[EXPERT_PICKS COMBO] ❌ No candidates available`);
+    console.log(`[COMBO_PICK] ❌ No candidates available`);
     return [];
   }
   
   const footballPicks = candidates.filter(c => c.sportType === "football");
   
-  console.log(`[EXPERT_PICKS COMBO] Building from ${footballPicks.length} candidates`);
+  console.log(`[COMBO_PICK] Building from ${footballPicks.length} candidates`);
   
   // Sort by confidence (highest first)
   const sorted = [...footballPicks].sort((a, b) => b.confidence - a.confidence);
   
-  let bestCombo: ExpertPickCandidate[] = [];
+  let bestCombo: ComboPickCandidate[] = [];
   let bestTotalOdds = 0;
   
-  console.log(`[EXPERT_PICKS COMBO] Strategy: Building combo with target ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX}...`);
-  console.log(`[EXPERT_PICKS COMBO] Available picks with odds: ${sorted.slice(0, 10).map(p => p.odds.toFixed(2)).join(", ")}${sorted.length > 10 ? '...' : ''}`);
+  console.log(`[COMBO_PICK] Strategy: Building combo with target ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX}...`);
+  console.log(`[COMBO_PICK] Available picks with odds: ${sorted.slice(0, 10).map(p => p.odds.toFixed(2)).join(", ")}${sorted.length > 10 ? '...' : ''}`);
   
   // Check for single-pick acceptance (odds 1.35-1.50)
   if (sorted.length > 0) {
     const best = sorted[0];
     if (best && best.odds >= 1.35 && best.odds <= 1.50) {
-      console.log(`[EXPERT_PICKS COMBO] 🎯 Single pick acceptance: ${best.selection} @ ${best.odds.toFixed(2)} (${best.confidence}%)`);
-      console.log(`[EXPERT_PICKS COMBO]    ${best.home} vs ${best.away} | ${best.league}`);
-      console.log(`[EXPERT_PICKS COMBO] ✅ Accepting as single-pick slate`);
+      console.log(`[COMBO_PICK] 🎯 Single pick acceptance: ${best.selection} @ ${best.odds.toFixed(2)} (${best.confidence}%)`);
+      console.log(`[COMBO_PICK]    ${best.home} vs ${best.away} | ${best.league}`);
+      console.log(`[COMBO_PICK] ✅ Accepting as single-pick slate`);
       return [best];
     }
   }
   
   // Build combo by adding picks one by one
-  const combo: ExpertPickCandidate[] = [];
+  const combo: ComboPickCandidate[] = [];
   const usedFixtures = new Set<number>();
   let product = 1.0;
   
@@ -754,7 +754,7 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     if (!pick) continue;
     
     if (usedFixtures.has(pick.fixtureId)) {
-      console.log(`[EXPERT_PICKS COMBO] ⏭️ Skipping duplicate fixture: ${pick.home} vs ${pick.away}`);
+      console.log(`[COMBO_PICK] ⏭️ Skipping duplicate fixture: ${pick.home} vs ${pick.away}`);
       continue;
     }
     
@@ -762,12 +762,12 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     
     // If adding this would exceed max, check if we're already in range
     if (nextTotal > TARGET_ODDS_MAX) {
-      console.log(`[EXPERT_PICKS COMBO] ⚠️ Would exceed ${TARGET_ODDS_MAX} with ${nextTotal.toFixed(2)}`);
+      console.log(`[COMBO_PICK] ⚠️ Would exceed ${TARGET_ODDS_MAX} with ${nextTotal.toFixed(2)}`);
       
       if (product >= TARGET_ODDS_MIN && product <= TARGET_ODDS_MAX) {
         bestCombo = [...combo];
         bestTotalOdds = product;
-        console.log(`[EXPERT_PICKS COMBO] ✅ Stopping at ${product.toFixed(2)}`);
+        console.log(`[COMBO_PICK] ✅ Stopping at ${product.toFixed(2)}`);
       }
       break;
     }
@@ -777,17 +777,17 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     usedFixtures.add(pick.fixtureId);
     product = nextTotal;
     
-    console.log(`[EXPERT_PICKS COMBO] ➕ Pick ${combo.length}: ${pick.selection} (${pick.home} vs ${pick.away}) @ ${pick.odds.toFixed(2)} → Total: ${product.toFixed(2)}`);
+    console.log(`[COMBO_PICK] ➕ Pick ${combo.length}: ${pick.selection} (${pick.home} vs ${pick.away}) @ ${pick.odds.toFixed(2)} → Total: ${product.toFixed(2)}`);
     
     // Check if we're in the target range
     if (product >= TARGET_ODDS_MIN && product <= TARGET_ODDS_MAX) {
       bestCombo = [...combo];
       bestTotalOdds = product;
-      console.log(`[EXPERT_PICKS COMBO] 🎯 In range! ${product.toFixed(2)} with ${combo.length} picks`);
+      console.log(`[COMBO_PICK] 🎯 In range! ${product.toFixed(2)} with ${combo.length} picks`);
       
       // If close to middle of range (1.60), stop
       if (product >= 1.55 && product <= 1.65) {
-        console.log(`[EXPERT_PICKS COMBO] ✅ Perfect! Stopping at ${product.toFixed(2)}`);
+        console.log(`[COMBO_PICK] ✅ Perfect! Stopping at ${product.toFixed(2)}`);
         break;
       }
     }
@@ -797,15 +797,15 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     const avgConfidence = bestCombo.reduce((sum, c) => sum + c.confidence, 0) / bestCombo.length;
     const minConfidence = Math.min(...bestCombo.map(c => c.confidence));
     
-    console.log(`[EXPERT_PICKS COMBO] ✅ Built optimal combo: ${bestCombo.length} picks`);
-    console.log(`[EXPERT_PICKS COMBO]    Total odds: ${bestTotalOdds.toFixed(2)} (TARGET: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
-    console.log(`[EXPERT_PICKS COMBO]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
-    console.log(`[EXPERT_PICKS COMBO]    Min confidence: ${minConfidence}%`);
+    console.log(`[COMBO_PICK] ✅ Built optimal combo: ${bestCombo.length} picks`);
+    console.log(`[COMBO_PICK]    Total odds: ${bestTotalOdds.toFixed(2)} (TARGET: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
+    console.log(`[COMBO_PICK]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
+    console.log(`[COMBO_PICK]    Min confidence: ${minConfidence}%`);
     
     // Log each pick
     bestCombo.forEach((pick, idx) => {
-      console.log(`[EXPERT_PICKS COMBO]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
-      console.log(`[EXPERT_PICKS COMBO]       ${pick.league} | ${pick.bookmakerCount} bookies`);
+      console.log(`[COMBO_PICK]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+      console.log(`[COMBO_PICK]       ${pick.league} | ${pick.bookmakerCount} bookies`);
     });
     
     return bestCombo;
@@ -816,15 +816,15 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
     const avgConfidence = combo.reduce((sum, c) => sum + c.confidence, 0) / combo.length;
     const minConfidence = Math.min(...combo.map(c => c.confidence));
     
-    console.log(`[EXPERT_PICKS COMBO] ⚠️ No combo in optimal range, accepting best available combo`);
-    console.log(`[EXPERT_PICKS COMBO] ✅ Built fallback combo: ${combo.length} picks`);
-    console.log(`[EXPERT_PICKS COMBO]    Total odds: ${finalOdds.toFixed(2)} (TARGET was: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
-    console.log(`[EXPERT_PICKS COMBO]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
-    console.log(`[EXPERT_PICKS COMBO]    Min confidence: ${minConfidence}%`);
+    console.log(`[COMBO_PICK] ⚠️ No combo in optimal range, accepting best available combo`);
+    console.log(`[COMBO_PICK] ✅ Built fallback combo: ${combo.length} picks`);
+    console.log(`[COMBO_PICK]    Total odds: ${finalOdds.toFixed(2)} (TARGET was: ${TARGET_ODDS_MIN}-${TARGET_ODDS_MAX})`);
+    console.log(`[COMBO_PICK]    Avg confidence: ${avgConfidence.toFixed(1)}%`);
+    console.log(`[COMBO_PICK]    Min confidence: ${minConfidence}%`);
     
     combo.forEach((pick, idx) => {
-      console.log(`[EXPERT_PICKS COMBO]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
-      console.log(`[EXPERT_PICKS COMBO]       ${pick.league} | ${pick.bookmakerCount} bookies`);
+      console.log(`[COMBO_PICK]    ${idx + 1}. ⚽ ${pick.selection} - ${pick.home} vs ${pick.away} @ ${pick.odds.toFixed(2)} (${pick.confidence}%)`);
+      console.log(`[COMBO_PICK]       ${pick.league} | ${pick.bookmakerCount} bookies`);
     });
     
     return combo;
@@ -832,12 +832,12 @@ export function buildTenOddsCombo(candidates: ExpertPickCandidate[]): ExpertPick
   
   if (sorted.length > 0) {
     const lastResort = sorted[0];
-    console.log(`[EXPERT_PICKS COMBO] ⚠️ No valid combo found, using single highest-confidence pick as last resort`);
-    console.log(`[EXPERT_PICKS COMBO] ✅ Single pick: ${lastResort.selection} @ ${lastResort.odds.toFixed(2)} (${lastResort.confidence}%)`);
-    console.log(`[EXPERT_PICKS COMBO]    ${lastResort.home} vs ${lastResort.away} | ${lastResort.league}`);
+    console.log(`[COMBO_PICK] ⚠️ No valid combo found, using single highest-confidence pick as last resort`);
+    console.log(`[COMBO_PICK] ✅ Single pick: ${lastResort.selection} @ ${lastResort.odds.toFixed(2)} (${lastResort.confidence}%)`);
+    console.log(`[COMBO_PICK]    ${lastResort.home} vs ${lastResort.away} | ${lastResort.league}`);
     return [lastResort];
   }
   
-  console.log(`[EXPERT_PICKS COMBO] ❌ No candidates available at all`);
+  console.log(`[COMBO_PICK] ❌ No candidates available at all`);
   return [];
 }

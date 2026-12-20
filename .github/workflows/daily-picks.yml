@@ -37,7 +37,7 @@ jobs:
             echo ""
             echo "Generated picks:"
             echo "  • 2-Odds Daily Pick (main system)"
-            echo "  • Expert Pick (1.4-1.8x accumulator)"
+            echo "  • Combo Pick (1.4-1.8x accumulator)"
             echo "  • Support Pick"
             echo ""
             echo "All picks saved to database."

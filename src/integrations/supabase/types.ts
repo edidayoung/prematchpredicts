@@ -100,7 +100,7 @@ export type Database = {
           }
         ]
       }
-      ten_odds_slates: {
+      combo_pick_slates: {
         Row: {
           id: string
           slate_date: string
@@ -133,7 +133,7 @@ export type Database = {
         }
         Relationships: []
       }
-      ten_odds_picks: {
+      combo_picks: {
         Row: {
           id: string
           slate_id: string
@@ -196,9 +196,9 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "ten_odds_picks_slate_id_fkey"
+            foreignKeyName: "combo_picks_slate_id_fkey"
             columns: ["slate_id"]
-            referencedRelation: "ten_odds_slates"
+            referencedRelation: "combo_pick_slates"
             referencedColumns: ["id"]
           }
         ]

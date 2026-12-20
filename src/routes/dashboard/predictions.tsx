@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getTodaySupportPick, getSupportPickHistory } from "@/lib/support-pick.functions";
-import { getTodayTenOdds, getTenOddsHistory } from "@/lib/ten-odds.functions";
+import { getTodayComboPick, getComboPickHistory } from "@/lib/combo-pick.functions";
 import { useAutoRefresh } from "@/hooks/use-auto-refresh";
 import { useSwipe } from "@/hooks/use-swipe";
 import { useState, useEffect } from "react";
@@ -21,22 +21,22 @@ import { TeamLogo } from "@/components/ui/team-logo";
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
     // Call API endpoints to trigger generation if needed
-    const [pickGenResponse, supportPickGenResponse, tenOddsGenResponse] = await Promise.all([
+    const [pickGenResponse, supportPickGenResponse, comboPickGenResponse] = await Promise.all([
       fetch("/api/picks/generate", { method: "GET" }).catch(() => null),
       fetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
-      fetch("/api/ten-odds/generate", { method: "GET" }).catch(() => null),
+      fetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
     ]);
 
     // Now fetch the actual data
-    const [board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory] = await Promise.all([
+    const [board, supportPickData, supportPickHistory, comboPickData, comboPickHistory] = await Promise.all([
       getBoard(),
       getTodaySupportPick(),
       getSupportPickHistory(),
-      getTodayTenOdds(),
-      getTenOddsHistory(),
+      getTodayComboPick(),
+      getComboPickHistory(),
     ]);
     
-    return { board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory };
+    return { board, supportPickData, supportPickHistory, comboPickData, comboPickHistory };
   },
   component: PredictionsPage,
   pendingComponent: () => (
@@ -453,7 +453,7 @@ function SupportPickCarousel({ picks }: { picks: any[] }) {
   );
 }
 
-function TenOddsCarousel({ picks }: { picks: any[] }) {
+function ComboPickCarousel({ picks }: { picks: any[] }) {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const handleDotClick = (index: number) => {
@@ -579,10 +579,10 @@ function TenOddsCarousel({ picks }: { picks: any[] }) {
 }
 
 function PredictionsPage() {
-  const { board, supportPickData, supportPickHistory, tenOddsData, tenOddsHistory } = Route.useLoaderData();
+  const { board, supportPickData, supportPickHistory, comboPickData, comboPickHistory } = Route.useLoaderData();
   const { today, history, message } = board;
   const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "10odds">("2odds");
+  const [activeTab, setActiveTab] = useState<"2odds" | "supportPick" | "comboPick">("2odds");
   
   // Auto-refresh every 5 minutes
   useAutoRefresh(5);
@@ -621,14 +621,14 @@ function PredictionsPage() {
           Support Pick
         </button>
         <button
-          onClick={() => setActiveTab("10odds")}
+          onClick={() => setActiveTab("comboPick")}
           className={`flex-1 rounded-lg px-3 sm:px-6 py-2.5 text-sm sm:text-base font-semibold transition-all whitespace-nowrap ${
-            activeTab === "10odds"
+            activeTab === "comboPick"
               ? "bg-purple-600 text-white shadow-md"
               : "bg-purple-600/10 border border-purple-600/30 text-purple-600 hover:bg-purple-600/20"
           }`}
         >
-          Expert Pick
+          Combo Pick
         </button>
       </div>
 
@@ -829,10 +829,10 @@ function PredictionsPage() {
         </>
       )}
 
-      {/* Expert Pick Content */}
-      {activeTab === "10odds" && (
+      {/* Combo Pick Content */}
+      {activeTab === "comboPick" && (
         <>
-          {tenOddsData.status === "ok" && tenOddsData.slate && tenOddsData.slate.status === "pending" && tenOddsData.picks.length > 0 ? (
+          {comboPickData.status === "ok" && comboPickData.slate && comboPickData.slate.status === "pending" && comboPickData.picks.length > 0 ? (
             <div className="space-y-6">
               {/* Summary Card */}
               <Card className="border-2 border-purple-600/30 bg-purple-600/5">
@@ -840,10 +840,10 @@ function PredictionsPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <span className="text-xs font-semibold text-purple-600 uppercase tracking-wide">
-                        Expert Picks
+                        Combo Picks
                       </span>
                       <CardTitle className="text-lg mt-0.5">
-                        {tenOddsData.picks.length}-Selections
+                        {comboPickData.picks.length}-Selections
                       </CardTitle>
                     </div>
                     <Badge className="bg-purple-600 text-white text-xs flex-shrink-0 mt-0.5">Active</Badge>
@@ -854,16 +854,16 @@ function PredictionsPage() {
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Picks</p>
-                      <p className="text-lg font-bold text-foreground">{tenOddsData.picks.length}</p>
+                      <p className="text-lg font-bold text-foreground">{comboPickData.picks.length}</p>
                     </div>
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
-                      <p className="text-lg font-bold text-purple-600">{Number(tenOddsData.slate.total_odds).toFixed(2)}</p>
+                      <p className="text-lg font-bold text-purple-600">{Number(comboPickData.slate.total_odds).toFixed(2)}</p>
                     </div>
                     <div className="bg-secondary/40 rounded-lg p-2 text-center">
                       <p className="text-xs text-muted-foreground mb-0.5">Confidence</p>
                       <p className="text-lg font-bold text-foreground">
-                        {Math.round(tenOddsData.picks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / tenOddsData.picks.length)}%
+                        {Math.round(comboPickData.picks.reduce((sum: number, p: any) => sum + (p.confidence || 0), 0) / comboPickData.picks.length)}%
                       </p>
                     </div>
                   </div>
@@ -871,13 +871,13 @@ function PredictionsPage() {
               </Card>
 
               {/* Picks Carousel */}
-              <TenOddsCarousel picks={tenOddsData.picks} />
+              <ComboPickCarousel picks={comboPickData.picks} />
             </div>
           ) : (
             <CountdownToMidnight />
           )}
 
-          {/* Past Expert Pick Accumulators - ALWAYS SHOW */}
+          {/* Past Combo Pick Accumulators - ALWAYS SHOW */}
           {/* Past 14 Days Hits Display */}
           <div className="mt-10">
             <h2 className="text-xl font-bold mb-4">Recent Performance</h2>
@@ -890,7 +890,7 @@ function PredictionsPage() {
                     const date = new Date(today);
                     date.setDate(date.getDate() - i);
                     const dateStr = date.toISOString().split('T')[0];
-                    const slate = tenOddsHistory.slates.find((s: any) => s.slate_date.startsWith(dateStr));
+                    const slate = comboPickHistory.slates.find((s: any) => s.slate_date.startsWith(dateStr));
                     days.push({ date, slate });
                   }
                   return days.map(({ date, slate }) => (

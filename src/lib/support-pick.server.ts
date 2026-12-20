@@ -7,7 +7,7 @@
  * 3. Find picks with 1.30-1.50 odds
  * 4. Select SINGLE game with highest odds among qualified candidates
  * 
- * Based on Expert Picks logic (which is on a 5-game winning streak)
+ * Based on Combo Picks logic (which is on a 5-game winning streak)
  */
 
 const MIN_PICK_ODDS = 1.30;
@@ -129,7 +129,7 @@ function isPriceConsistent(odds: number[]): boolean {
 
 /**
  * Fetch football odds from multiple markets using margin-removal strategy
- * Same logic as Expert Picks (winning system)
+ * Same logic as Combo Picks (winning system)
  */
 async function fetchFootballAllMarkets(
   apiKey: string,
@@ -264,7 +264,7 @@ async function fetchFootballAllMarkets(
     
     const isTopLeague = TOP_LEAGUES.some(tl => league.includes(tl));
     
-    // Collect data for ALL supported markets (same as Expert Picks)
+    // Collect data for ALL supported markets (same as Combo Picks)
     const overUnderLines = new Map<string, { overOdds: number[]; underOdds: number[] }>();
     const bttsData = { yesOdds: [] as number[], noOdds: [] as number[] };
     const matchWinnerData = { homeOdds: [] as number[], drawOdds: [] as number[], awayOdds: [] as number[] };
@@ -523,7 +523,7 @@ async function fetchFootballAllMarkets(
       });
     };
     
-    // Process all markets (same as Expert Picks)
+    // Process all markets (same as Combo Picks)
     for (const [line, data] of overUnderLines) {
       if (["1.5", "2.5", "3.5"].includes(line)) {
         processSelection("Goals Over/Under", `Over ${line}`, data.overOdds, data.underOdds, `Over ${line}`);
