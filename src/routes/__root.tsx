@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, useState, useEffect } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
-import { PreQictChat } from "@/components/site/preqict-chat";
 
 import appCss from "../styles.css?url";
 
@@ -128,11 +127,6 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const [isReady, setIsReady] = useState(false);
   const [showContent, setShowContent] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   // Professional loading: ensure DOM is ready and minimum display time
   useEffect(() => {
@@ -168,8 +162,6 @@ function RootComponent() {
       <QueryClientProvider client={queryClient}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        {/* PreQict - Intelligent Sports Research Assistant */}
-        {isMounted && <PreQictChat />}
       </QueryClientProvider>
     </div>
   );
