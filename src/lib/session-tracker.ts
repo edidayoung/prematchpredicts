@@ -34,9 +34,31 @@ export async function updateHeartbeat() {
   }
 }
 
+// Closing the browser doesn't remove a session row, so old ones pile up.
+// Delete rows not seen for 30+ days, at most once an hour per admin page.
+let lastTidy = 0;
+
+async function tidyOldSessions() {
+  if (Date.now() - lastTidy < 60 * 60 * 1000) return;
+  lastTidy = Date.now();
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  try {
+    const { error } = await supabase
+      .from("active_sessions")
+      .delete()
+      .lt("last_seen", thirtyDaysAgo);
+
+    if (error) throw error;
+  } catch (error) {
+    console.error("Old session tidy-up failed:", error);
+  }
+}
+
 export async function getActiveSessions() {
   const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-  
+  void tidyOldSessions();
+
   try {
     const { data, error } = await supabase
       .from("active_sessions")

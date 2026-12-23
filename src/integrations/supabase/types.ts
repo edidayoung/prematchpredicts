@@ -12,6 +12,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      active_sessions: {
+        Row: {
+          created_at: string | null
+          last_seen: string
+          logged_in_at: string
+          session_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          last_seen?: string
+          logged_in_at?: string
+          session_id: string
+        }
+        Update: {
+          created_at?: string | null
+          last_seen?: string
+          logged_in_at?: string
+          session_id?: string
+        }
+        Relationships: []
+      }
       support_pick_slates: {
         Row: {
           id: string
@@ -203,118 +224,6 @@ export type Database = {
           }
         ]
       }
-      kelly_trackers: {
-        Row: {
-          id: string
-          name: string
-          starting_bankroll: number
-          current_bankroll: number
-          kelly_fraction: number
-          total_bets: number
-          wins: number
-          losses: number
-          pushes: number
-          total_staked: number
-          total_profit: number
-          roi: number
-          created_at: string
-          locked_at: string
-        }
-        Insert: {
-          id?: string
-          name: string
-          starting_bankroll: number
-          current_bankroll: number
-          kelly_fraction?: number
-          total_bets?: number
-          wins?: number
-          losses?: number
-          pushes?: number
-          total_staked?: number
-          total_profit?: number
-          roi?: number
-          created_at?: string
-          locked_at?: string
-        }
-        Update: {
-          id?: string
-          name?: string
-          starting_bankroll?: number
-          current_bankroll?: number
-          kelly_fraction?: number
-          total_bets?: number
-          wins?: number
-          losses?: number
-          pushes?: number
-          total_staked?: number
-          total_profit?: number
-          roi?: number
-          created_at?: string
-          locked_at?: string
-        }
-        Relationships: []
-      }
-      kelly_bets: {
-        Row: {
-          id: string
-          tracker_id: string
-          pick_id: string
-          stake: number
-          result: string
-          profit: number
-          bankroll_before: number
-          bankroll_after: number
-          edge_used: number
-          win_prob_used: number
-          kelly_percentage: number
-          created_at: string
-          settled_at: string | null
-        }
-        Insert: {
-          id?: string
-          tracker_id: string
-          pick_id: string
-          stake: number
-          result: string
-          profit: number
-          bankroll_before: number
-          bankroll_after: number
-          edge_used: number
-          win_prob_used: number
-          kelly_percentage: number
-          created_at?: string
-          settled_at?: string | null
-        }
-        Update: {
-          id?: string
-          tracker_id?: string
-          pick_id?: string
-          stake?: number
-          result?: string
-          profit?: number
-          bankroll_before?: number
-          bankroll_after?: number
-          edge_used?: number
-          win_prob_used?: number
-          kelly_percentage?: number
-          created_at?: string
-          settled_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "kelly_bets_tracker_id_fkey"
-            columns: ["tracker_id"]
-            referencedRelation: "kelly_trackers"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "kelly_bets_pick_id_fkey"
-            columns: ["pick_id"]
-            referencedRelation: "daily_picks"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
       edidangle_trackers: {
         Row: {
           id: string
@@ -482,106 +391,6 @@ export type Database = {
           }
         ]
       }
-      handicap_accumulators: {
-        Row: {
-          id: string
-          pick_date: string
-          combined_odds: number
-          stake: number
-          status: string
-          profit: number | null
-          settled_at: string | null
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          pick_date: string
-          combined_odds: number
-          stake?: number
-          status?: string
-          profit?: number | null
-          settled_at?: string | null
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          pick_date?: string
-          combined_odds?: number
-          stake?: number
-          status?: string
-          profit?: number | null
-          settled_at?: string | null
-          created_at?: string
-        }
-        Relationships: []
-      }
-      handicap_picks: {
-        Row: {
-          id: string
-          accumulator_id: string
-          sport_key: string
-          sport_title: string
-          event_id: string
-          home_team: string
-          away_team: string
-          commence_time: string
-          selection: string
-          handicap: number
-          odds: number
-          bookmaker: string
-          confidence: number
-          status: string
-          final_score: string | null
-          settled_at: string | null
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          accumulator_id: string
-          sport_key: string
-          sport_title: string
-          event_id: string
-          home_team: string
-          away_team: string
-          commence_time: string
-          selection: string
-          handicap?: number
-          odds: number
-          bookmaker: string
-          confidence: number
-          status?: string
-          final_score?: string | null
-          settled_at?: string | null
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          accumulator_id?: string
-          sport_key?: string
-          sport_title?: string
-          event_id?: string
-          home_team?: string
-          away_team?: string
-          commence_time?: string
-          selection?: string
-          handicap?: number
-          odds?: number
-          bookmaker?: string
-          confidence?: number
-          status?: string
-          final_score?: string | null
-          settled_at?: string | null
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "handicap_picks_accumulator_id_fkey"
-            columns: ["accumulator_id"]
-            referencedRelation: "handicap_accumulators"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
       daily_picks: {
         Row: {
           away_team: string
@@ -723,45 +532,6 @@ export type Database = {
           conference?: string
           division?: string
           created_at?: string
-        }
-        Relationships: []
-      }
-      team_stats: {
-        Row: {
-          id: string
-          team_id: number
-          season: number
-          games_played: number
-          avg_points: number
-          avg_opp_points: number
-          avg_total: number
-          over_rate: number
-          under_rate: number
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          team_id: number
-          season: number
-          games_played: number
-          avg_points: number
-          avg_opp_points: number
-          avg_total: number
-          over_rate: number
-          under_rate: number
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          team_id?: number
-          season?: number
-          games_played?: number
-          avg_points?: number
-          avg_opp_points?: number
-          avg_total?: number
-          over_rate?: number
-          under_rate?: number
-          updated_at?: string
         }
         Relationships: []
       }
