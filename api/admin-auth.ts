@@ -1,7 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createHash } from "crypto";
-
-import { isAdminRequest, makeAdminToken } from "../src/lib/admin-session.server";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 
 // Load from environment variables (keep hashes private!)
 const ADMIN_PIN_HASH = process.env.ADMIN_PIN_HASH || "";
@@ -11,6 +9,34 @@ const SITE_SESSION_DURATION = 24 * 60 * 60 * 1000; // 24 hours
 
 function hashPassword(password: string): string {
   return createHash("sha256").update(password).digest("hex");
+}
+
+/*
+ * The admin session holds when it runs out, signed with the PIN's hash, which only the server has,
+ * so it can't be made up or stretched. api/picks/generate.ts checks it the same way. It lives in
+ * each file because these routes can't import shared code at the top (it crashes them on Vercel).
+ */
+function signSession(until: string): string {
+  return createHmac("sha256", ADMIN_PIN_HASH).update(`admin-session:${until}`).digest("hex");
+}
+
+function makeAdminToken(ms: number): string {
+  const until = String(Date.now() + ms);
+  return `${until}.${signSession(until)}`;
+}
+
+function isAdminRequest(cookies: string | undefined): boolean {
+  const token = cookies
+    ?.split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith("admin_session="))
+    ?.slice("admin_session=".length);
+  if (!token || !ADMIN_PIN_HASH) return false;
+  const [until, mark] = token.split(".");
+  if (!until || !mark || !(Number(until) > Date.now())) return false;
+  const expected = Buffer.from(signSession(until));
+  const given = Buffer.from(mark);
+  return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
