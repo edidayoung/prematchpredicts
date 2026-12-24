@@ -1,9 +1,9 @@
 /**
  * API Endpoint: Generate Daily Pick (2-Odds)
- * Only a signed-in admin can call it, from the admin page's button. Pages never call it, so a day
- * without a good game can't make every visit search again and drain the odds credits.
+ * Only a signed-in admin can call it. Today's pick is made by the admin page's button through the
+ * app (generateTodayPick), as loading the search code from here fails on Vercel. This route is
+ * left with the credits count and the Danger Zone delete.
  *   ?credits=1  how many odds credits are left (a free call)
- *   ?stream=1   runs it and sends the log line by line, then the result
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -43,7 +43,7 @@ function todayIso(): string {
 
 function formatDateForDisplay(dateStr: string): string {
   // Convert YYYY-MM-DD to MM-DD-YYYY
-  const [year, month, day] = dateStr.split('-');
+  const [year, month, day] = dateStr.split("-");
   return `${month}-${day}-${year}`;
 }
 
@@ -52,7 +52,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ success: false, error: "Only a signed-in admin can do this." });
   }
   if (req.query.credits === "1") return sendCredits(res);
-  if (req.query.stream === "1") return streamRun(req, res);
   return run(req, res);
 }
 
@@ -75,58 +74,6 @@ async function creditsLeft(): Promise<{ remaining: number | null; used: number |
 async function sendCredits(res: VercelResponse) {
   res.setHeader("Cache-Control", "no-store");
   return res.status(200).json(await creditsLeft());
-}
-
-/**
- * Runs the generation as it always has, sending each line it logs as it happens, with the key
- * hidden, then one last line starting "@@RESULT " with what came of it.
- */
-async function streamRun(req: VercelRequest, res: VercelResponse) {
-  res.status(200);
-  res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("X-Accel-Buffering", "no");
-
-  const send = (line: string) => res.write(`${line.replace(/apiKey=[^&\s]+/g, "apiKey=…")}\n`);
-  const textOf = (part: unknown) =>
-    typeof part === "string" ? part : part instanceof Error ? part.message : JSON.stringify(part);
-  const original = { log: console.log, warn: console.warn, error: console.error };
-  for (const kind of ["log", "warn", "error"] as const) {
-    console[kind] = (...parts: unknown[]) => {
-      original[kind](...parts);
-      send(parts.map(textOf).join(" "));
-    };
-  }
-
-  // What the generation answers is caught here and sent at the end
-  let status = 200;
-  let answer: unknown = null;
-  const caught = {
-    status(code: number) {
-      status = code;
-      return caught;
-    },
-    json(body: unknown) {
-      answer = body;
-      return caught;
-    },
-    setHeader() {
-      return caught;
-    },
-  } as unknown as VercelResponse;
-
-  try {
-    await run(req, caught);
-  } catch (error) {
-    status = 500;
-    answer = { success: false, error: textOf(error) };
-  } finally {
-    Object.assign(console, original);
-  }
-
-  const credits = await creditsLeft();
-  send(`@@RESULT ${JSON.stringify({ status, ...(answer as object), credits })}`);
-  res.end();
 }
 
 async function run(req: VercelRequest, res: VercelResponse) {
@@ -187,17 +134,18 @@ async function run(req: VercelRequest, res: VercelResponse) {
 
     // Generate new pick
     console.log(`[GENERATE_PICK] ✅ No pick found for ${day}. Generating new pick...`);
-    
+
     const { findCandidates } = await import("../../src/lib/odds.server");
     const candidates = await findCandidates(oddsApiKey, day);
-    
+
     console.log(`[GENERATE_PICK] findCandidates returned ${candidates.length} candidates`);
 
     if (candidates.length === 0) {
       console.log("[GENERATE_PICK] ❌ No candidates found");
       return res.status(200).json({
         success: true,
-        message: "No high-confidence pick available today. Our AI model only selects games with 80%+ confidence.",
+        message:
+          "No high-confidence pick available today. Our AI model only selects games with 80%+ confidence.",
         pick: null,
       });
     }
@@ -206,30 +154,38 @@ async function run(req: VercelRequest, res: VercelResponse) {
     candidates.sort((a, b) => b.confidence - a.confidence);
     const best = candidates[0]!;
 
-    console.log(`[GENERATE_PICK] ✅ Best pick: ${best.sportTitle} - ${best.awayTeam} @ ${best.homeTeam}`);
-    console.log(`[GENERATE_PICK]    ${best.selection} ${best.line} @ ${best.odds} (${best.confidence}% confidence)`);
+    console.log(
+      `[GENERATE_PICK] ✅ Best pick: ${best.sportTitle} - ${best.awayTeam} @ ${best.homeTeam}`,
+    );
+    console.log(
+      `[GENERATE_PICK]    ${best.selection} ${best.line} @ ${best.odds} (${best.confidence}% confidence)`,
+    );
 
     // Insert pick
-    const { data: newPick, error } = await supabase.from("daily_picks").insert({
-      pick_date: day,
-      sport_key: best.sportKey,
-      sport_title: best.sportTitle,
-      event_id: best.eventId,
-      home_team: best.homeTeam,
-      away_team: best.awayTeam,
-      commence_time: best.commenceTime,
-      selection: best.selection,
-      line: best.line,
-      odds: best.odds,
-      bookmaker: best.bookmaker,
-      confidence: best.confidence,
-      reasoning: best.reasoning,
-      stake: STAKE,
-      edge: best.edge,
-      adjusted_win_prob: best.adjustedWinProb,
-      line_edge: best.lineEdge,
-      bookmaker_spread: best.bookmakerSpread,
-    }).select().single();
+    const { data: newPick, error } = await supabase
+      .from("daily_picks")
+      .insert({
+        pick_date: day,
+        sport_key: best.sportKey,
+        sport_title: best.sportTitle,
+        event_id: best.eventId,
+        home_team: best.homeTeam,
+        away_team: best.awayTeam,
+        commence_time: best.commenceTime,
+        selection: best.selection,
+        line: best.line,
+        odds: best.odds,
+        bookmaker: best.bookmaker,
+        confidence: best.confidence,
+        reasoning: best.reasoning,
+        stake: STAKE,
+        edge: best.edge,
+        adjusted_win_prob: best.adjustedWinProb,
+        line_edge: best.lineEdge,
+        bookmaker_spread: best.bookmakerSpread,
+      })
+      .select()
+      .single();
 
     if (error) {
       console.error("[GENERATE_PICK] ❌ Database error:", error);
@@ -290,14 +246,11 @@ async function handleDeleteDailyPick(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const { error: deleteError } = await supabase
-      .from("daily_picks")
-      .delete()
-      .eq("pick_date", day);
+    const { error: deleteError } = await supabase.from("daily_picks").delete().eq("pick_date", day);
 
     if (deleteError) throw deleteError;
 
-    const deletedAt = new Date().toLocaleString('en-US', { timeZone: 'UTC' });
+    const deletedAt = new Date().toLocaleString("en-US", { timeZone: "UTC" });
 
     console.log(`[DELETE_DAILY_PICK] ✅ Deleted daily pick for ${day} at ${deletedAt}`);
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Play, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { generateTodayPick } from "@/lib/picks.functions";
 
 interface TodayPick {
   sport_title: string;
@@ -18,18 +19,15 @@ interface Credits {
 }
 
 interface Outcome {
-  status: number;
-  success?: boolean;
-  message?: string;
-  error?: string;
-  pick?: TodayPick | null;
-  credits?: Credits;
+  ok: boolean;
+  pick: TodayPick | null;
+  message: string;
+  lines: string[];
+  credits: Credits;
 }
 
 /** Each league asked costs about this many credits, and a day with no pick asks every one. */
 const WORST_CASE_CREDITS = 117;
-/** Lines kept in the log, so a long run doesn't slow the page. */
-const KEEP_LINES = 400;
 
 function creditsText({ remaining, used }: Credits): string {
   if (remaining === null) return "Couldn't read the credits left";
@@ -39,18 +37,19 @@ function creditsText({ remaining, used }: Credits): string {
 }
 
 /**
- * Makes today's Daily Pick on request, the only way it gets made, and shows the log as it runs.
- * Pages never make it themselves, so a day without a good game costs one search, not one a visit.
+ * Makes today's Daily Pick on request, the only way it gets made, then shows what the search
+ * logged. Pages never make it themselves, so a day without a good game costs one search, not one
+ * a visit.
  */
 export function GeneratePick({ today }: { today: TodayPick | null }) {
   const isLocal = typeof window !== "undefined" && window.location.hostname === "localhost";
   const [credits, setCredits] = useState<Credits | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const logBox = useRef<HTMLPreElement>(null);
 
+  // The admin page's credits count: a free call that spends nothing
   useEffect(() => {
     if (isLocal) return;
     fetch("/api/picks/generate?credits=1", { credentials: "same-origin" })
@@ -59,37 +58,14 @@ export function GeneratePick({ today }: { today: TodayPick | null }) {
       .catch(() => null);
   }, [isLocal]);
 
-  // Keeps the newest line in view
-  useEffect(() => {
-    logBox.current?.scrollTo({ top: logBox.current.scrollHeight });
-  }, [lines]);
-
   const generate = async () => {
     setRunning(true);
-    setLines([]);
     setOutcome(null);
     setProblem(null);
     try {
-      const answer = await fetch("/api/picks/generate?stream=1", { credentials: "same-origin" });
-      if (answer.status === 401) throw new Error("Your admin session ran out. Enter the PIN again.");
-      if (!answer.ok || !answer.body) throw new Error(`The server answered ${answer.status}.`);
-
-      const reader = answer.body.getReader();
-      const decoder = new TextDecoder();
-      let rest = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        rest += decoder.decode(value, { stream: !done });
-        const parts = rest.split("\n");
-        rest = parts.pop() ?? "";
-        const fresh: string[] = [];
-        for (const line of parts) {
-          if (line.startsWith("@@RESULT ")) setOutcome(JSON.parse(line.slice(9)) as Outcome);
-          else if (line.trim()) fresh.push(line);
-        }
-        if (fresh.length) setLines((kept) => [...kept, ...fresh].slice(-KEEP_LINES));
-        if (done) break;
-      }
+      const result = (await generateTodayPick()) as Outcome;
+      setOutcome(result);
+      if (result.credits.remaining !== null) setCredits(result.credits);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
@@ -97,13 +73,16 @@ export function GeneratePick({ today }: { today: TodayPick | null }) {
     }
   };
 
+  // Shows the end of the log, where the result is
   useEffect(() => {
-    if (outcome?.credits) setCredits(outcome.credits);
-    // A new pick shows across the page once it reloads
-    if (outcome?.pick && !today) {
-      const timer = setTimeout(() => window.location.reload(), 2500);
-      return () => clearTimeout(timer);
-    }
+    logBox.current?.scrollTo({ top: logBox.current.scrollHeight });
+  }, [outcome]);
+
+  // A new pick shows across the page once it reloads
+  useEffect(() => {
+    if (!outcome?.pick || today) return;
+    const timer = setTimeout(() => window.location.reload(), 2500);
+    return () => clearTimeout(timer);
   }, [outcome, today]);
 
   const made = outcome?.pick ?? today;
@@ -118,7 +97,7 @@ export function GeneratePick({ today }: { today: TodayPick | null }) {
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {made
-              ? `${made.home_team} v ${made.away_team} · ${made.selection} ${made.line} @ ${made.odds.toFixed(2)}`
+              ? `${made.home_team} v ${made.away_team} · ${made.selection} ${made.line} @ ${Number(made.odds).toFixed(2)}`
               : "Not made yet. It's only made when you press the button."}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -146,22 +125,27 @@ export function GeneratePick({ today }: { today: TodayPick | null }) {
         </p>
       )}
 
-      {(running || lines.length > 0) && (
+      {running && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Searching every sport in turn. This can take up to a minute, and the full log shows when
+          it's done.
+        </p>
+      )}
+
+      {outcome && outcome.lines.length > 0 && (
         <pre
           ref={logBox}
           className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground"
         >
-          {lines.length ? lines.join("\n") : "Starting…"}
+          {outcome.lines.join("\n")}
         </pre>
       )}
 
       {outcome && (
         <p
-          className={`mt-3 text-sm ${outcome.pick ? "text-[#10B981]" : outcome.success ? "text-foreground" : "text-red-400"}`}
+          className={`mt-3 text-sm ${outcome.pick ? "text-[#10B981]" : outcome.ok ? "text-foreground" : "text-red-400"}`}
         >
-          {outcome.pick
-            ? "Today's pick is saved. Reloading to show it…"
-            : outcome.message || outcome.error || "Finished."}
+          {outcome.pick && !today ? `${outcome.message} Reloading to show it…` : outcome.message}
         </p>
       )}
       {problem && <p className="mt-3 text-sm text-red-400">{problem}</p>}

@@ -88,6 +88,15 @@ function buildStats(picks: Pick[]): BoardData["stats"] {
   };
 }
 
+/**
+ * Makes today's Daily Pick: the admin page's button, and the only way it gets made. It checks the
+ * admin session first. GET, like the board, as this app's POST calls don't survive Vercel.
+ */
+export const generateTodayPick = createServerFn({ method: "GET" }).handler(async () => {
+  const { generateTodayPickNow } = await import("./generate-pick.server");
+  return generateTodayPickNow(todayIso());
+});
+
 export const getBoard = createServerFn({ method: "GET" }).handler(async (): Promise<BoardData> => {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
