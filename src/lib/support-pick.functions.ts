@@ -61,15 +61,28 @@ export const getTodaySupportPick = createServerFn({ method: "GET" }).handler(asy
     let allCandidatesData: Awaited<ReturnType<typeof fetchTodaysSupportPickOdds>> = [];
     let confidenceUsed = 70;
     let bookmakersUsed = 5;
-    
-    // Try each combination of confidence + bookmaker threshold
+
+    // FETCH ONCE at the lowest bar, like Combo Picks. The bars only decide whether each bet is kept
+    // (enough bookmakers, enough confidence), so filtering this one download for each step gives
+    // the same candidates as downloading again at that step, without up to 18 API-Football calls.
+    const lowestConfidence = Math.min(...confidenceThresholds);
+    const fewestBookmakers = Math.min(...bookmakerThresholds);
+    const everyCandidate = await fetchTodaysSupportPickOdds(
+      apiKey,
+      date,
+      lowestConfidence,
+      fewestBookmakers,
+    );
+
+    // Try each combination of confidence + bookmaker threshold (in memory, no API calls)
     for (const minBookmakers of bookmakerThresholds) {
       for (const minConfidence of confidenceThresholds) {
         console.log(`[GET_SUPPORT_PICK] Trying: ${minConfidence}% confidence, ${minBookmakers} bookmakers...`);
-        
-        // Fetch with current thresholds
-        allCandidatesData = await fetchTodaysSupportPickOdds(apiKey, date, minConfidence, minBookmakers);
-        
+
+        allCandidatesData = everyCandidate.filter(
+          (c) => c.confidence >= minConfidence && c.bookmakerCount >= minBookmakers,
+        );
+
         if (allCandidatesData.length === 0) {
           console.log(`[GET_SUPPORT_PICK] ⚠️ No candidates at ${minConfidence}%/${minBookmakers} bookies`);
           continue;
