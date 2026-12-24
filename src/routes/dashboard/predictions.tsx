@@ -20,9 +20,9 @@ import { TeamLogo } from "@/components/ui/team-logo";
 
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
-    // Call API endpoints to trigger generation if needed
-    const [pickGenResponse, supportPickGenResponse, comboPickGenResponse] = await Promise.all([
-      fetch("/api/picks/generate", { method: "GET" }).catch(() => null),
+    // Call API endpoints to trigger generation if needed. The Daily Pick is not among them:
+    // opening a page must never spend odds credits, so only the 6am job or the admin button makes it.
+    await Promise.all([
       fetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
       fetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
     ]);

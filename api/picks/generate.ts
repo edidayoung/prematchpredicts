@@ -1,10 +1,18 @@
 /**
  * API Endpoint: Generate Daily Pick (2-Odds)
- * Called automatically by loader or manually for testing
+ * Only a signed-in admin can call it, from the admin page's button. Pages never call it, so a day
+ * without a good game can't make every visit search again and drain the odds credits.
+ *   ?credits=1  how many odds credits are left (a free call)
+ *   ?stream=1   runs it and sends the log line by line, then the result
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from "@supabase/supabase-js";
+
+import { isAdminRequest } from "../../src/lib/admin-session.server";
+
+// A full search across every sport can take a while, retries included
+export const config = { maxDuration: 60 };
 
 const STAKE = 100;
 
@@ -19,6 +27,88 @@ function formatDateForDisplay(dateStr: string): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!isAdminRequest(req.headers.cookie)) {
+    return res.status(401).json({ success: false, error: "Only a signed-in admin can do this." });
+  }
+  if (req.query.credits === "1") return sendCredits(res);
+  if (req.query.stream === "1") return streamRun(req, res);
+  return run(req, res);
+}
+
+/** Odds credits left and used. Listing the sports is free, and its answer carries the counts. */
+async function creditsLeft(): Promise<{ remaining: number | null; used: number | null }> {
+  const key = process.env.ODDS_API_KEY;
+  if (!key) return { remaining: null, used: null };
+  try {
+    const answer = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${key}`);
+    const count = (name: string) => {
+      const value = answer.headers.get(name);
+      return value === null ? null : Number(value);
+    };
+    return { remaining: count("x-requests-remaining"), used: count("x-requests-used") };
+  } catch {
+    return { remaining: null, used: null };
+  }
+}
+
+async function sendCredits(res: VercelResponse) {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(200).json(await creditsLeft());
+}
+
+/**
+ * Runs the generation as it always has, sending each line it logs as it happens, with the key
+ * hidden, then one last line starting "@@RESULT " with what came of it.
+ */
+async function streamRun(req: VercelRequest, res: VercelResponse) {
+  res.status(200);
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Accel-Buffering", "no");
+
+  const send = (line: string) => res.write(`${line.replace(/apiKey=[^&\s]+/g, "apiKey=…")}\n`);
+  const textOf = (part: unknown) =>
+    typeof part === "string" ? part : part instanceof Error ? part.message : JSON.stringify(part);
+  const original = { log: console.log, warn: console.warn, error: console.error };
+  for (const kind of ["log", "warn", "error"] as const) {
+    console[kind] = (...parts: unknown[]) => {
+      original[kind](...parts);
+      send(parts.map(textOf).join(" "));
+    };
+  }
+
+  // What the generation answers is caught here and sent at the end
+  let status = 200;
+  let answer: unknown = null;
+  const caught = {
+    status(code: number) {
+      status = code;
+      return caught;
+    },
+    json(body: unknown) {
+      answer = body;
+      return caught;
+    },
+    setHeader() {
+      return caught;
+    },
+  } as unknown as VercelResponse;
+
+  try {
+    await run(req, caught);
+  } catch (error) {
+    status = 500;
+    answer = { success: false, error: textOf(error) };
+  } finally {
+    Object.assign(console, original);
+  }
+
+  const credits = await creditsLeft();
+  send(`@@RESULT ${JSON.stringify({ status, ...(answer as object), credits })}`);
+  res.end();
+}
+
+async function run(req: VercelRequest, res: VercelResponse) {
   // Allow both GET and POST for flexibility
   if (req.method !== "POST" && req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });

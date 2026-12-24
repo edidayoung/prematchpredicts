@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { verifyAdminPin, isAdminAuthenticated } from "@/lib/admin-auth";
+import { GeneratePick } from "@/components/site/generate-pick";
 import { getActiveSessions } from "@/lib/session-tracker";
 import { Users, Settings, Target, Flame, TrendingUp, Shield } from "lucide-react";
 import { 
@@ -449,6 +450,9 @@ function AdminPage() {
           )}
         </div>
       </section>
+
+      {/* TODAY'S DAILY PICK: only made from here */}
+      <GeneratePick today={board?.today ?? null} />
 
       {/* REGENERATION CONTROLS - COLLAPSIBLE */}
       <section className="mb-6">

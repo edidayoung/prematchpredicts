@@ -74,10 +74,16 @@ const SWEET_MAX = 2.15;
 export const MIN_CONFIDENCE = 85;
 
 
+/** How many leagues are asked for at the same time. */
+const LEAGUES_AT_ONCE = 5;
+
 async function getJson<T>(url: string, retries = 3): Promise<T> {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      console.log(`[API_FETCH] Attempt ${attempt}/${retries}: ${url.substring(0, 80)}...`);
+      // The key is hidden, as these lines end up in the server logs
+      console.log(
+        `[API_FETCH] Attempt ${attempt}/${retries}: ${url.replace(/apiKey=[^&]+/, "apiKey=…")}`,
+      );
       
       const data = await new Promise<T>((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -339,13 +345,21 @@ async function fetchScored(
   keys: string[],
   band: { min: number; max: number },
 ): Promise<{ start: number; candidate: Candidate }[]> {
-  const results = await Promise.allSettled(
-    keys.map((k) =>
-      getJson<OddsEvent[]>(
-        `${BASE}/sports/${k}/odds/?apiKey=${apiKey}&regions=eu,uk,us&markets=totals&oddsFormat=decimal`,
-      ),
-    ),
-  );
+  // A few leagues at a time: asking for all of them at once is refused as too frequent (429),
+  // and every refusal is retried, which only adds more requests
+  const results: PromiseSettledResult<OddsEvent[]>[] = [];
+  for (let from = 0; from < keys.length; from += LEAGUES_AT_ONCE) {
+    const batch = keys.slice(from, from + LEAGUES_AT_ONCE);
+    results.push(
+      ...(await Promise.allSettled(
+        batch.map((k) =>
+          getJson<OddsEvent[]>(
+            `${BASE}/sports/${k}/odds/?apiKey=${apiKey}&regions=eu,uk,us&markets=totals&oddsFormat=decimal`,
+          ),
+        ),
+      )),
+    );
+  }
   const scored: { start: number; candidate: Candidate }[] = [];
   for (const r of results) {
     if (r.status !== "fulfilled") continue;

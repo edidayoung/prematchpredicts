@@ -42,7 +42,6 @@ export type BoardData = {
 };
 
 const STARTING_BANKROLL = 1000; // NGN 1,000 starting bankroll
-const STAKE = 100; // NGN 100 per bet
 
 function todayIso(): string {
   // Use local timezone instead of UTC
@@ -108,67 +107,12 @@ export const getBoard = createServerFn({ method: "GET" }).handler(async (): Prom
       throw new Error(`Database error: ${dbError.message}`);
     }
 
-    // 2) If no pick exists for today, generate ONE pick (only once per day)
+    // 2) Opening a page never generates the pick. On a day with no good game nothing gets saved,
+    // so every visit would search every sport again and drain the odds credits. Only the 6am job
+    // or the admin's button makes it, through /api/picks/generate.
     if (!existingToday) {
-      const oddsApiKey = process.env["ODDS_API_KEY"];
-      
-      if (!oddsApiKey) {
-        console.log("[GET_BOARD] ❌ ODDS_API_KEY is missing from environment");
-        message = "The odds feed key is missing, so today's pick could not be generated.";
-      } else {
-        console.log(`[GET_BOARD] ✅ No pick found for ${day}. Generating new pick...`);
-        
-        try {
-          const { findCandidates } = await import("./odds.server");
-          const candidates = await findCandidates(oddsApiKey, day);
-          console.log(`[GET_BOARD] findCandidates returned ${candidates.length} candidates`);
-          
-          if (candidates.length === 0) {
-            console.log("[GET_BOARD] ❌ No candidates found - no games meet 85% confidence threshold");
-            message = "No high-confidence pick available today. Our AI model only selects games with 80%+ confidence to protect your bankroll. Check back tomorrow!";
-          } else {
-            // Pick the best candidate (already sorted by confidence)
-            candidates.sort((a, b) => b.confidence - a.confidence);
-            const best = candidates[0]!;
-            
-            console.log(`[GET_BOARD] ✅ Best pick selected: ${best.sportTitle} - ${best.awayTeam} @ ${best.homeTeam}`);
-            console.log(`[GET_BOARD]    ${best.selection} ${best.line} @ ${best.odds} (${best.confidence}% confidence)`);
-
-            // Save to database with today's date
-            const { error: insertError } = await supabaseAdmin.from("daily_picks").insert({
-              pick_date: day,
-              sport_key: best.sportKey,
-              sport_title: best.sportTitle,
-              event_id: best.eventId,
-              home_team: best.homeTeam,
-              away_team: best.awayTeam,
-              commence_time: best.commenceTime,
-              selection: best.selection,
-              line: best.line,
-              odds: best.odds,
-              bookmaker: best.bookmaker,
-              confidence: best.confidence,
-              reasoning: best.reasoning,
-              stake: STAKE,
-              edge: best.edge,
-              adjusted_win_prob: best.adjustedWinProb,
-              line_edge: best.lineEdge,
-              bookmaker_spread: best.bookmakerSpread,
-            });
-            
-            if (insertError) {
-              console.error("[GET_BOARD] Error saving pick:", insertError);
-              throw new Error(`Failed to save pick: ${insertError.message}`);
-            }
-            
-            console.log(`[GET_BOARD] ✅ Pick saved to database with date ${day}`);
-          }
-        } catch (error) {
-          console.error("[GET_BOARD] ❌ CRITICAL ERROR during pick generation:");
-          console.error(error);
-          message = "The odds feed could not be reached just now. Try refreshing in a moment.";
-        }
-      }
+      console.log(`[GET_BOARD] No pick saved for ${day} yet. Not generating from a page visit.`);
+      message = "Today's pick isn't ready yet. It appears here once it has been made.";
     } else {
       console.log(`[GET_BOARD] ✅ Pick already exists for ${day}. Returning from database (no API call).`);
     }

@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createHash } from "crypto";
 
+import { isAdminRequest, makeAdminToken } from "../src/lib/admin-session.server";
+
 // Load from environment variables (keep hashes private!)
 const ADMIN_PIN_HASH = process.env.ADMIN_PIN_HASH || "";
 const SITE_PASSWORD_HASH = process.env.SITE_PASSWORD_HASH || "";
@@ -35,10 +37,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const hashedInput = hashPassword(inputValue);
 
     if (hashedInput === passwordHash) {
-      // Create secure session token
-      const sessionToken = createHash("sha256")
-        .update(`${Date.now()}_${Math.random()}`)
-        .digest("hex");
+      // An admin session is signed, so the server can tell it apart from a made-up cookie
+      const sessionToken = isAdmin
+        ? makeAdminToken(ADMIN_SESSION_DURATION)
+        : createHash("sha256").update(`${Date.now()}_${Math.random()}`).digest("hex");
 
       // Store in HTTP-only cookie (Secure only in production)
       res.setHeader(
@@ -57,7 +59,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .split(";")
       .find((c) => c.trim().startsWith(`${cookieName}=`));
 
-    if (sessionCookie) {
+    // An admin session counts only if it's signed and hasn't run out, not just because it exists
+    const isSignedIn = isAdmin ? isAdminRequest(cookies) : Boolean(sessionCookie);
+    if (isSignedIn) {
       return res.status(200).json({ authenticated: true });
     } else {
       return res.status(200).json({ authenticated: false });
