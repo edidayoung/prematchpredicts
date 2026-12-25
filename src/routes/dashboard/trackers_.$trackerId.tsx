@@ -1,5 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { staffFetch } from "@/lib/staff-fetch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -89,11 +90,33 @@ function TrackerPage() {
     [t.created_at, startAmount, bets, moves],
   );
   const decided = t.wins + t.losses;
+  const router = useRouter();
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+
+  // A short note says what changed, then fades after 10 seconds
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function changed(text: string) {
+    setNotice({ text, id: Date.now() });
+    await router.invalidate();
+  }
 
   return (
     <div className="pk tkp">
+      {notice && (
+        <p key={notice.id} className="td-saved tkp-notice" role="status">
+          {notice.text}
+        </p>
+      )}
       <Link to="/dashboard/trackers" className="tkp-back">
-        <ArrowLeft size={14} /> Edidangle
+        <span className="tkp-back-icon" aria-hidden="true">
+          <ArrowLeft size={15} />
+        </span>
+        Back to Edidangle
       </Link>
 
       <header className="tkp-head">
@@ -111,23 +134,37 @@ function TrackerPage() {
       </header>
 
       <div className="tkp-grid">
-        <section className={`pk-detail tkp-hero ${change >= 0 ? "good" : "bad"}`}>
-          <div className="tkp-hero-top">
-            <div className="tk-balance tkp-balance">
-              <small>Balance now</small>
-              <b>{naira(t.current_bankroll)}</b>
-              <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
-                {money(change)}
-                <em>{pct(growth(t))}</em>
-              </span>
+        {/* Left: the chart, with compounding under it. Right: numbers, money, the stake ladder. */}
+        <div className="tkp-left">
+          <section className={`pk-detail tkp-hero ${change >= 0 ? "good" : "bad"}`}>
+            <div className="tkp-hero-top">
+              <div className="tk-balance tkp-balance">
+                <small>Balance now</small>
+                <b>{naira(t.current_bankroll)}</b>
+                <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
+                  {money(change)}
+                  <em>{pct(growth(t))}</em>
+                </span>
+              </div>
+              <div className="tkp-mini">
+                <span>Put in</span>
+                <b className="td-num">{naira(putIn(t))}</b>
+              </div>
             </div>
-            <div className="tkp-mini">
-              <span>Put in</span>
-              <b className="td-num">{naira(putIn(t))}</b>
+            <BalanceLine points={points} />
+          </section>
+          {t.user_id ? (
+            <div className="pk-detail">
+              <span className="td-label">MONEY & SETTINGS</span>
+              <p className="td-sub">
+                This is a customer's tracker: they deposit, withdraw and switch compounding from
+                their own dashboard.
+              </p>
             </div>
-          </div>
-          <BalanceLine points={points} />
-        </section>
+          ) : (
+            <CompoundingCard t={t} onChanged={changed} />
+          )}
+        </div>
 
         <aside className="tkp-side">
           <div className="pk-detail">
@@ -164,6 +201,7 @@ function TrackerPage() {
               </div>
             </div>
           </div>
+          {!t.user_id && <MoneyCard t={t} onChanged={changed} />}
           <Ladder t={t} />
         </aside>
       </div>
@@ -321,6 +359,7 @@ function BalanceLine({ points }: { points: Point[] }) {
 
 /** Every step's stake, with the current one lit. Turtle has no steps. */
 function Ladder({ t }: { t: TrackerRow }) {
+  const [all, setAll] = useState(false);
   if (isTurtle(t)) {
     return (
       <div className="pk-detail">
@@ -335,19 +374,35 @@ function Ladder({ t }: { t: TrackerRow }) {
     );
   }
   const multipliers = multipliersOf(t);
+  // Folded: the step before, the current one and the next (steps 1-3 while on step 1)
+  const first = Math.min(Math.max(t.current_level - 1, 1), Math.max(1, multipliers.length - 2));
   let total = 0;
   return (
     <div className="pk-detail">
-      <span className="td-label">STAKE LADDER</span>
+      <div className="td-pair">
+        <span className="td-label">STAKE LADDER</span>
+        {multipliers.length > 3 && (
+          <button
+            type="button"
+            className="td-link"
+            aria-expanded={all}
+            onClick={() => setAll((open) => !open)}
+          >
+            {all ? "Show less" : `View all ${multipliers.length} steps`}
+          </button>
+        )}
+      </div>
       <div className="tkp-ladder">
         {multipliers.map((m, i) => {
           const stake = Math.round(t.base_stake * m);
           total += stake;
           const on = i + 1 === t.current_level;
+          const folded = !all && (i + 1 < first || i + 1 > first + 2);
           return (
             <div
               key={i}
-              className={`tkp-rung${on ? " on" : ""}${i + 1 < t.current_level ? " past" : ""}`}
+              aria-hidden={folded || undefined}
+              className={`tkp-rung${on ? " on" : ""}${i + 1 < t.current_level ? " past" : ""}${folded ? " folded" : ""}`}
             >
               <span>Step {i + 1}</span>
               <b className="td-num">{naira(stake)}</b>
@@ -488,5 +543,271 @@ function History({ bets, moves }: { bets: TrackerBet[]; moves: TrackerMove[] }) 
         </div>
       )}
     </section>
+  );
+}
+
+/** Sends one action to the tracker route; an error comes back as a thrown message. */
+async function trackerAction(body: Record<string, unknown>) {
+  const response = await staffFetch("/api/edidangle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.error) {
+    const error = new Error(result.error || "It didn't go through. Try again.") as Error & {
+      rebase?: number;
+    };
+    if (result.requiresRebase) error.rebase = Number(result.newBaseStake);
+    throw error;
+  }
+  return result;
+}
+
+/**
+ * Deposit or withdraw on a test tracker, with the server's rules: at least ₦100; withdrawals only
+ * on step 1 and never more than the balance; if what's left can't cover the ladder, it asks
+ * before lowering the base stake.
+ */
+function MoneyCard({
+  t,
+  onChanged,
+}: {
+  t: TrackerRow;
+  onChanged: (text: string) => Promise<void>;
+}) {
+  const [mode, setMode] = useState<"deposit" | "withdraw" | null>(null);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [rebase, setRebase] = useState<number | null>(null);
+
+  const value = Number(amount) || 0;
+  const onStepOne = isTurtle(t) || t.current_level === 1;
+  const tooMuch = mode === "withdraw" && value > t.current_bankroll;
+  const ready = value >= 100 && !tooMuch && !busy;
+
+  function open(next: "deposit" | "withdraw") {
+    setMode(mode === next ? null : next);
+    setAmount("");
+    setProblem(null);
+    setRebase(null);
+  }
+
+  async function submit(e: React.FormEvent, acceptRebase = false) {
+    e.preventDefault();
+    if (!ready || !mode) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await trackerAction({
+        action: mode,
+        trackerId: t.id,
+        amount: value,
+        ...(mode === "withdraw" ? { acceptRebase } : {}),
+      });
+      const done = mode === "deposit" ? `Deposited ${naira(value)}` : `Withdrew ${naira(value)}`;
+      setMode(null);
+      setAmount("");
+      setRebase(null);
+      setBusy(false);
+      await onChanged(`${done}. The balance is updated.`);
+    } catch (err) {
+      const e2 = err as Error & { rebase?: number };
+      if (e2.rebase) setRebase(e2.rebase);
+      else setProblem(e2.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="pk-detail">
+      <span className="td-label">MONEY</span>
+      <div className="td-ask-row">
+        <button
+          type="button"
+          className={`td-choice good${mode === "deposit" ? " picked" : ""}`}
+          onClick={() => open("deposit")}
+          aria-expanded={mode === "deposit"}
+        >
+          Deposit
+        </button>
+        <button
+          type="button"
+          className={`td-choice${mode === "withdraw" ? " picked" : ""}`}
+          onClick={() => open("withdraw")}
+          aria-expanded={mode === "withdraw"}
+          disabled={!onStepOne}
+          title={onStepOne ? undefined : "Withdrawals open on step 1"}
+        >
+          Withdraw
+        </button>
+      </div>
+      {!onStepOne && !mode && (
+        <small className="td-note">Withdrawals open again once it's back on step 1.</small>
+      )}
+      {mode && (
+        <form className="tkp-money" onSubmit={(e) => submit(e)}>
+          <label className="tk-field">
+            <span>{mode === "deposit" ? "Amount to add" : "Amount to take out"}</span>
+            <span className="tk-money">
+              <b>₦</b>
+              <input
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value.replace(/\D/g, "").slice(0, 10));
+                  setRebase(null);
+                }}
+                placeholder="100"
+                autoFocus
+                disabled={busy}
+              />
+            </span>
+          </label>
+          <small className={`td-note${tooMuch ? " tkp-warn" : ""}`}>
+            {tooMuch
+              ? `That's more than the balance (${naira(t.current_bankroll)}).`
+              : value > 0 && value < 100
+                ? "At least ₦100."
+                : mode === "deposit"
+                  ? `New balance ${naira(t.current_bankroll + value)}.`
+                  : `Leaves ${naira(Math.max(0, t.current_bankroll - value))}.`}
+          </small>
+          {rebase !== null ? (
+            <div className="pk-delete tkp-rebase">
+              <p>
+                What's left can't cover the whole ladder at the current stakes, so withdrawing
+                lowers the base stake from {naira(t.base_stake)} to {naira(rebase)}.
+              </p>
+              <div className="td-ask-row">
+                <button
+                  type="button"
+                  className="td-choice bad armed"
+                  onClick={(e) => submit(e as unknown as React.FormEvent, true)}
+                  disabled={busy}
+                >
+                  {busy ? <Loader2 size={13} className="animate-spin" /> : null}
+                  Withdraw anyway
+                </button>
+                <button
+                  type="button"
+                  className="td-choice"
+                  onClick={() => setRebase(null)}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="submit" className="td-save" disabled={!ready}>
+              {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+              {busy ? "Saving…" : mode === "deposit" ? "Deposit" : "Withdraw"}
+            </button>
+          )}
+          {problem && <small className="td-problem">{problem}</small>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Compounding: stakes grow with the balance after wins on step 1. Turning it on asks to confirm,
+ * because the server keeps it on for 7 days before it can be turned off again.
+ */
+function CompoundingCard({
+  t,
+  onChanged,
+}: {
+  t: TrackerRow;
+  onChanged: (text: string) => Promise<void>;
+}) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+
+  const unlockAt = t.compounding_enabled_at
+    ? new Date(t.compounding_enabled_at).getTime() + 7 * 24 * 60 * 60 * 1000
+    : 0;
+  const daysLeft = t.compounding_enabled ? Math.ceil((unlockAt - Date.now()) / 86400000) : 0;
+  const locked = t.compounding_enabled && daysLeft > 0;
+
+  async function toggle() {
+    if (busy || locked) return;
+    if (!armed) {
+      setArmed(true);
+      setProblem(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await trackerAction({
+        action: "toggle_compounding",
+        trackerId: t.id,
+        enabled: !t.compounding_enabled,
+      });
+      setArmed(false);
+      setBusy(false);
+      const raised =
+        !t.compounding_enabled &&
+        result.newBaseStake &&
+        Number(result.newBaseStake) !== Number(t.base_stake)
+          ? ` The base stake is now ${naira(Number(result.newBaseStake))}.`
+          : "";
+      await onChanged(`Compounding is ${t.compounding_enabled ? "off" : "on"}.${raised}`);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "It didn't go through. Try again.");
+      setBusy(false);
+      setArmed(false);
+    }
+  }
+
+  return (
+    <div className="pk-detail">
+      <div className="td-pair">
+        <span className="td-label">COMPOUNDING</span>
+        <span className={`tkp-state${t.compounding_enabled ? " on" : ""}`}>
+          {t.compounding_enabled ? "On" : "Off"}
+        </span>
+      </div>
+      <p className="td-sub">
+        {t.compounding_enabled
+          ? isTurtle(t)
+            ? "The 5% stake is worked out again from the balance after each win."
+            : "After a win on step 1, the base stake grows with the balance. It never goes down."
+          : "Stakes stay as they are. Turning it on lets them grow with the balance after wins."}
+      </p>
+      {locked ? (
+        <small className="td-note">
+          It can be turned off in {daysLeft} {daysLeft === 1 ? "day" : "days"} (it stays on for 7
+          days once turned on).
+        </small>
+      ) : (
+        <button
+          type="button"
+          className={`td-choice${t.compounding_enabled ? "" : " good"}${armed ? " armed" : ""}`}
+          onClick={toggle}
+          disabled={busy}
+        >
+          {busy ? <Loader2 size={13} className="animate-spin" /> : null}
+          {armed
+            ? t.compounding_enabled
+              ? "Confirm: turn off"
+              : "Confirm: on for at least 7 days"
+            : t.compounding_enabled
+              ? "Turn off"
+              : "Turn on"}
+        </button>
+      )}
+      {problem && <small className="td-problem">{problem}</small>}
+    </div>
   );
 }

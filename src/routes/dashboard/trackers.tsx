@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { ArrowRight, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { SelectMenu } from "@/components/site/select-menu";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
@@ -20,6 +21,34 @@ import {
 } from "@/lib/tracker-math";
 
 type Whose = "all" | "users" | "yours";
+
+const SORTS = [
+  ["newest", "Newest"],
+  ["oldest", "Oldest"],
+  ["balance", "Biggest balance"],
+  ["profit", "Most profit"],
+  ["growth", "Best growth %"],
+  ["name", "Name A–Z"],
+] as const;
+type SortId = (typeof SORTS)[number][0];
+const SORT_KEY = "pp-admin:edidangle-sort";
+
+function compareBy(sort: SortId, a: TrackerRow, b: TrackerRow) {
+  switch (sort) {
+    case "newest":
+      return b.created_at.localeCompare(a.created_at);
+    case "oldest":
+      return a.created_at.localeCompare(b.created_at);
+    case "profit":
+      return b.current_bankroll - putIn(b) - (a.current_bankroll - putIn(a));
+    case "growth":
+      return growth(b) - growth(a);
+    case "name":
+      return a.name.localeCompare(b.name);
+    default:
+      return b.current_bankroll - a.current_bankroll;
+  }
+}
 
 export const Route = createFileRoute("/dashboard/trackers")({
   loader: () => getTrackersOverview(),
@@ -54,15 +83,23 @@ function TrackersPage() {
   const users = trackers.filter((t) => t.user_id);
   const yours = trackers.filter((t) => !t.user_id);
   // Running trackers first, then the biggest balances
+  // The sort choice is remembered on this browser for the next visit
+  const [sort, setSort] = useState<SortId>(() => {
+    if (typeof window === "undefined") return "balance";
+    const saved = window.localStorage.getItem(SORT_KEY);
+    return SORTS.some(([id]) => id === saved) ? (saved as SortId) : "balance";
+  });
+  useEffect(() => {
+    window.localStorage.setItem(SORT_KEY, sort);
+  }, [sort]);
+
+  // Running trackers first, then by the chosen order
   const shown = useMemo(
     () =>
       (whose === "users" ? users : whose === "yours" ? yours : trackers)
         .slice()
-        .sort(
-          (a, b) =>
-            Number(b.is_active) - Number(a.is_active) || b.current_bankroll - a.current_bankroll,
-        ),
-    [whose, trackers, users, yours],
+        .sort((a, b) => Number(b.is_active) - Number(a.is_active) || compareBy(sort, a, b)),
+    [whose, trackers, users, yours, sort],
   );
   const active = shown.find((t) => t.id === selected) ?? shown[0] ?? null;
 
@@ -138,6 +175,10 @@ function TrackersPage() {
             </button>
           ))}
         </div>
+        <div className="tk-sort">
+          <span>Sort</span>
+          <SelectMenu value={sort} options={SORTS} onChange={setSort} label="Sort trackers" />
+        </div>
       </div>
 
       <div className="pk-body">
@@ -170,7 +211,12 @@ function TrackersPage() {
                     {shown.map((t) => (
                       <tr
                         key={t.id}
-                        className={[active?.id === t.id ? "on" : "", t.is_active ? "" : "tk-off"]
+                        onClick={() => open(t)}
+                        className={[
+                          "tk-row",
+                          active?.id === t.id ? "on" : "",
+                          t.is_active ? "" : "tk-off",
+                        ]
                           .filter(Boolean)
                           .join(" ")}
                       >
@@ -336,7 +382,16 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
         </span>
       </div>
       <div className="td-model-main">
-        <strong>{t.name}</strong>
+        <strong>
+          <Link
+            to="/dashboard/trackers/$trackerId"
+            params={{ trackerId: t.id }}
+            className="tk-name-link"
+            title="Open tracker"
+          >
+            {t.name}
+          </Link>
+        </strong>
         <span className="td-sub">
           Started {dayOfDate(t.created_at.slice(0, 10))} with {naira(t.starting_bankroll)}
           {t.is_active ? "" : " · stopped"}

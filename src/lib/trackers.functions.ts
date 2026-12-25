@@ -22,6 +22,7 @@ export type TrackerRow = {
   total_deposits: number;
   total_withdrawals: number;
   compounding_enabled: boolean;
+  compounding_enabled_at: string | null;
   is_active: boolean;
   created_at: string;
 };

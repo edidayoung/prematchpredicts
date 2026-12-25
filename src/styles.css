@@ -278,7 +278,9 @@
 }
 
 /* --- Page loader, as on the user dashboard: the dashes fill up to the goal line, then it lights up --- */
-.pl-loader { display: grid; place-content: center; justify-items: center; gap: 26px; padding: 128px 0; }
+/* Inside a page it fills the content area and sits in the middle (desktop: full height; phones: between the bars) */
+.pl-loader { display: grid; place-content: center; justify-items: center; gap: 26px; min-height: 100dvh; box-sizing: border-box; padding: 24px 0; }
+@media (max-width: 1023px) { .pl-loader { min-height: calc(100dvh - 122px - env(safe-area-inset-bottom)); } }
 .pl-full { position: fixed; inset: 0; z-index: 50; padding: 0; background: var(--background); }
 .pl-mark { width: 56px; height: 47px; background: url("/mark.png") center / contain no-repeat; animation: pl-breathe 1.7s ease-in-out infinite; }
 .pl-line { position: relative; width: 232px; height: 20px; }
@@ -716,11 +718,14 @@
 @media (prefers-reduced-motion: reduce) { .tk-new { animation: none; } }
 
 /* --- One tracker ----------------------------------------------------------- */
-.tkp-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #7f8882; text-decoration: none; transition: color .15s, transform .2s; }
-.tkp-back:hover { color: #eef2ef; transform: translateX(-2px); }
+.tkp-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px 0 4px; border: 1px solid #1a211d; border-radius: 6px; background: #0c100e; color: #a1aaa4; font-size: 13px; font-weight: 500; text-decoration: none; transition: border-color .2s, color .2s, background .2s; }
+.tkp-back-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 4px; background: #121815; color: #eef2ef; transition: background .2s, color .2s; }
+.tkp-back-icon svg { transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
+.tkp-back:hover { border-color: #2f3b34; background: #0f1412; color: #eef2ef; }
+.tkp-back:hover .tkp-back-icon { background: rgba(0,199,52,.14); color: #1bd44b; }
+.tkp-back:hover .tkp-back-icon svg { transform: translateX(-2px); }
+.tkp-back:active { transform: scale(.98); }
 .tkp-name h1 { margin: 0; }
-.tkp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
-.tkp-side { display: flex; flex-direction: column; gap: 14px; }
 .tkp-hero { gap: 10px; }
 .tkp-hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
 .tkp-balance { padding: 0; border: 0; }
@@ -755,7 +760,6 @@
 .tkp-scroll { max-height: 520px; }
 .tkp-pick span { font-weight: 600; }
 .tkp-note { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: #7f8882; font-size: 12px; }
-@media (max-width: 1023px) { .tkp-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .tkp-balance b { font-size: 30px; }
   .tkp-history { border: 1px solid #1a211d; background: #0c100e; }
@@ -777,3 +781,47 @@
 .tk-open { height: 30px; padding: 0 10px; gap: 5px; text-decoration: none; }
 .tk-open svg { transition: transform .2s ease; }
 .tk-open:hover svg { transform: translateX(2px); }
+
+/* Tracker page: money and compounding */
+.tkp-notice { margin-bottom: -2px; }
+.tkp-money { display: flex; flex-direction: column; gap: 8px; animation: pk-reveal .28s cubic-bezier(.22, 1, .36, 1) both; }
+.tkp-warn { color: #eab545; }
+.tkp-rebase { margin-top: 2px; }
+.tkp-state { height: 20px; padding: 0 7px; border-radius: 2px; background: rgba(161,170,164,.1); color: #a1aaa4; font-size: 11px; line-height: 20px; }
+.tkp-state.on { background: rgba(0,199,52,.12); color: #1bd44b; }
+@media (prefers-reduced-motion: reduce) { .tkp-money { animation: none; } }
+.tkp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.tkp-side { display: flex; flex-direction: column; gap: 14px; }
+.tkp-side .pk-detail { gap: 10px; }
+@media (max-width: 1023px) { .tkp-grid { grid-template-columns: 1fr; } }
+
+/* Tracker page: left column (chart, compounding); folding stake ladder */
+.tkp-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tkp-left .pk-detail { gap: 10px; }
+.tkp-ladder { gap: 0; }
+.tkp-rung { max-height: 44px; margin-bottom: 4px; overflow: hidden; transition: max-height .32s cubic-bezier(.22, 1, .36, 1), opacity .25s ease, padding .32s cubic-bezier(.22, 1, .36, 1), margin .32s cubic-bezier(.22, 1, .36, 1), background .3s ease; }
+.tkp-rung.folded { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .tkp-rung { transition: none; } }
+
+/* Edidangle list: sort menu, name opens the tracker, row previews it */
+.tk-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: #7f8882; }
+.tk-row { cursor: pointer; }
+.tk-name-link { color: #eef2ef; font-weight: 600; text-decoration: none; transition: color .15s; }
+.tk-name-link:hover { color: #1bd44b; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The site's own dropdown */
+.sm { position: relative; display: inline-block; }
+.sm-button { height: 38px; min-width: 170px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #1a211d; border-radius: 3px; background: #080b0a; color: #eef2ef; font: inherit; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s; }
+.sm-button:hover, .sm-button.open { border-color: #2f3b34; background: #0c100e; }
+.sm-button svg { color: #7f8882; transition: transform .25s cubic-bezier(.22, 1, .36, 1), color .15s; }
+.sm-button.open svg { transform: rotate(180deg); color: #1bd44b; }
+.sm-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 100%; margin: 0; padding: 4px; list-style: none; border: 1px solid #26302a; border-radius: 3px; background: #0d1210; box-shadow: 0 14px 34px rgba(0,0,0,.5); transform-origin: top right; animation: sm-in .18s cubic-bezier(.22, 1, .36, 1) both; }
+.sm-list li { height: 34px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-radius: 2px; color: #a1aaa4; font-size: 13px; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
+.sm-list li.focus { background: #151b18; color: #eef2ef; }
+.sm-list li.chosen { color: #1bd44b; }
+.sm-list li.chosen svg { flex: none; }
+@keyframes sm-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .sm-list, .sm-button svg { animation: none; transition: none; } }
+@media (max-width: 760px) { .tk-sort .sm, .tk-sort .sm-button { flex: 1; width: 100%; } }
+.tk-row .pk-open { cursor: pointer; }
+@media (max-width: 760px) { .tk-sort { width: 100%; } }
