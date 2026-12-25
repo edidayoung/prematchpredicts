@@ -172,12 +172,9 @@ function DashboardLayout() {
   return (
     <div className="cr">
       <aside className="cr-side">
-        <div className="cr-brand">
-          <b>
-            Prematch<span>Predicts</span>
-          </b>
-          <small>CONTROL ROOM</small>
-        </div>
+        <Link to="/dashboard" className="cr-brand" aria-label="PrematchPredicts, Today">
+          <img src="/Logo.png" alt="PrematchPredicts" />
+        </Link>
         <nav aria-label="Admin" className="cr-nav">
           {SECTIONS.map((s) => {
             const on = isOn(s, path);
@@ -221,9 +218,9 @@ function DashboardLayout() {
           >
             <Icon d={ICON.menu} size={20} />
           </button>
-          <b>
-            Prematch<span>Predicts</span>
-          </b>
+          <Link to="/dashboard" className="cr-logo" aria-label="PrematchPredicts, Today">
+            <img src="/Logo.png" alt="PrematchPredicts" />
+          </Link>
           <span className="cr-chip" aria-label={`Session: ${timeLeft(left)} left`}>
             <Icon d={ICON.lock} size={12} />
             {timeLeft(left)}

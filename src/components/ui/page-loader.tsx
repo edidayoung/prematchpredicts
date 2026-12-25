@@ -1,59 +1,30 @@
 /**
- * PageLoader Component
- * 
- * Displays animated logo during page navigation and data loading.
- * Uses the Logo.png image with CSS animations.
+ * PageLoader: the same loader as the user dashboard.
+ * The logo mark breathes while the dashes fill up to the goal line, then the line lights up.
  */
 
+const DASHES = Array.from({ length: 8 }, (_, i) => ({
+  left: i * 20 + 1,
+  animationDelay: `${i * 90}ms`,
+}));
+
 interface PageLoaderProps {
+  /** Covers the whole screen, or sits inside the page area. */
   fullScreen?: boolean;
 }
 
 export function PageLoader({ fullScreen = true }: PageLoaderProps) {
-  if (fullScreen) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background">
-        {/* Animated Logo with spinning ring */}
-        <div className="relative flex items-center justify-center">
-          <img
-            src="/Logo.png"
-            alt="PrematchPredicts"
-            className="h-32 w-32 object-contain sm:h-40 sm:w-40 animate-pulse"
-            style={{
-              animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
-            }}
-          />
-          {/* Spinning ring around logo */}
-          <div 
-            className="absolute inset-0 rounded-full border-4 border-[#10B981] border-t-transparent"
-            style={{
-              animation: 'spin 1s linear infinite'
-            }}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  // Inline loader (for use within page content areas - shows below header)
   return (
-    <div className="flex items-center justify-center py-32">
-      <div className="relative flex items-center justify-center">
-        <img
-          src="/Logo.png"
-          alt="PrematchPredicts"
-          className="h-24 w-24 object-contain sm:h-32 sm:w-32 animate-pulse"
-          style={{
-            animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
-          }}
-        />
-        {/* Spinning ring around logo */}
-        <div 
-          className="absolute inset-0 rounded-full border-4 border-[#10B981] border-t-transparent"
-          style={{
-            animation: 'spin 1s linear infinite'
-          }}
-        />
+    <div
+      className={fullScreen ? "pl-loader pl-full" : "pl-loader"}
+      role="status"
+      aria-label="Loading"
+    >
+      <div className="pl-mark" />
+      <div className="pl-line">
+        {DASHES.map((style) => (
+          <i key={style.left} style={style} />
+        ))}
       </div>
     </div>
   );

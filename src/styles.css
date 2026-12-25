@@ -214,10 +214,8 @@
 .cr { display: flex; height: 100dvh; overflow: hidden; background: var(--background); color: var(--foreground); }
 .cr-mono { font-family: var(--font-mono); }
 .cr-side { flex: none; width: 232px; box-sizing: border-box; padding: 22px 14px; border-right: 1px solid #141a17; background: #080b0a; display: flex; flex-direction: column; gap: 26px; overflow-y: auto; }
-.cr-brand { padding: 0 10px; display: flex; flex-direction: column; gap: 4px; }
-.cr-brand b { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-.cr-brand b span, .cr-top b span { color: #00c734; }
-.cr-brand small { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.14em; color: #7f8882; }
+.cr-brand { display: block; padding: 0 6px; }
+.cr-brand img { display: block; height: 56px; width: auto; max-width: 100%; object-fit: contain; }
 .cr-nav { display: flex; flex-direction: column; gap: 2px; }
 .cr-link { position: relative; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 6px; color: #a1aaa4; font-size: 14px; font-weight: 500; text-decoration: none; transition: background .15s, color .15s; }
 .cr-link:hover { background: #0f1412; color: #eef2ef; }
@@ -242,7 +240,8 @@
 @media (max-width: 1023px) {
   .cr-side { display: none; }
   .cr-top { display: flex; flex: none; height: 56px; box-sizing: border-box; padding: 0 14px; align-items: center; gap: 12px; background: rgba(6,8,7,.92); border-bottom: 1px solid #141a17; }
-  .cr-top b { flex: 1; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .cr-logo { flex: 1; display: flex; align-items: center; min-width: 0; }
+  .cr-logo img { display: block; height: 40px; width: auto; max-width: 100%; object-fit: contain; }
   .cr-icon-btn { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: #a1aaa4; display: grid; place-items: center; cursor: pointer; }
   .cr-chip { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid #1d2420; border-radius: 6px; font-family: var(--font-mono); font-size: 12px; color: #a1aaa4; }
   .cr-pills { display: flex; flex: none; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #141a17; overflow-x: auto; }
@@ -265,3 +264,16 @@
 @keyframes cr-fade { from { opacity: 0; } }
 @keyframes cr-rise { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cr-sheet-shade, .cr-sheet-body { animation: none; } }
+
+/* --- Page loader, as on the user dashboard: the dashes fill up to the goal line, then it lights up --- */
+.pl-loader { display: grid; place-content: center; justify-items: center; gap: 26px; padding: 128px 0; }
+.pl-full { position: fixed; inset: 0; z-index: 50; padding: 0; background: var(--background); }
+.pl-mark { width: 56px; height: 47px; background: url("/mark.png") center / contain no-repeat; animation: pl-breathe 1.7s ease-in-out infinite; }
+.pl-line { position: relative; width: 232px; height: 20px; }
+.pl-line::before { content: ""; position: absolute; top: 10px; right: 0; left: 0; height: 1px; background: #333d37; }
+.pl-line::after { content: ""; position: absolute; top: 1px; left: 162px; width: 2px; height: 19px; border-radius: 1px; background: #eef2ef; animation: pl-cross 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.pl-line i { position: absolute; top: 9px; width: 17px; height: 3px; border-radius: 2px; background: #00c734; box-shadow: 0 0 12px rgba(0, 199, 52, 0.45); animation: pl-fill 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+@keyframes pl-breathe { 50% { transform: translateY(-3px); } }
+@keyframes pl-fill { 0% { opacity: 0; transform: scaleX(0); } 18%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes pl-cross { 0%, 52% { box-shadow: none; transform: none; } 60% { box-shadow: 0 0 18px 3px #00c734; transform: scaleY(1.35); } 80%, 100% { box-shadow: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pl-mark, .pl-line::after, .pl-line i { animation: none; } }
