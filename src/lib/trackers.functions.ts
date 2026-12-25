@@ -116,7 +116,7 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
     if (error) throw new Error(`Couldn't read the tracker: ${error.message}`);
     if (!tracker) throw new Error("This tracker wasn't found.");
 
-    const [{ data: bets }, { data: moves }, owner] = await Promise.all([
+    const [{ data: bets }, { data: moves }, owner, { data: history }] = await Promise.all([
       db
         .from("edidangle_bets")
         .select(
@@ -137,6 +137,8 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
             .maybeSingle()
             .then(({ data: p }) => p?.display_name || p?.username || "A customer")
         : Promise.resolve(null),
+      // Every settled Daily Pick (result and odds), for the "next picks" replay
+      db.from("daily_picks").select("status, odds").neq("status", "pending"),
     ]);
 
     return {
@@ -144,5 +146,9 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
       owner: owner as string | null,
       bets: (bets ?? []) as unknown as TrackerBet[],
       moves: (moves ?? []) as TrackerMove[],
+      history: ((history ?? []) as { status: string; odds: number }[]).map((p) => ({
+        status: p.status,
+        odds: Number(p.odds),
+      })),
     };
   });

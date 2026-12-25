@@ -2,6 +2,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { staffFetch } from "@/lib/staff-fetch";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SwipeRow } from "@/components/site/swipe-row";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
@@ -22,6 +23,7 @@ import {
   type TrackerRow,
 } from "@/lib/trackers.functions";
 import { dayOfDate, dayWAT } from "@/lib/wat-time";
+import { projectTracker, type PastPick } from "@/lib/tracker-sim";
 
 export const Route = createFileRoute("/dashboard/trackers_/$trackerId")({
   loader: ({ params }) => getTrackerDetail({ data: { trackerId: params.trackerId } }),
@@ -78,7 +80,7 @@ function pointsOf(start: { at: string; amount: number }, bets: TrackerBet[], mov
 }
 
 function TrackerPage() {
-  const { tracker: t, owner, bets, moves } = Route.useLoaderData();
+  const { tracker: t, owner, bets, moves, history } = Route.useLoaderData();
   const change = t.current_bankroll - putIn(t);
   const firstMove = moves[0];
   // The very first balance: before any bet or deposit
@@ -153,6 +155,15 @@ function TrackerPage() {
             </div>
             <BalanceLine points={points} />
           </section>
+          {/* Phones: money and compounding share one swipe row under the chart */}
+          {!t.user_id && (
+            <div className="tkp-phone-only">
+              <SwipeRow className="tkp-swipe" label="Money and compounding">
+                <MoneyCard t={t} onChanged={changed} />
+                <CompoundingCard t={t} onChanged={changed} />
+              </SwipeRow>
+            </div>
+          )}
           {t.user_id ? (
             <div className="pk-detail">
               <span className="td-label">MONEY & SETTINGS</span>
@@ -162,8 +173,11 @@ function TrackerPage() {
               </p>
             </div>
           ) : (
-            <CompoundingCard t={t} onChanged={changed} />
+            <div className="tkp-not-phone">
+              <CompoundingCard t={t} onChanged={changed} />
+            </div>
           )}
+          {t.is_active && <ProjectionCard t={t} history={history} />}
         </div>
 
         <aside className="tkp-side">
@@ -201,7 +215,11 @@ function TrackerPage() {
               </div>
             </div>
           </div>
-          {!t.user_id && <MoneyCard t={t} onChanged={changed} />}
+          {!t.user_id && (
+            <div className="tkp-not-phone">
+              <MoneyCard t={t} onChanged={changed} />
+            </div>
+          )}
           <Ladder t={t} />
         </aside>
       </div>
@@ -359,7 +377,6 @@ function BalanceLine({ points }: { points: Point[] }) {
 
 /** Every step's stake, with the current one lit. Turtle has no steps. */
 function Ladder({ t }: { t: TrackerRow }) {
-  const [all, setAll] = useState(false);
   if (isTurtle(t)) {
     return (
       <div className="pk-detail">
@@ -374,35 +391,19 @@ function Ladder({ t }: { t: TrackerRow }) {
     );
   }
   const multipliers = multipliersOf(t);
-  // Folded: the step before, the current one and the next (steps 1-3 while on step 1)
-  const first = Math.min(Math.max(t.current_level - 1, 1), Math.max(1, multipliers.length - 2));
   let total = 0;
   return (
     <div className="pk-detail">
-      <div className="td-pair">
-        <span className="td-label">STAKE LADDER</span>
-        {multipliers.length > 3 && (
-          <button
-            type="button"
-            className="td-link"
-            aria-expanded={all}
-            onClick={() => setAll((open) => !open)}
-          >
-            {all ? "Show less" : `View all ${multipliers.length} steps`}
-          </button>
-        )}
-      </div>
+      <span className="td-label">STAKE LADDER</span>
       <div className="tkp-ladder">
         {multipliers.map((m, i) => {
           const stake = Math.round(t.base_stake * m);
           total += stake;
           const on = i + 1 === t.current_level;
-          const folded = !all && (i + 1 < first || i + 1 > first + 2);
           return (
             <div
               key={i}
-              aria-hidden={folded || undefined}
-              className={`tkp-rung${on ? " on" : ""}${i + 1 < t.current_level ? " past" : ""}${folded ? " folded" : ""}`}
+              className={`tkp-rung${on ? " on" : ""}${i + 1 < t.current_level ? " past" : ""}`}
             >
               <span>Step {i + 1}</span>
               <b className="td-num">{naira(stake)}</b>
@@ -808,6 +809,87 @@ function CompoundingCard({
         </button>
       )}
       {problem && <small className="td-problem">{problem}</small>}
+    </div>
+  );
+}
+
+const HORIZONS = [30, 60, 90] as const;
+
+/**
+ * What the next 30, 60 or 90 picks could do to this tracker: past Daily Picks replayed in random
+ * order, 2,000 times, through its own stakes, steps and compounding. Shows the likely balance, a bad
+ * and a good run (1 in 10 do worse / better), the chance to finish up, and the chance it stops.
+ */
+function ProjectionCard({ t, history }: { t: TrackerRow; history: PastPick[] }) {
+  const [picks, setPicks] = useState<(typeof HORIZONS)[number]>(30);
+  const result = useMemo(() => projectTracker(t, history, picks), [t, history, picks]);
+  if (!result) return null;
+
+  const now = Number(t.current_bankroll);
+  const from = Math.min(result.low, now);
+  const to = Math.max(result.high, now);
+  const place = (v: number) => (to > from ? ((v - from) / (to - from)) * 100 : 50);
+  const change = result.likely - now;
+
+  return (
+    <div className="pk-detail tkp-proj">
+      <div className="td-pair">
+        <span className="td-label">NEXT {picks} PICKS</span>
+        <div className="pk-tabs tkp-proj-tabs" role="group" aria-label="How many picks">
+          {HORIZONS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={picks === n}
+              className={picks === n ? "on" : undefined}
+              onClick={() => setPicks(n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tkp-proj-main">
+        <small>Likely balance</small>
+        <b key={picks}>{naira(result.likely)}</b>
+        <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
+          {money(change)} from today
+        </span>
+      </div>
+
+      <div className="tkp-range" aria-hidden="true">
+        <span
+          className="tkp-range-fill"
+          style={{
+            left: `${place(result.low)}%`,
+            width: `${Math.max(1, place(result.high) - place(result.low))}%`,
+          }}
+        />
+        <span className="tkp-range-now" style={{ left: `${place(now)}%` }} title="Today" />
+        <span className="tkp-range-likely" style={{ left: `${place(result.likely)}%` }} />
+      </div>
+      <div className="tkp-range-labels">
+        <span>
+          Bad run <b className="td-num">{naira(result.low)}</b>
+        </span>
+        <span>
+          Good run <b className="td-num">{naira(result.high)}</b>
+        </span>
+      </div>
+
+      <div className="tkp-proj-odds">
+        <div>
+          <b className="td-num td-tone good">{Math.round(result.upChance * 100)}%</b>
+          <small>chance to finish up</small>
+        </div>
+        <div>
+          <b className={`td-num td-tone ${result.stopChance >= 0.1 ? "bad" : "mute"}`}>
+            {Math.round(result.stopChance * 100)}%
+          </b>
+          <small>chance it stops (a stake it can't cover)</small>
+        </div>
+      </div>
     </div>
   );
 }

@@ -798,10 +798,6 @@
 /* Tracker page: left column (chart, compounding); folding stake ladder */
 .tkp-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tkp-left .pk-detail { gap: 10px; }
-.tkp-ladder { gap: 0; }
-.tkp-rung { max-height: 44px; margin-bottom: 4px; overflow: hidden; transition: max-height .32s cubic-bezier(.22, 1, .36, 1), opacity .25s ease, padding .32s cubic-bezier(.22, 1, .36, 1), margin .32s cubic-bezier(.22, 1, .36, 1), background .3s ease; }
-.tkp-rung.folded { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
-@media (prefers-reduced-motion: reduce) { .tkp-rung { transition: none; } }
 
 /* Edidangle list: sort menu, name opens the tracker, row previews it */
 .tk-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: #7f8882; }
@@ -825,3 +821,32 @@
 @media (max-width: 760px) { .tk-sort .sm, .tk-sort .sm-button { flex: 1; width: 100%; } }
 .tk-row .pk-open { cursor: pointer; }
 @media (max-width: 760px) { .tk-sort { width: 100%; } }
+
+/* Tracker page: next picks projection */
+.tkp-proj-tabs button { height: 26px; padding: 0 10px; font-size: 12px; }
+.tkp-proj-main { display: flex; flex-direction: column; gap: 3px; }
+.tkp-proj-main small { font-size: 11px; color: #7f8882; }
+.tkp-proj-main b { font-family: var(--font-mono); font-size: 26px; font-weight: 500; animation: pk-reveal .3s cubic-bezier(.22, 1, .36, 1) both; }
+.tkp-proj-main span { font-family: var(--font-mono); font-size: 12.5px; }
+.tkp-range { position: relative; height: 10px; margin: 6px 0 2px; border-radius: 1px; background: #172019; }
+.tkp-range-fill { position: absolute; top: 0; bottom: 0; border-radius: 1px; background: linear-gradient(90deg, rgba(255,106,85,.35), rgba(0,199,52,.35)); transition: left .45s cubic-bezier(.22, 1, .36, 1), width .45s cubic-bezier(.22, 1, .36, 1); }
+.tkp-range-now { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #eef2ef; transition: left .45s cubic-bezier(.22, 1, .36, 1); }
+.tkp-range-likely { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid #0c100e; border-radius: 50%; background: #00c734; box-shadow: 0 0 10px rgba(0,199,52,.6); transition: left .45s cubic-bezier(.22, 1, .36, 1); }
+.tkp-range-labels { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #7f8882; }
+.tkp-range-labels b { margin-left: 4px; font-weight: 500; color: #d7ddd9; }
+.tkp-proj-odds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 10px; border-top: 1px solid #172019; }
+.tkp-proj-odds div { display: flex; flex-direction: column; gap: 2px; }
+.tkp-proj-odds b { font-size: 18px; font-weight: 500; }
+.tkp-proj-odds small { font-size: 11.5px; line-height: 1.4; color: #7f8882; }
+@media (prefers-reduced-motion: reduce) { .tkp-range-fill, .tkp-range-now, .tkp-range-likely, .tkp-proj-main b { transition: none; animation: none; } }
+
+/* Tracker page on phones: money and compounding swipe in one row */
+.tkp-phone-only { display: none; }
+.tkp-not-phone > .pk-detail { height: 100%; box-sizing: border-box; }
+@media (max-width: 760px) {
+  .tkp-phone-only { display: block; }
+  .tkp-not-phone { display: none; }
+  .tkp-swipe { position: relative; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; scrollbar-width: none; }
+  .tkp-swipe::-webkit-scrollbar { display: none; }
+  .tkp-swipe > * { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; }
+}
