@@ -656,3 +656,7 @@
 .pk-settle { animation: pk-reveal .28s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes pk-reveal { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .td-checking, .pk-settle { animation: none; } }
+.pk-danger-link { color: #ff7c69; }
+.pk-delete { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid rgba(255,106,85,.3); border-radius: 3px; background: rgba(255,106,85,.05); animation: pk-reveal .28s cubic-bezier(.22, 1, .36, 1) both; }
+.pk-delete p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #eef2ef; }
+@media (prefers-reduced-motion: reduce) { .pk-delete { animation: none; } }

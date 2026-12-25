@@ -1,11 +1,12 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Search, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DailyFix, DailySettle, SlateSettle } from "@/components/site/settle-controls";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getComboPickHistory } from "@/lib/combo-pick.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
 import { getBoard, type Pick } from "@/lib/picks.functions";
+import { staffFetch } from "@/lib/staff-fetch";
 import { getSupportPickHistory } from "@/lib/support-pick.functions";
 import { clockWAT, dayOfDate, todayWAT } from "@/lib/wat-time";
 
@@ -688,6 +689,7 @@ function Detail({
           <SlateSettle kind={row.model} day={row.day} onSaved={onSaved} />
         </div>
       )}
+      {row.status === "pending" && canSettle && <DeletePick row={row} onSaved={onSaved} />}
       {row.status === "pending" && !canSettle && (
         <div className="pk-detail-foot">
           <span>Waiting for a result.</span>
@@ -725,6 +727,99 @@ function Detail({
           <SlateSettle key={row.key} kind={row.model} day={row.day} onSaved={onSaved} fix />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Deleting a waiting pick. Only waiting ones: trackers move when a pick is settled, so a waiting
+ * pick can go cleanly. A clear warning, then a second tap within 4s confirms.
+ */
+function DeletePick({ row, onSaved }: { row: Row; onSaved: (text: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // Another pick was opened: start closed again
+  useEffect(() => {
+    setOpen(false);
+    setArmed(false);
+    setProblem(null);
+  }, [row.key]);
+
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+
+  const isToday = row.date === todayWAT();
+  const note = !isToday
+    ? ""
+    : row.model === "daily"
+      ? " You can generate today's pick again from Today."
+      : ` Today's ${MODEL_NAME[row.model]} is made again the next time a staff page opens.`;
+
+  async function remove() {
+    if (busy) return;
+    if (!armed) {
+      setArmed(true);
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      const id = row.model === "daily" ? row.dailyPick?.id : row.day?.slate.id;
+      const response = await staffFetch("/api/delete-pick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: row.model, id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success)
+        throw new Error(result.error || "It didn't delete. Try again.");
+      await onSaved(`${MODEL_LONG[row.model]} for ${dayOfDate(row.date)} deleted`);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : "It didn't delete. Try again.");
+      setBusy(false);
+      setArmed(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="td-link pk-danger-link" onClick={() => setOpen(true)}>
+        Delete pick
+      </button>
+    );
+  }
+  return (
+    <div className="pk-delete" role="alertdialog" aria-label="Delete this pick?">
+      <p>Removes it from every record and chart, in the admin and on the customer site.{note}</p>
+      <div className="td-ask-row">
+        <button
+          type="button"
+          className={`td-choice bad${armed ? " armed" : ""}`}
+          onClick={remove}
+          disabled={busy}
+        >
+          {busy ? <Loader2 size={13} className="animate-spin" /> : null}
+          {busy ? "Deleting…" : armed ? "Confirm delete" : "Delete pick"}
+        </button>
+        <button
+          type="button"
+          className="td-choice"
+          onClick={() => {
+            setOpen(false);
+            setArmed(false);
+          }}
+          disabled={busy}
+        >
+          Cancel
+        </button>
+      </div>
+      {problem && <small className="td-problem">{problem}</small>}
     </div>
   );
 }

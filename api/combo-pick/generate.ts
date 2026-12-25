@@ -223,7 +223,7 @@ async function handleDeleteComboPickSlate(req: VercelRequest, res: VercelRespons
     // Get the slate to check if it exists
     const { data: existingSlate } = await supabase
       .from("combo_pick_slates")
-      .select("id")
+      .select("id, status")
       .eq("slate_date", date)
       .maybeSingle();
 
@@ -234,6 +234,14 @@ async function handleDeleteComboPickSlate(req: VercelRequest, res: VercelRespons
         message: `No Combo Pick slate found for ${displayDate}`,
         deletedDate: date,
         displayDate,
+      });
+    }
+
+    // A settled pick can't be deleted (it would leave records out of step): change its result on Picks instead
+    if (existingSlate.status !== "pending") {
+      return res.status(400).json({
+        success: false,
+        error: "Today's Combo Pick is already settled, so it can't be deleted. Change its result on Picks instead.",
       });
     }
 

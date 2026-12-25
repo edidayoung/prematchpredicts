@@ -249,6 +249,14 @@ async function handleDeleteDailyPick(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // A settled pick can't be deleted (it would leave records out of step): change its result on Picks instead
+    if (existingPick.status !== "pending") {
+      return res.status(400).json({
+        success: false,
+        error: "Today's pick is already settled, so it can't be deleted. Change its result on Picks instead.",
+      });
+    }
+
     const { error: deleteError } = await supabase.from("daily_picks").delete().eq("pick_date", day);
 
     if (deleteError) throw deleteError;
