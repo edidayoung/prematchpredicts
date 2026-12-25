@@ -8,31 +8,34 @@
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from "@supabase/supabase-js";
-import { createHmac, timingSafeEqual } from "crypto";
 
 // A full search across every sport can take a while, retries included
 export const config = { maxDuration: 60 };
 
 /*
- * Whether a request comes from a signed-in admin: the session api/admin-auth.ts hands out, signed
- * with the PIN's hash and not yet run out. Kept here rather than imported, as a shared import at
- * the top of these routes crashes them on Vercel.
+ * Whether a request comes from a Super admin who finished 2-step (the staff accounts shared with
+ * HQ). The page sends the staff session as a bearer token. Kept here rather than imported, as a
+ * shared import at the top of these routes crashes them on Vercel.
  */
-function isAdminRequest(cookies: string | undefined): boolean {
-  const key = process.env.ADMIN_PIN_HASH || "";
-  const token = cookies
-    ?.split(";")
-    .map((cookie) => cookie.trim())
-    .find((cookie) => cookie.startsWith("admin_session="))
-    ?.slice("admin_session=".length);
-  if (!token || !key) return false;
-  const [until, mark] = token.split(".");
-  if (!until || !mark || !(Number(until) > Date.now())) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", key).update(`admin-session:${until}`).digest("hex"),
-  );
-  const given = Buffer.from(mark);
-  return expected.length === given.length && timingSafeEqual(expected, given);
+async function isSuperAdmin(authorization: string | undefined): Promise<boolean> {
+  const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!token || !url || !key) return false;
+  try {
+    const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data } = await admin.auth.getClaims(token);
+    const claims = data?.claims;
+    if (!claims?.sub || claims.aal !== "aal2") return false;
+    const { data: row } = await admin
+      .from("staff")
+      .select("status, admin_role")
+      .eq("user_id", claims.sub)
+      .maybeSingle();
+    return row?.admin_role === "super_admin" && (row.status === "active" || row.status === "invited");
+  } catch {
+    return false;
+  }
 }
 
 const STAKE = 100;
@@ -48,8 +51,8 @@ function formatDateForDisplay(dateStr: string): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!isAdminRequest(req.headers.cookie)) {
-    return res.status(401).json({ success: false, error: "Only a signed-in admin can do this." });
+  if (!(await isSuperAdmin(req.headers.authorization))) {
+    return res.status(401).json({ success: false, error: "This isn't available on your account." });
   }
   if (req.query.credits === "1") return sendCredits(res);
   return run(req, res);

@@ -1,8 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { getRequest } from "@tanstack/react-start/server";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { verifyAdminStaff } from "./admin-staff.server";
 import { findCandidates, MIN_CONFIDENCE } from "./odds.server";
 
 const STAKE = 100; // NGN 100 per bet
@@ -29,25 +29,16 @@ export interface GenerateResult {
   credits: Credits;
 }
 
-/*
- * Whether the request comes from a signed-in admin: the session api/admin-auth.ts hands out,
- * signed with the PIN's hash and not yet run out.
- */
-function isAdmin(cookies: string | null): boolean {
-  const key = process.env.ADMIN_PIN_HASH || "";
-  const token = cookies
-    ?.split(";")
-    .map((cookie) => cookie.trim())
-    .find((cookie) => cookie.startsWith("admin_session="))
-    ?.slice("admin_session=".length);
-  if (!token || !key) return false;
-  const [until, mark] = token.split(".");
-  if (!until || !mark || !(Number(until) > Date.now())) return false;
-  const expected = Buffer.from(
-    createHmac("sha256", key).update(`admin-session:${until}`).digest("hex"),
-  );
-  const given = Buffer.from(mark);
-  return expected.length === given.length && timingSafeEqual(expected, given);
+/** Whether the request comes from a Super admin who finished 2-step (staff accounts, shared with HQ). */
+async function isSuperAdmin(): Promise<boolean> {
+  try {
+    const staff = await verifyAdminStaff(getRequest()?.headers.get("authorization") ?? null, {
+      requireTwoStep: true,
+    });
+    return staff.role === "super_admin";
+  } catch {
+    return false;
+  }
 }
 
 /** Odds credits left and used. Listing the sports is free, and its answer carries the counts. */
@@ -71,11 +62,12 @@ async function creditsLeft(): Promise<Credits> {
  * only when an admin asks. Everything it logs is kept and handed back with the result.
  */
 export async function generateTodayPickNow(day: string): Promise<GenerateResult> {
-  if (!isAdmin(getRequest()?.headers.get("cookie") ?? null)) {
+  if (!(await isSuperAdmin())) {
     return {
       ok: false,
       pick: null,
-      message: "Your admin session ran out. Enter the PIN again.",
+      message:
+        "This isn't available on your account. If you think it should be, sign out and in again.",
       lines: [],
       credits: { remaining: null, used: null },
     };

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { verifyAdminPin, isAdminAuthenticated } from "@/lib/admin-auth";
+import { staffFetch } from "@/lib/staff-fetch";
 import { GeneratePick } from "@/components/site/generate-pick";
 import { getActiveSessions } from "@/lib/session-tracker";
 import { Users, Settings, Target, Flame, TrendingUp, Shield } from "lucide-react";
@@ -208,7 +209,7 @@ function AdminPage() {
     setMessage(null);
 
     try {
-      const response = await fetch("/api/settle-pick", {
+      const response = await staffFetch("/api/settle-pick", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -282,7 +283,7 @@ function AdminPage() {
     setRegenerationMessage(null);
 
     try {
-      const response = await fetch("/api/picks/generate", {
+      const response = await staffFetch("/api/picks/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete" }),

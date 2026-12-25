@@ -3,6 +3,7 @@ import { Loader2, Play, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { generateTodayPick } from "@/lib/picks.functions";
+import { staffFetch } from "@/lib/staff-fetch";
 
 interface TodayPick {
   sport_title: string;
@@ -52,7 +53,7 @@ export function GeneratePick({ today }: { today: TodayPick | null }) {
   // The admin page's credits count: a free call that spends nothing
   useEffect(() => {
     if (isLocal) return;
-    fetch("/api/picks/generate?credits=1", { credentials: "same-origin" })
+    staffFetch("/api/picks/generate?credits=1")
       .then((answer) => (answer.ok ? answer.json() : null))
       .then((found: Credits | null) => found && setCredits(found))
       .catch(() => null);
