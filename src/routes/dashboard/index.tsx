@@ -1,393 +1,683 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { getBoard, type Pick } from "@/lib/picks.functions";
-import { TrendingUp, TrendingDown, Target, Wallet, Award, Activity } from "lucide-react";
-import { useAutoRefresh } from "@/hooks/use-auto-refresh";
-import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { Loader2, Play } from "lucide-react";
+import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
-import { LocationTimeBadge } from "@/components/site/location-time-badge";
+import { getActiveSessions } from "@/lib/session-tracker";
+import {
+  getComboPickHistory,
+  getPendingComboPickSlates,
+  getTodayComboPick,
+} from "@/lib/combo-pick.functions";
+import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
+import { staffFetch } from "@/lib/staff-fetch";
+import {
+  getPendingSupportPickSlates,
+  getSupportPickHistory,
+  getTodaySupportPick,
+} from "@/lib/support-pick.functions";
+import { clockWAT, countdown, dayOfDate, dayWAT, todayWAT, yesterdayWAT } from "@/lib/wat-time";
+
+type SlatePick = {
+  id: string;
+  slate_id: string;
+  home_team: string;
+  away_team: string;
+  league: string;
+  kickoff: string;
+  market: string;
+  selection: string;
+  odds: number;
+  status: string;
+  reason?: string | null;
+  confidence?: number | null;
+  bookmaker_count?: number | null;
+};
+type Slate = {
+  id: string;
+  slate_date: string;
+  total_odds: number;
+  status: string;
+  api_called?: boolean | null;
+};
+type SlateDay = { slate: Slate; picks: SlatePick[] };
+type Credits = { remaining: number | null; used: number | null };
+type Outcome = { ok: boolean; message: string; lines: string[]; credits: Credits };
+
+const settle = <T,>(work: Promise<T>, fallback: T) => work.catch(() => fallback);
 
 export const Route = createFileRoute("/dashboard/")({
-  loader: () => getBoard(),
-  component: OverviewPage,
-  pendingComponent: () => (
-    <div className="min-h-screen bg-background p-4 sm:p-6 lg:p-8">
-      {/* Show header immediately */}
-      <div className="mb-6 sm:mb-8">
-        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="w-full sm:w-auto">
-            <h1 className="text-base sm:text-2xl lg:text-3xl font-bold text-foreground flex items-center gap-2 mb-2">
-              <span>{new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'} 👋</span>
-            </h1>
-            <p className="text-sm text-muted-foreground sm:text-base">
-              Here's your prediction overview. Keep winning!
-            </p>
-          </div>
-          <div className="hidden lg:block">
-            <LocationTimeBadge />
-          </div>
-        </div>
-      </div>
-      {/* Loader for content */}
-      <PageLoader fullScreen={false} />
-    </div>
-  ),
+  loader: async () => {
+    // Support and Combo download once a day, the first time a staff page asks for them (as on Picks)
+    await Promise.all([
+      staffFetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
+      staffFetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
+    ]);
+    const [
+      board,
+      support,
+      combo,
+      pendingSupport,
+      pendingCombo,
+      supportHistory,
+      comboHistory,
+      online,
+    ] = await Promise.all([
+      getBoard(),
+      settle(getTodaySupportPick(), null),
+      settle(getTodayComboPick(), null),
+      settle(getPendingSupportPickSlates(), []),
+      settle(getPendingComboPickSlates(), []),
+      settle(getSupportPickHistory(), { slates: [], picks: [] }),
+      settle(getComboPickHistory(), { slates: [], picks: [] }),
+      settle(getActiveSessions(), []),
+    ]);
+    const history: Pick[] = "history" in board ? board.history : [];
+    const today: Pick | null = "today" in board ? board.today : null;
+    return {
+      today,
+      history,
+      stats: "stats" in board ? board.stats : null,
+      support: (support?.slate
+        ? { slate: support.slate, picks: support.picks }
+        : null) as SlateDay | null,
+      combo: (combo?.slate ? { slate: combo.slate, picks: combo.picks } : null) as SlateDay | null,
+      pendingSupport: pendingSupport as SlateDay[],
+      pendingCombo: pendingCombo as SlateDay[],
+      supportSlates: supportHistory.slates as Slate[],
+      comboSlates: comboHistory.slates as Slate[],
+      online: online.length,
+    };
+  },
+  pendingComponent: () => <PageLoader fullScreen={false} />,
+  component: TodayPage,
 });
 
-function PickDetailModal({ pick, open, onClose }: { pick: Pick; open: boolean; onClose: () => void }) {
-  const profit = pick.profit != null ? Number(pick.profit) : null;
-  const finalTotal = pick.final_total != null ? Number(pick.final_total) : null;
-  
+const money = (n: number) =>
+  `${n < 0 ? "−" : "+"}₦${Math.abs(Math.round(n)).toLocaleString("en-NG")}`;
+const RESULT: Record<string, { label: string; tone: string }> = {
+  won: { label: "Won", tone: "good" },
+  lost: { label: "Lost", tone: "bad" },
+  push: { label: "Push", tone: "mute" },
+  void: { label: "Void", tone: "mute" },
+  pending: { label: "Waiting to settle", tone: "warn" },
+};
+
+/** Ticks every 30 seconds, for the header clock and the countdowns. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function TodayPage() {
+  const data = Route.useLoaderData();
+  const { me } = Route.useRouteContext();
+  const isSuperAdmin = me.role === "super_admin";
+  const now = useNow();
+  const [lines, setLines] = useState<string[]>([]);
+  const [credits, setCredits] = useState<Credits | null>(null);
+  const isLocal = typeof window !== "undefined" && window.location.hostname === "localhost";
+
+  // Odds credits: a free call, and only Super admins can make it
+  useEffect(() => {
+    if (!isSuperAdmin || isLocal) return;
+    staffFetch("/api/picks/generate?credits=1")
+      .then((answer) => (answer.ok ? answer.json() : null))
+      .then((found: Credits | null) => found && setCredits(found))
+      .catch(() => null);
+  }, [isSuperAdmin, isLocal]);
+
+  const yesterday = yesterdayWAT(now);
+  const supportYesterday = data.supportSlates.find((s) => s.slate_date === yesterday) ?? null;
+  const comboYesterday = data.comboSlates.find((s) => s.slate_date === yesterday) ?? null;
+  const queue = needsYou(data, now);
+
   return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="w-[95vw] max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 [&>button]:hidden">
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <button
-              onClick={onClose}
-              className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Back
-            </button>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
-              pick.status === "won" ? "bg-success/15 text-success" :
-              pick.status === "lost" ? "bg-destructive/15 text-destructive" :
-              pick.status === "push" || pick.status === "void" ? "bg-muted text-muted-foreground" :
-              "bg-cyan-600/15 text-cyan-600"
-            }`}>
-              {pick.status.toUpperCase()}
+    <div className="td">
+      <header className="td-head">
+        <div className="td-title">
+          <span className="td-eyebrow">
+            {dayWAT(now).toUpperCase()} · {clockWAT(now)} WAT
+          </span>
+          <h1>Today</h1>
+          <p>{summary(data.today, data.support, data.combo)}</p>
+        </div>
+        <div className="td-chips">
+          <span className="td-chip">
+            <i className="td-live" /> {data.online} in the admin now
+          </span>
+          {credits?.remaining != null && (
+            <span className="td-chip">
+              Odds API <b>{credits.remaining}</b> left
             </span>
-          </div>
-
-          <div className="text-center">
-            <h2 className="text-base sm:text-lg font-bold text-foreground leading-tight">
-              {pick.away_team} at {pick.home_team}
-            </h2>
-            <p className="text-xs text-muted-foreground mt-2">
-              {new Date(pick.commence_time).toLocaleString(undefined, {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </p>
-          </div>
-        </div>
-        
-        <div className="space-y-4">{/* Selection Details */}
-          <div className="grid grid-cols-3 gap-2">
-            <div className="bg-secondary/40 rounded-lg p-2 text-center">
-              <p className="text-xs text-muted-foreground mb-0.5">Selection</p>
-              <p className="text-base font-bold text-foreground">{pick.selection} {Number(pick.line)}</p>
-            </div>
-            <div className="bg-secondary/40 rounded-lg p-2 text-center">
-              <p className="text-xs text-muted-foreground mb-0.5">Odds</p>
-              <p className="text-lg font-bold text-cyan-400">{Number(pick.odds).toFixed(2)}</p>
-            </div>
-            <div className="bg-secondary/40 rounded-lg p-2 text-center">
-              <p className="text-xs text-muted-foreground mb-0.5">Stake</p>
-              <p className="text-base font-bold text-foreground">₦{Number(pick.stake).toFixed(2)}</p>
-            </div>
-          </div>
-
-          {/* Sport & Bookmaker */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-secondary/40 rounded-lg p-2 text-center">
-              <p className="text-xs text-muted-foreground mb-0.5">Sport</p>
-              <p className="text-xs font-bold text-foreground">{pick.sport_title}</p>
-            </div>
-            <div className="bg-secondary/40 rounded-lg p-2 text-center">
-              <p className="text-xs text-muted-foreground mb-0.5">Bookmaker</p>
-              <p className="text-xs font-bold text-foreground truncate">{pick.bookmaker}</p>
-            </div>
-          </div>
-
-          {/* Final Result (if settled) */}
-          {pick.status !== "pending" && finalTotal !== null && (
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-secondary/40 rounded-lg p-2 text-center">
-                <p className="text-xs text-muted-foreground mb-0.5">Final Total</p>
-                <p className="text-lg font-bold text-foreground">{finalTotal}</p>
-              </div>
-              <div className="bg-secondary/40 rounded-lg p-2 text-center">
-                <p className="text-xs text-muted-foreground mb-0.5">Profit/Loss</p>
-                <p className={`text-lg font-bold ${
-                  profit && profit > 0 ? "text-success" : profit && profit < 0 ? "text-destructive" : "text-muted-foreground"
-                }`}>
-                  {profit !== null ? `${profit > 0 ? '+' : ''}₦${profit.toFixed(2)}` : '₦0.00'}
-                </p>
-              </div>
-            </div>
           )}
+          <span className="td-chip">
+            API-Football <b>{[data.support, data.combo].filter(Boolean).length}</b> of 2 downloads
+            today
+          </span>
+        </div>
+      </header>
 
-          {/* Analysis */}
-          {pick.reasoning && (
-            <div className="bg-secondary/30 rounded-lg p-2.5 text-xs">
-              <p className="text-muted-foreground whitespace-pre-wrap">
-                {pick.reasoning.replace(/✅/g, '').trim()}
-              </p>
-            </div>
+      <section className="td-models" aria-label="Today's picks">
+        <DailyCard
+          pick={data.today}
+          now={now}
+          canGenerate={isSuperAdmin}
+          onRan={(outcome) => {
+            setLines(outcome.lines);
+            if (outcome.credits.remaining !== null) setCredits(outcome.credits);
+          }}
+        />
+        <SupportCard day={data.support} yesterday={supportYesterday} now={now} />
+        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} />
+      </section>
+
+      <section className="td-row">
+        <div className="td-card td-grow">
+          <div className="td-card-head">
+            <h2>Needs you</h2>
+            {queue.length > 0 && <span className="td-count">{queue.length}</span>}
+          </div>
+          {queue.length === 0 ? (
+            <p className="td-empty">Nothing is waiting for a result.</p>
+          ) : (
+            queue.map((item) => (
+              <div key={item.key} className="td-queue">
+                <i className="td-dot warn" />
+                <div className="td-queue-text">
+                  <span>{item.title}</span>
+                  <small>{item.detail}</small>
+                </div>
+                {isSuperAdmin && (
+                  <Link to="/dashboard/admin" className="td-btn">
+                    Settle
+                  </Link>
+                )}
+              </div>
+            ))
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+
+        <div className="td-card td-side">
+          <h2>Credits</h2>
+          {isSuperAdmin ? <CreditsBlock credits={credits} isLocal={isLocal} /> : null}
+          <div className="td-line" />
+          <div className="td-pair">
+            <span>API-Football</span>
+            <span>{[data.support, data.combo].filter(Boolean).length} of 2 downloads today</span>
+          </div>
+          <small className="td-note">Support and Combo each download once a day.</small>
+        </div>
+      </section>
+
+      {lines.length > 0 && (
+        <section className="td-card">
+          <div className="td-card-head">
+            <h2>Last search</h2>
+            <span className="td-meta">just now</span>
+          </div>
+          <pre className="td-log">{lines.join("\n")}</pre>
+        </section>
+      )}
+
+      <FormCard history={data.history} stats={data.stats} />
+    </div>
   );
 }
 
-function OverviewPage() {
-  const { stats, today, history } = Route.useLoaderData();
-  const [selectedPick, setSelectedPick] = useState<Pick | null>(null);
-  
-  // Auto-refresh every 5 minutes (no API calls, just database refresh)
-  const lastRefresh = useAutoRefresh(5);
+function summary(today: Pick | null, support: SlateDay | null, combo: SlateDay | null) {
+  const daily = today
+    ? `Daily Pick is ${today.selection} ${today.line} in ${today.sport_title}.`
+    : "No Daily Pick yet.";
+  const others = [
+    support?.picks.length ? "Support" : null,
+    combo?.picks.length ? "Combo" : null,
+  ].filter(Boolean);
+  const rest =
+    others.length === 2
+      ? "Support and Combo are ready."
+      : others.length === 1
+        ? `${others[0]} is ready.`
+        : "Support and Combo aren't made yet.";
+  return `${daily} ${rest}`;
+}
 
-  // Get recent results (last 3)
-  const recentResults = history.slice(0, 3).filter(p => p.status !== "pending");
+function DailyCard({
+  pick,
+  now,
+  canGenerate,
+  onRan,
+}: {
+  pick: Pick | null;
+  now: Date;
+  canGenerate: boolean;
+  onRan: (outcome: Outcome) => void;
+}) {
+  const router = useRouter();
+  const [running, setRunning] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  // Calculate streak info
-  const streakText = stats.streak > 0 
-    ? `${stats.streak} Win${stats.streak > 1 ? 's' : ''}`
-    : stats.streak < 0 
-    ? `${Math.abs(stats.streak)} Loss${Math.abs(stats.streak) > 1 ? 'es' : ''}`
-    : "No Streak";
+  async function generate() {
+    if (running) return;
+    setRunning(true);
+    setProblem(null);
+    try {
+      const outcome = (await generateTodayPick()) as Outcome;
+      onRan(outcome);
+      if (outcome.ok) await router.invalidate();
+      else setProblem(outcome.message);
+    } catch {
+      setProblem("The search didn't finish. Try again in a minute.");
+    } finally {
+      setRunning(false);
+    }
+  }
 
-  const streakColor = stats.streak > 0 
-    ? "text-success" 
-    : stats.streak < 0 
-    ? "text-destructive" 
-    : "text-muted-foreground";
-
-  return (
-    <div className="min-h-screen bg-background p-4 sm:p-6 lg:p-8">
-      {/* Header */}
-      <div className="mb-6 sm:mb-8">
-        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="w-full sm:w-auto">
-            <h1 className="text-base sm:text-2xl lg:text-3xl font-bold text-foreground flex items-center gap-2 mb-2">
-              <span>{new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'} 👋</span>
-            </h1>
-            <p className="text-sm text-muted-foreground sm:text-base">
-              Here's your prediction overview. Keep winning!
-            </p>
-          </div>
-          <div className="hidden lg:block">
-            <LocationTimeBadge />
-          </div>
+  if (!pick) {
+    return (
+      <article className="td-model warn">
+        <div className="td-model-head">
+          <span className="td-label">DAILY PICK</span>
+          <span className="td-badge warn">{running ? "Searching" : "Not made"}</span>
         </div>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid gap-4 sm:gap-5 lg:gap-6 grid-cols-2 lg:grid-cols-3">
-        {/* Today's Prediction */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#10B981]/10 p-2 sm:p-3">
-              <Target className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981]" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">Today's Pick</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">
-                {today ? "Active" : "Pending"}
-              </p>
-            </div>
-          </div>
-          {today && (
-            <div className="mt-4 rounded-xl bg-secondary/40 p-3">
-              <p className="text-xs text-muted-foreground">Current Selection</p>
-              <p className="mt-1 text-sm font-semibold text-foreground">
-                {today.selection} {Number(today.line)}
-              </p>
-            </div>
-          )}
+        <div className="td-model-main">
+          <strong>{running ? "Searching every sport…" : "No pick yet today"}</strong>
+          <span className="td-sub">
+            {running
+              ? "Hockey first, then soccer, basketball, tennis, volleyball and American football."
+              : canGenerate
+                ? "Press Generate between 7 and 9am WAT, once a day."
+                : "It shows here as soon as it's made."}
+          </span>
         </div>
-
-        {/* Win Rate */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#10B981]/10 p-2 sm:p-3">
-              <Award className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981]" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">Win Rate</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">
-                {stats.winRate.toFixed(1)}%
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">
-              {stats.wins}W - {stats.losses}L
-            </span>
-            <span className={`font-semibold ${streakColor}`}>
-              {streakText}
-            </span>
-          </div>
-        </div>
-
-        {/* Bankroll */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#10B981]/10 p-2 sm:p-3">
-              <Wallet className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981]" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">Bankroll</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">
-                ₦{stats.bankroll.toFixed(2)}
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 flex items-center gap-2">
-            {stats.profit >= 0 ? (
-              <TrendingUp className="h-4 w-4 text-success" />
-            ) : (
-              <TrendingDown className="h-4 w-4 text-destructive" />
-            )}
-            <span className={`text-xs sm:text-sm font-semibold ${stats.profit >= 0 ? 'text-success' : 'text-destructive'}`}>
-              {stats.profit >= 0 ? '+' : ''}₦{stats.profit.toFixed(2)}
-            </span>
-            <span className="text-xs text-muted-foreground">total profit</span>
-          </div>
-        </div>
-
-        {/* Total Odds */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-blue-500/10 p-2 sm:p-3">
-              <Activity className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">Total Predictions</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">{stats.settled}</p>
-            </div>
-          </div>
-          <div className="mt-4 text-xs text-muted-foreground">
-            {stats.settled} picks settled
-          </div>
-        </div>
-
-        {/* ROI */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-purple-500/10 p-2 sm:p-3">
-              <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6 text-purple-500" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">ROI</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">
-                {stats.roi.toFixed(1)}%
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 text-xs text-muted-foreground">
-            Return on investment
-          </div>
-        </div>
-
-        {/* Pushes */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-yellow-500/10 p-2 sm:p-3">
-              <Target className="h-5 w-5 sm:h-6 sm:w-6 text-yellow-500" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm text-muted-foreground">Pushes</p>
-              <p className="text-lg sm:text-2xl font-bold text-foreground">{stats.pushes}</p>
-            </div>
-          </div>
-          <div className="mt-4 text-xs text-muted-foreground">
-            Exact line hits
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Results */}
-      <div className="mt-8">
-        <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <h2 className="text-xl font-bold text-foreground">Recent Results</h2>
-          <a
-            href="/dashboard/predictions"
-            className="text-sm font-medium text-[#10B981] hover:underline"
-          >
-            View All
-          </a>
-        </div>
-
-        {recentResults.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border p-6 sm:p-10 text-center">
-            <p className="text-muted-foreground">No settled picks yet</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {recentResults.map((pick: Pick) => (
-              <button
-                key={pick.id}
-                onClick={() => setSelectedPick(pick)}
-                className="flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-3 transition-all hover:bg-secondary/40 hover:border-[#10B981]/50 hover:shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-4"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="truncate font-semibold text-foreground text-sm sm:text-base text-left">
-                    {pick.away_team} @ {pick.home_team}
-                  </p>
-                  <p className="mt-1 text-xs sm:text-sm text-muted-foreground truncate text-left">
-                    {pick.selection} {Number(pick.line)} @ {Number(pick.odds).toFixed(2)} · {pick.pick_date}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 sm:gap-4">
-                  {pick.profit != null && (
-                    <span
-                      className={`font-mono text-xs sm:text-sm font-semibold whitespace-nowrap ${
-                        Number(pick.profit) > 0
-                          ? "text-success"
-                          : Number(pick.profit) < 0
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                      }`}
-                    >
-                      {Number(pick.profit) > 0 ? "+" : ""}₦{Number(pick.profit).toFixed(2)}
-                    </span>
-                  )}
-                  <span
-                    className={`rounded-full px-2 sm:px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                      pick.status === "won"
-                        ? "bg-success/15 text-success"
-                        : pick.status === "lost"
-                          ? "bg-destructive/15 text-destructive"
-                          : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {pick.status.toUpperCase()}
-                  </span>
-                </div>
-              </button>
-            ))}
+        {problem && <p className="td-problem">{problem}</p>}
+        {canGenerate && (
+          <div className="td-model-foot">
+            <button type="button" className="td-go" onClick={generate} disabled={running}>
+              {running ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Play size={14} fill="currentColor" />
+              )}
+              {running ? "Searching…" : "Generate today's pick"}
+            </button>
+            <small className="td-note">
+              About 18 credits on a normal day · up to 117 if nothing qualifies
+            </small>
           </div>
         )}
+      </article>
+    );
+  }
+
+  const result = RESULT[pick.status] ?? RESULT.pending;
+  const startsIn = countdown(pick.commence_time, now);
+  const badge =
+    pick.status !== "pending" ? result.label : startsIn ? `Starts ${startsIn}` : "Playing now";
+  const tone = pick.status !== "pending" ? result.tone : startsIn ? "good" : "warn";
+
+  return (
+    <article className={`td-model ${tone}`}>
+      <div className="td-model-head">
+        <span className="td-label">DAILY PICK</span>
+        <span className={`td-badge ${tone}`}>{badge}</span>
       </div>
+      <div className="td-model-main">
+        <span className="td-league">{pick.sport_title.toUpperCase()}</span>
+        <strong>
+          {pick.away_team} @ {pick.home_team}
+        </strong>
+        <span className="td-time">
+          {clockWAT(pick.commence_time)} WAT · {dayWAT(pick.commence_time)}
+        </span>
+      </div>
+      <div className="td-pick">
+        <div>
+          <small>The pick</small>
+          <span>
+            {pick.selection} {pick.line}
+          </span>
+        </div>
+        <b>{pick.odds.toFixed(2)}</b>
+      </div>
+      <Meter
+        label="Confidence"
+        value={pick.confidence}
+        note={`Needs 85% · best price at ${pick.bookmaker}`}
+      />
+    </article>
+  );
+}
 
-      {/* Pick Detail Modal */}
-      {selectedPick && (
-        <PickDetailModal 
-          pick={selectedPick} 
-          open={!!selectedPick} 
-          onClose={() => setSelectedPick(null)} 
-        />
+/** "70% fair probability | 6 bookmakers | …" → 70 and 6 */
+function readReason(reason?: string | null) {
+  const confidence = Number(reason?.match(/(\d+(?:\.\d+)?)% fair probability/)?.[1]);
+  const books = Number(reason?.match(/(\d+) bookmakers/)?.[1]);
+  return {
+    confidence: Number.isFinite(confidence) ? confidence : null,
+    books: Number.isFinite(books) ? books : null,
+  };
+}
+
+function SupportCard({
+  day,
+  yesterday,
+  now,
+}: {
+  day: SlateDay | null;
+  yesterday: Slate | null;
+  now: Date;
+}) {
+  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  const first = picks[0];
+  if (!first) {
+    return (
+      <EmptyModel
+        label="SUPPORT PICK"
+        title={day ? "No games today" : "Not made yet"}
+        yesterday={yesterday}
+      >
+        {day
+          ? "No game met the Support rules today."
+          : "It downloads once a day, the first time a staff page asks."}
+      </EmptyModel>
+    );
+  }
+  const startsIn = countdown(first.kickoff, now);
+  const { confidence, books } = readReason(first.reason);
+  const settled = day?.slate.status !== "pending";
+  const result = RESULT[day?.slate.status ?? "pending"] ?? RESULT.pending;
+
+  return (
+    <article className={`td-model ${settled ? result.tone : "good"}`}>
+      <div className="td-model-head">
+        <span className="td-label">SUPPORT PICK</span>
+        <span className={`td-badge ${settled ? result.tone : startsIn ? "good" : "warn"}`}>
+          {settled ? result.label : startsIn ? `Starts ${startsIn}` : "Playing now"}
+        </span>
+      </div>
+      {picks.length === 1 ? (
+        <>
+          <div className="td-model-main">
+            <span className="td-league">{first.league.toUpperCase()}</span>
+            <strong>
+              {first.home_team} v {first.away_team}
+            </strong>
+            <span className="td-time">
+              {clockWAT(first.kickoff)} WAT · {dayWAT(first.kickoff)}
+            </span>
+          </div>
+          <div className="td-pick">
+            <div>
+              <small>The pick</small>
+              <span>{first.selection}</span>
+            </div>
+            <b>{first.odds.toFixed(2)}</b>
+          </div>
+          {confidence !== null && (
+            <Meter
+              label="Market confidence"
+              value={confidence}
+              note={books ? `${books} bookmakers agree` : undefined}
+            />
+          )}
+        </>
+      ) : (
+        <Legs picks={picks} total={day?.slate.total_odds ?? 0} />
       )}
+      <Yesterday slate={yesterday} />
+    </article>
+  );
+}
 
-      {/* Keep going message */}
-      {stats.streak > 0 && (
-        <div className="mt-6 rounded-2xl border border-success/30 bg-success/10 p-4">
-          <p className="text-sm font-semibold text-success">
-            🔥 You're on a {stats.streak}-game winning streak! Keep it up!
-          </p>
+function ComboCard({
+  day,
+  yesterday,
+  now,
+}: {
+  day: SlateDay | null;
+  yesterday: Slate | null;
+  now: Date;
+}) {
+  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  if (picks.length === 0) {
+    return (
+      <EmptyModel
+        label="COMBO PICK"
+        title={day ? "No games today" : "Not made yet"}
+        yesterday={yesterday}
+      >
+        {day
+          ? "Not enough safe legs today."
+          : "It downloads once a day, the first time a staff page asks."}
+      </EmptyModel>
+    );
+  }
+  const settled = day?.slate.status !== "pending";
+  const result = RESULT[day?.slate.status ?? "pending"] ?? RESULT.pending;
+  const startsIn = countdown(picks[0].kickoff, now);
+
+  return (
+    <article className={`td-model ${settled ? result.tone : "good"}`}>
+      <div className="td-model-head">
+        <span className="td-label">COMBO PICK</span>
+        <span className={`td-badge ${settled ? result.tone : startsIn ? "good" : "warn"}`}>
+          {settled
+            ? result.label
+            : `${picks.length} legs · ${(day?.slate.total_odds ?? 0).toFixed(2)} · first at ${clockWAT(picks[0].kickoff)}`}
+        </span>
+      </div>
+      <Legs picks={picks} />
+      <Yesterday slate={yesterday} />
+    </article>
+  );
+}
+
+function Legs({ picks, total }: { picks: SlatePick[]; total?: number }) {
+  return (
+    <div className="td-legs">
+      {total ? (
+        <div className="td-pair">
+          <span>{picks.length} games</span>
+          <span>Total {total.toFixed(2)}</span>
+        </div>
+      ) : null}
+      {picks.map((leg) => (
+        <div key={leg.id} className="td-leg">
+          <span className="td-leg-time">{clockWAT(leg.kickoff)}</span>
+          <span className="td-leg-text">
+            <span>
+              {leg.home_team} v {leg.away_team}
+            </span>
+            <small>{leg.selection}</small>
+          </span>
+          <span className="td-leg-odds">{leg.odds.toFixed(2)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyModel({
+  label,
+  title,
+  yesterday,
+  children,
+}: {
+  label: string;
+  title: string;
+  yesterday: Slate | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <article className="td-model mute">
+      <div className="td-model-head">
+        <span className="td-label">{label}</span>
+      </div>
+      <div className="td-model-main">
+        <strong>{title}</strong>
+        <span className="td-sub">{children}</span>
+      </div>
+      <Yesterday slate={yesterday} />
+    </article>
+  );
+}
+
+function Yesterday({ slate }: { slate: Slate | null }) {
+  if (!slate) return null;
+  const result = RESULT[slate.status] ?? RESULT.pending;
+  return (
+    <div className="td-yesterday">
+      <span>Yesterday</span>
+      <span className={`td-tone ${result.tone}`}>
+        {result.label} · {Number(slate.total_odds).toFixed(2)}
+      </span>
+    </div>
+  );
+}
+
+function Meter({ label, value, note }: { label: string; value: number; note?: string }) {
+  const width = Math.max(0, Math.min(100, value));
+  return (
+    <div className="td-meter">
+      <div className="td-pair">
+        <span>{label}</span>
+        <span className="td-num">{Math.round(value)}%</span>
+      </div>
+      <div className="td-bar">
+        <i style={{ width: `${width}%` }} />
+      </div>
+      {note && <small className="td-note">{note}</small>}
+    </div>
+  );
+}
+
+function CreditsBlock({ credits, isLocal }: { credits: Credits | null; isLocal: boolean }) {
+  if (isLocal) return <small className="td-note">Odds API credits show on the live site.</small>;
+  if (!credits || credits.remaining === null)
+    return <small className="td-note">Reading credits left…</small>;
+  const total = credits.remaining + (credits.used ?? 0);
+  const share = total > 0 ? (credits.remaining / total) * 100 : 0;
+  return (
+    <>
+      <div className="td-big">
+        <b>{credits.remaining}</b>
+        <span>/ {total} · Odds API</span>
+      </div>
+      <div className="td-bar">
+        <i style={{ width: `${share}%` }} />
+      </div>
+      <small className="td-note">
+        Enough for about {Math.floor(credits.remaining / 18)} normal days, or{" "}
+        {Math.floor(credits.remaining / 117)} days with no pick.
+      </small>
+    </>
+  );
+}
+
+type QueueItem = { key: string; title: string; detail: string };
+
+/** Finished picks that still need a result. */
+function needsYou(
+  data: {
+    history: Pick[];
+    today: Pick | null;
+    pendingSupport: SlateDay[];
+    pendingCombo: SlateDay[];
+  },
+  now: Date,
+): QueueItem[] {
+  const today = todayWAT(now);
+  const finished = (start: string) =>
+    new Date(start).getTime() + 3 * 60 * 60 * 1000 < now.getTime();
+  const daily = [...data.history, ...(data.today ? [data.today] : [])]
+    .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
+    .filter((p) => p.status === "pending" && (p.pick_date < today || finished(p.commence_time)))
+    .map((p) => ({
+      key: `daily-${p.id}`,
+      title: `Daily · ${dayOfDate(p.pick_date)} · ${p.away_team} @ ${p.home_team}`,
+      detail: `${p.selection} ${p.line} @ ${p.odds.toFixed(2)} · ${Math.round(p.confidence)}% · finished, waiting for a result`,
+    }));
+  const slates = (kind: string, list: SlateDay[]) =>
+    list
+      .filter(
+        ({ slate, picks }) =>
+          slate.slate_date < today || (picks.length > 0 && picks.every((p) => finished(p.kickoff))),
+      )
+      .map(({ slate, picks }) => ({
+        key: `${kind}-${slate.id}`,
+        title: `${kind} · ${dayOfDate(slate.slate_date)} · ${picks.length} ${picks.length === 1 ? "game" : "legs"} @ ${Number(slate.total_odds).toFixed(2)}`,
+        detail:
+          picks.length === 1
+            ? `${picks[0].home_team} v ${picks[0].away_team} · ${picks[0].selection}`
+            : "Settle each leg, and the slip settles itself",
+      }));
+  return [
+    ...daily,
+    ...slates("Support", data.pendingSupport),
+    ...slates("Combo", data.pendingCombo),
+  ];
+}
+
+function FormCard({
+  history,
+  stats,
+}: {
+  history: Pick[];
+  stats: { wins: number; losses: number; pushes: number; profit: number; roi: number } | null;
+}) {
+  const recent = [...history]
+    .sort((a, b) => b.pick_date.localeCompare(a.pick_date))
+    .slice(0, 7)
+    .reverse();
+  const mark = (status: string) =>
+    status === "won"
+      ? ["W", "good"]
+      : status === "lost"
+        ? ["L", "bad"]
+        : status === "pending"
+          ? ["?", "warn"]
+          : ["P", "mute"];
+  return (
+    <section className="td-card">
+      <h2>Daily Pick form</h2>
+      <div className="td-form">
+        {recent.map((p) => {
+          const [letter, tone] = mark(p.status);
+          return (
+            <div key={p.id} className="td-form-day">
+              <span className={`td-mark ${tone}`}>{letter}</span>
+              <small>{dayOfDate(p.pick_date).replace(/^\w+ /, "")}</small>
+            </div>
+          );
+        })}
+      </div>
+      {stats && (
+        <div className="td-stats">
+          <div className="td-pair">
+            <span>Record</span>
+            <span className="td-num">
+              {stats.wins} – {stats.losses} – {stats.pushes}
+            </span>
+          </div>
+          <div className="td-pair">
+            <span>₦100 on every pick</span>
+            <span className={`td-num td-tone ${stats.profit >= 0 ? "good" : "bad"}`}>
+              {money(stats.profit)}
+            </span>
+          </div>
+          <div className="td-pair">
+            <span>Return on stakes</span>
+            <span className="td-num">
+              {stats.roi >= 0 ? "+" : ""}
+              {stats.roi.toFixed(1)}%
+            </span>
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

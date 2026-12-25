@@ -96,6 +96,7 @@ function DashboardLayout() {
   const path = location.pathname;
   const { me, queryClient } = Route.useRouteContext();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   // Heartbeat: Update session every 30 seconds
   useEffect(() => {
@@ -126,9 +127,16 @@ function DashboardLayout() {
     return () => wide.removeEventListener("change", onChange);
   }, []);
 
+  // The loader shows straight away, so a second press isn't needed (and can't happen)
   const handleSignOut = async () => {
-    await signOutStaff(queryClient);
-    navigate({ to: "/login", search: {}, replace: true });
+    if (signingOut) return;
+    setSigningOut(true);
+    setMoreOpen(false);
+    try {
+      await signOutStaff(queryClient);
+    } finally {
+      navigate({ to: "/login", search: {}, replace: true });
+    }
   };
 
   const performance = SECTIONS[2];
@@ -144,14 +152,15 @@ function DashboardLayout() {
         {roleBadge}
       </div>
       <span className="cr-note">Signed in with 2-step</span>
-      <button type="button" className="cr-ghost" onClick={handleSignOut}>
-        Sign out
+      <button type="button" className="cr-ghost" onClick={handleSignOut} disabled={signingOut}>
+        {signingOut ? "Signing out…" : "Sign out"}
       </button>
     </div>
   );
 
   return (
     <div className="cr">
+      {signingOut && <PageLoader />}
       <aside className="cr-side">
         <Link to="/dashboard" className="cr-brand" aria-label="PrematchPredicts, Today">
           <img src="/Logo.png" alt="PrematchPredicts" />
