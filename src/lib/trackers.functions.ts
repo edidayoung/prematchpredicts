@@ -67,3 +67,81 @@ export const getTrackersOverview = createServerFn({ method: "GET" }).handler(asy
 
   return { trackers: list, owners, last: (last as LastResult | null) ?? null };
 });
+
+export type TrackerBet = {
+  id: string;
+  level: number;
+  stake: number;
+  result: string;
+  profit: number;
+  bankroll_before: number;
+  bankroll_after: number;
+  created_at: string;
+  settled_at: string | null;
+  pick: {
+    home_team: string;
+    away_team: string;
+    selection: string;
+    line: number;
+    odds: number;
+    pick_date: string;
+  } | null;
+};
+
+export type TrackerMove = {
+  id: string;
+  type: string;
+  amount: number;
+  bankroll_before: number;
+  bankroll_after: number;
+  note: string | null;
+  created_at: string;
+};
+
+/** One tracker with its owner, every bet (and the pick it was on) and every deposit or withdrawal. */
+export const getTrackerDetail = createServerFn({ method: "GET" })
+  .validator((data: { trackerId: string }) => data)
+  .handler(async ({ data }) => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+
+    const { data: tracker, error } = await db
+      .from("edidangle_trackers")
+      .select("*")
+      .eq("id", data.trackerId)
+      .maybeSingle();
+    if (error) throw new Error(`Couldn't read the tracker: ${error.message}`);
+    if (!tracker) throw new Error("This tracker wasn't found.");
+
+    const [{ data: bets }, { data: moves }, owner] = await Promise.all([
+      db
+        .from("edidangle_bets")
+        .select(
+          "id, level, stake, result, profit, bankroll_before, bankroll_after, created_at, settled_at, pick:daily_picks(home_team, away_team, selection, line, odds, pick_date)",
+        )
+        .eq("tracker_id", data.trackerId)
+        .order("created_at", { ascending: true }),
+      db
+        .from("edidangle_transactions")
+        .select("id, type, amount, bankroll_before, bankroll_after, note, created_at")
+        .eq("tracker_id", data.trackerId)
+        .order("created_at", { ascending: true }),
+      tracker.user_id
+        ? db
+            .from("user_profiles")
+            .select("display_name, username")
+            .eq("id", tracker.user_id)
+            .maybeSingle()
+            .then(({ data: p }) => p?.display_name || p?.username || "A customer")
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      tracker: tracker as TrackerRow,
+      owner: owner as string | null,
+      bets: (bets ?? []) as unknown as TrackerBet[],
+      moves: (moves ?? []) as TrackerMove[],
+    };
+  });

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Loader2, Plus } from "lucide-react";
+import { ArrowRight, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -7,45 +7,25 @@ import { money } from "@/lib/pick-format";
 import { staffFetch } from "@/lib/staff-fetch";
 import { getTrackersOverview, type LastResult, type TrackerRow } from "@/lib/trackers.functions";
 import { dayOfDate } from "@/lib/wat-time";
+import { Owner, Record, Steps } from "@/components/site/tracker-bits";
+import {
+  growth,
+  isTurtle,
+  naira,
+  nextStake,
+  pct,
+  putIn,
+  STEP_MULTIPLIERS,
+  stepCount as steps,
+} from "@/lib/tracker-math";
+
+type Whose = "all" | "users" | "yours";
 
 export const Route = createFileRoute("/dashboard/trackers")({
   loader: () => getTrackersOverview(),
   pendingComponent: () => <PageLoader fullScreen={false} />,
   component: TrackersPage,
 });
-
-type Whose = "all" | "users" | "yours";
-const STEP_MULTIPLIERS: Record<number, number[]> = {
-  6: [1, 3, 7, 15, 31, 63],
-  7: [1, 3, 7, 15, 31, 63, 127],
-  8: [1, 3, 7, 15, 31, 63, 127, 255],
-};
-const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`;
-const isTurtle = (t: TrackerRow) => t.mode === "turtle";
-const steps = (t: TrackerRow) => (isTurtle(t) ? 1 : t.max_level || 6);
-
-/** What the next Daily Pick stakes, by the same rules settling uses. */
-function nextStake(t: TrackerRow) {
-  if (isTurtle(t)) {
-    if (t.compounding_enabled) {
-      return t.turtle_base_stake && t.turtle_base_stake > 0
-        ? Math.round(t.turtle_base_stake)
-        : Math.round(t.current_bankroll * 0.05);
-    }
-    return Math.round(t.starting_bankroll * 0.05);
-  }
-  const multipliers = STEP_MULTIPLIERS[t.max_level || 6] ?? STEP_MULTIPLIERS[6];
-  return Math.round(t.base_stake * (multipliers[t.current_level - 1] ?? 1));
-}
-
-/** Money put in: the start plus deposits, less withdrawals. */
-const putIn = (t: TrackerRow) =>
-  Number(t.starting_bankroll) + Number(t.total_deposits || 0) - Number(t.total_withdrawals || 0);
-const growth = (t: TrackerRow) => {
-  const base = putIn(t);
-  return base > 0 ? ((t.current_bankroll - base) / base) * 100 : 0;
-};
-const pct = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`;
 
 function TrackersPage() {
   const { trackers, owners, last } = Route.useLoaderData();
@@ -342,49 +322,6 @@ function Totals({ users, last }: { users: TrackerRow[]; last: LastResult | null 
   );
 }
 
-function Owner({ t, name }: { t: TrackerRow; name: string | null }) {
-  return t.user_id ? (
-    <span className="tk-owner user" title={name ?? undefined}>
-      {name ?? "User"}
-    </span>
-  ) : (
-    <span className="tk-owner yours">Yours</span>
-  );
-}
-
-/** The step ladder: one pip per step, lit up to the current one. Turtle stakes a flat 5%. */
-function Steps({ t }: { t: TrackerRow }) {
-  if (isTurtle(t)) return <span className="tk-flat">Flat 5%</span>;
-  const total = steps(t);
-  return (
-    <span className="tk-steps" aria-label={`Step ${t.current_level} of ${total}`}>
-      <span className="tk-pips" aria-hidden="true">
-        {Array.from({ length: total }, (_, i) => (
-          <i
-            key={i}
-            className={i < t.current_level ? (t.current_level > 1 ? "warn" : "on") : undefined}
-          />
-        ))}
-      </span>
-      <small>
-        {t.current_level} of {total}
-      </small>
-    </span>
-  );
-}
-
-function Record({ t }: { t: TrackerRow }) {
-  return (
-    <span className="td-record">
-      <span className="td-tone good">{t.wins}W</span>
-      <span className="td-dash">–</span>
-      <span className="td-tone bad">{t.losses}L</span>
-      <span className="td-dash">–</span>
-      <span className="td-tone mute">{t.voids}P</span>
-    </span>
-  );
-}
-
 function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
   const change = t.current_bankroll - putIn(t);
   const stake = nextStake(t);
@@ -406,7 +343,17 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
         </span>
       </div>
       <div className="tk-balance">
-        <small>Balance now</small>
+        <div className="tk-balance-top">
+          <small>Balance now</small>
+          <Link
+            to="/dashboard/trackers/$trackerId"
+            params={{ trackerId: t.id }}
+            className="td-choice tk-open"
+          >
+            Open tracker
+            <ArrowRight size={13} />
+          </Link>
+        </div>
         <b>{naira(t.current_bankroll)}</b>
         <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
           {money(change)}
@@ -446,16 +393,6 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
             {t.compounding_enabled ? "On" : "Off"}
           </span>
         </div>
-      </div>
-      <div className="pk-detail-foot">
-        <span>Bets, deposits and settings are on its own page.</span>
-        <Link
-          to="/dashboard/edidangle/$trackerId"
-          params={{ trackerId: t.id }}
-          className="td-choice"
-        >
-          Open tracker
-        </Link>
       </div>
     </div>
   );
