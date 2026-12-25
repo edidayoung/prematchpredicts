@@ -14,6 +14,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { AlertCircle, Info, Plus, TrendingUp, Calculator, CalendarIcon } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
+import { staffFetch } from "@/lib/staff-fetch";
 
 type EdidangleTracker = {
   id: string;
@@ -128,7 +129,7 @@ function EdidanglePage() {
 
     setIsCreating(true);
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -427,7 +428,7 @@ function EdidanglePage() {
                         const endDate = format(dateRange.to, "yyyy-MM-dd");
 
                         // Call NEW API endpoint
-                        const response = await fetch("/api/edidangle", {
+                        const response = await staffFetch("/api/edidangle", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({

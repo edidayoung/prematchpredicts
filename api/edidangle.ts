@@ -1,4 +1,33 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createClient as createStaffClient } from "@supabase/supabase-js";
+
+/*
+ * The admin-site role of whoever sent the request ("super_admin" or "admin"), if they're signed in
+ * with 2-step on a staff account (shared with HQ); otherwise null. The page sends the staff session
+ * as a bearer token. Kept here rather than imported, as a shared import at the top of these routes
+ * crashes them on Vercel.
+ */
+async function adminRoleOf(authorization: string | undefined): Promise<"super_admin" | "admin" | null> {
+  const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!token || !url || !key) return null;
+  try {
+    const admin = createStaffClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data } = await admin.auth.getClaims(token);
+    const claims = data?.claims;
+    if (!claims?.sub || claims.aal !== "aal2") return null;
+    const { data: row } = await admin
+      .from("staff")
+      .select("status, admin_role")
+      .eq("user_id", claims.sub)
+      .maybeSingle();
+    if (row?.status !== "active" && row?.status !== "invited") return null;
+    return row.admin_role === "super_admin" || row.admin_role === "admin" ? row.admin_role : null;
+  } catch {
+    return null;
+  }
+}
 
 // ============================================================================
 // MAIN HANDLER
@@ -7,6 +36,15 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  // Signed-in staff only. Deleting a tracker is for Super admins until trackers record who made them.
+  const role = await adminRoleOf(req.headers.authorization);
+  if (!role) {
+    return res.status(401).json({ error: "Sign in to the admin first." });
+  }
+  if (req.body?.action === "delete" && role !== "super_admin") {
+    return res.status(401).json({ error: "This isn't available on your account." });
   }
 
   const { createClient } = await import("@supabase/supabase-js");

@@ -15,6 +15,7 @@ import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import { useState, useMemo, useEffect } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { staffFetch } from "@/lib/staff-fetch";
 
 type EdidangleTracker = {
   id: string;
@@ -318,7 +319,7 @@ function EdidangleDetailPage() {
 
     setDepositProcessing(true);
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -400,7 +401,7 @@ function EdidangleDetailPage() {
 
     setWithdrawProcessing(true);
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -441,7 +442,7 @@ function EdidangleDetailPage() {
 
     setCompoundingProcessing(true);
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

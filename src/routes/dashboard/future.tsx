@@ -6,6 +6,7 @@ import { getMonteCarloData } from "@/lib/monte-carlo.functions";
 import { useState } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { staffFetch } from "@/lib/staff-fetch";
 
 // Type for API response
 type MonteCarloResult = {
@@ -62,7 +63,7 @@ function FuturePage() {
   const handleRunSimulation = async () => {
     setSimulating(true);
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

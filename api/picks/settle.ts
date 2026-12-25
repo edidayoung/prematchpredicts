@@ -4,10 +4,40 @@
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createClient as createStaffClient } from "@supabase/supabase-js";
+
+/*
+ * Whether a request comes from a Super admin who finished 2-step (the staff accounts shared with
+ * HQ). The page sends the staff session as a bearer token. Kept here rather than imported, as a
+ * shared import at the top of these routes crashes them on Vercel.
+ */
+async function isSuperAdmin(authorization: string | undefined): Promise<boolean> {
+  const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!token || !url || !key) return false;
+  try {
+    const admin = createStaffClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data } = await admin.auth.getClaims(token);
+    const claims = data?.claims;
+    if (!claims?.sub || claims.aal !== "aal2") return false;
+    const { data: row } = await admin
+      .from("staff")
+      .select("status, admin_role")
+      .eq("user_id", claims.sub)
+      .maybeSingle();
+    return row?.admin_role === "super_admin" && (row.status === "active" || row.status === "invited");
+  } catch {
+    return false;
+  }
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (!(await isSuperAdmin(req.headers.authorization))) {
+    return res.status(401).json({ error: "This isn't available on your account." });
   }
 
   try {

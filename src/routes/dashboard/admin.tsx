@@ -7,13 +7,11 @@ import { getPendingComboPickSlates } from "@/lib/combo-pick.functions";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { verifyAdminPin, isAdminAuthenticated } from "@/lib/admin-auth";
 import { staffFetch } from "@/lib/staff-fetch";
 import { GeneratePick } from "@/components/site/generate-pick";
 import { getActiveSessions } from "@/lib/session-tracker";
-import { Users, Settings, Target, Flame, TrendingUp, Shield } from "lucide-react";
+import { Users, Target, Flame, TrendingUp, Shield } from "lucide-react";
 import { 
   AlertDialog,
   AlertDialogAction,
@@ -55,14 +53,6 @@ function AdminPage() {
   const { board, edidangleTrackers, pendingSupportPickSlates, pendingComboPickSlates } = Route.useLoaderData() as any;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  
-  // Admin PIN protection
-  const [isAuthorized, setIsAuthorized] = useState(false);
-  const [pin, setPin] = useState("");
-  const [pinError, setPinError] = useState("");
-  
-  // Session timer (7 minutes)
-  const [timeRemaining, setTimeRemaining] = useState(420); // 7 minutes in seconds
   
   // Active users
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
@@ -106,39 +96,8 @@ function AdminPage() {
   // ONLY daily picks for manual settlement (not Support Pick or Combo Picks)
   const pendingDailyPicks = board.history.filter((p: Pick) => p.status === "pending");
 
-  // Check admin auth
-  useEffect(() => {
-    const checkAuth = async () => {
-      const authenticated = await isAdminAuthenticated();
-      setIsAuthorized(authenticated);
-      
-      if (authenticated) {
-        const storedExpiry = sessionStorage.getItem('admin_session_expiry');
-        if (storedExpiry) {
-          const expiryTime = parseInt(storedExpiry, 10);
-          const now = Date.now();
-          const remaining = Math.max(0, Math.floor((expiryTime - now) / 1000));
-          
-          if (remaining > 0) {
-            setTimeRemaining(remaining);
-          } else {
-            setIsAuthorized(false);
-            sessionStorage.removeItem('admin_session_expiry');
-          }
-        } else {
-          const expiryTime = Date.now() + (420 * 1000); // 7 minutes
-          sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
-          setTimeRemaining(420);
-        }
-      }
-    };
-    checkAuth();
-  }, []);
-
   // Fetch active users
   useEffect(() => {
-    if (!isAuthorized) return;
-    
     const fetchUsers = async () => {
       const sessions = await getActiveSessions();
       setActiveUsers(sessions);
@@ -149,54 +108,7 @@ function AdminPage() {
     const interval = setInterval(fetchUsers, 10000);
     
     return () => clearInterval(interval);
-  }, [isAuthorized]);
-
-  // Session countdown
-  useEffect(() => {
-    if (!isAuthorized) return;
-
-    const timer = setInterval(() => {
-      const storedExpiry = sessionStorage.getItem('admin_session_expiry');
-      if (!storedExpiry) {
-        setIsAuthorized(false);
-        return;
-      }
-
-      const expiryTime = parseInt(storedExpiry, 10);
-      const now = Date.now();
-      const remaining = Math.max(0, Math.floor((expiryTime - now) / 1000));
-
-      setTimeRemaining(remaining);
-
-      if (remaining <= 0) {
-        setIsAuthorized(false);
-        sessionStorage.removeItem('admin_session_expiry');
-        clearInterval(timer);
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isAuthorized]);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const handlePinSubmit = async () => {
-    const verified = await verifyAdminPin(pin);
-    if (verified) {
-      const expiryTime = Date.now() + (420 * 1000); // 7 minutes
-      sessionStorage.setItem('admin_session_expiry', expiryTime.toString());
-      setTimeRemaining(420);
-      setIsAuthorized(true);
-      setPinError("");
-    } else {
-      setPinError("Incorrect PIN. Try again.");
-      setPin("");
-    }
-  };
+  }, []);
 
   const handleSettlement = async (status: string) => {
     if (!selectedPick) {
@@ -250,7 +162,7 @@ function AdminPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/edidangle", {
+      const response = await staffFetch("/api/edidangle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -364,54 +276,6 @@ function AdminPage() {
     }
   };
 
-  // PIN entry screen
-  if (!isAuthorized) {
-    return (
-      <div className="flex min-h-screen items-center justify-center p-8">
-        <div className="w-full max-w-md">
-          <div className="rounded-3xl border border-border bg-card p-8 shadow-lg">
-            <div className="text-center">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#10B981]/10">
-                <Settings className="h-8 w-8 text-[#10B981]" />
-              </div>
-              <h1 className="text-2xl font-bold text-foreground">Admin Access</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Enter 6-digit PIN to access admin panel
-              </p>
-            </div>
-
-            <div className="mt-6">
-              <Label className="text-sm font-medium text-foreground">PIN Code</Label>
-              <div className="mt-3 flex justify-center">
-                <InputOTP
-                  maxLength={6}
-                  value={pin}
-                  onChange={(value) => setPin(value)}
-                  onComplete={handlePinSubmit}
-                >
-                  <InputOTPGroup>
-                    <InputOTPSlot index={0} />
-                    <InputOTPSlot index={1} />
-                    <InputOTPSlot index={2} />
-                    <InputOTPSlot index={3} />
-                    <InputOTPSlot index={4} />
-                    <InputOTPSlot index={5} />
-                  </InputOTPGroup>
-                </InputOTP>
-              </div>
-              {pinError && (
-                <p className="mt-3 text-center text-sm text-destructive">{pinError}</p>
-              )}
-              <p className="mt-4 text-center text-xs text-muted-foreground">
-                Session expires after 7 minutes of inactivity
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen p-4 sm:p-6 lg:p-8">
       {/* Header */}
@@ -421,12 +285,6 @@ function AdminPage() {
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
             <p className="text-sm text-muted-foreground">
               Manage predictions, settle games, and track performance
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-sm text-muted-foreground">Session expires in</p>
-            <p className={`text-2xl font-bold ${timeRemaining <= 120 ? "text-destructive" : "text-[#10B981]"}`}>
-              {formatTime(timeRemaining)}
             </p>
           </div>
         </div>

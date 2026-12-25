@@ -4,6 +4,7 @@
  */
 
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export type EdidangleTracker = {
@@ -160,6 +161,10 @@ export const getEdidangleTracker = createServerFn({ method: "GET" })
 export const applyEdidangleBet = createServerFn({ method: "POST" })
   .validator((data: { pickId: string; pickStatus: string; pickOdds: number }) => data)
   .handler(async ({ data }) => {
+    // Signed-in staff only (Super admin or Admin, with 2-step)
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"), { requireTwoStep: true });
+
     const { pickId, pickStatus, pickOdds } = data;
 
     console.log(`[APPLY_EDIDANGLE] Processing pick ${pickId} with status ${pickStatus}`);
