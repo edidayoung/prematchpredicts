@@ -312,7 +312,7 @@ function AdminPage() {
     setRegenerationMessage(null);
 
     try {
-      const response = await fetch("/api/support-pick/generate", {
+      const response = await staffFetch("/api/support-pick/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete" }),
@@ -341,7 +341,7 @@ function AdminPage() {
     setRegenerationMessage(null);
 
     try {
-      const response = await fetch("/api/combo-pick/generate", {
+      const response = await staffFetch("/api/combo-pick/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete" }),
@@ -805,7 +805,7 @@ function AdminPage() {
                         );
                         const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
-                        const response = await fetch("/api/settle-support-pick", {
+                        const response = await staffFetch("/api/settle-support-pick", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
@@ -934,7 +934,7 @@ function AdminPage() {
                         );
                         const slateStatus = anyLost ? "lost" : (allWonOrVoid ? "won" : "lost");
 
-                        const response = await fetch("/api/settle-combo-pick", {
+                        const response = await staffFetch("/api/settle-combo-pick", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({

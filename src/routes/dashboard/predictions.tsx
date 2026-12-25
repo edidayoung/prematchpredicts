@@ -17,14 +17,15 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { format } from "date-fns";
 import { TeamLogo } from "@/components/ui/team-logo";
+import { staffFetch } from "@/lib/staff-fetch";
 
 export const Route = createFileRoute("/dashboard/predictions")({
   loader: async () => {
     // Call API endpoints to trigger generation if needed. The Daily Pick is not among them:
     // opening a page must never spend odds credits, so only the 6am job or the admin button makes it.
     await Promise.all([
-      fetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
-      fetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
+      staffFetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
+      staffFetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
     ]);
 
     // Now fetch the actual data
