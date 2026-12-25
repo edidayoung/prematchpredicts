@@ -19,6 +19,7 @@ import { Route as DashboardAdminRouteImport } from './routes/dashboard/admin'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
 import { Route as DashboardFutureRouteImport } from './routes/dashboard/future'
 import { Route as DashboardHitsRouteImport } from './routes/dashboard/hits'
+import { Route as DashboardPerformanceRouteImport } from './routes/dashboard/performance'
 import { Route as DashboardPicksRouteImport } from './routes/dashboard/picks'
 import { Route as DashboardPredictionsRouteImport } from './routes/dashboard/predictions'
 import { Route as DashboardSupportPickRouteImport } from './routes/dashboard/support-pick'
@@ -77,6 +78,11 @@ const DashboardHitsRoute = DashboardHitsRouteImport.update({
   path: '/hits',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardPerformanceRoute = DashboardPerformanceRouteImport.update({
+  id: '/performance',
+  path: '/performance',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardPicksRoute = DashboardPicksRouteImport.update({
   id: '/picks',
   path: '/picks',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
   '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
   '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/future': typeof DashboardFutureRoute
   '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
@@ -184,6 +193,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/future'
     | '/dashboard/hits'
+    | '/dashboard/performance'
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
@@ -202,6 +212,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/future'
     | '/dashboard/hits'
+    | '/dashboard/performance'
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
@@ -221,6 +232,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/future'
     | '/dashboard/hits'
+    | '/dashboard/performance'
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
@@ -311,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardHitsRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/performance': {
+      id: '/dashboard/performance'
+      path: '/performance'
+      fullPath: '/dashboard/performance'
+      preLoaderRoute: typeof DashboardPerformanceRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/picks': {
       id: '/dashboard/picks'
       path: '/picks'
@@ -368,6 +387,7 @@ interface DashboardRouteChildren {
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardFutureRoute: typeof DashboardFutureRoute
   DashboardHitsRoute: typeof DashboardHitsRoute
+  DashboardPerformanceRoute: typeof DashboardPerformanceRoute
   DashboardPicksRoute: typeof DashboardPicksRoute
   DashboardPredictionsRoute: typeof DashboardPredictionsRoute
   DashboardSupportPickRoute: typeof DashboardSupportPickRoute
@@ -383,6 +403,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardFutureRoute: DashboardFutureRoute,
   DashboardHitsRoute: DashboardHitsRoute,
+  DashboardPerformanceRoute: DashboardPerformanceRoute,
   DashboardPicksRoute: DashboardPicksRoute,
   DashboardPredictionsRoute: DashboardPredictionsRoute,
   DashboardSupportPickRoute: DashboardSupportPickRoute,

@@ -857,3 +857,32 @@
 .pk-total { position: relative; overflow: hidden; }
 .tk-warn::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #eab545; box-shadow: 0 0 14px rgba(234,181,69,.5); }
 .tk-risk-name { font-weight: 600; color: #eef2ef; }
+
+/* --- Performance page ------------------------------------------------------ */
+.pf-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pf-rate { position: relative; display: block; height: 5px; margin: 2px 0; border-radius: 1px; background: #172019; }
+.pf-rate i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1px; transition: width .5s cubic-bezier(.22, 1, .36, 1); }
+.pf-rate i.good { background: #00c734; box-shadow: 0 0 8px rgba(0,199,52,.45); }
+.pf-rate i.bad { background: #ff6a55; }
+.pf-rate b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #eef2ef; }
+.pf-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.pf-card-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.pf-months { font-size: 12.5px; color: #7f8882; }
+.pf-months b { font-weight: 500; }
+.pf-chart-card { gap: 12px; }
+.pf-chart { height: 230px; }
+.pf-best { fill: #eef2ef; stroke: #0c100e; stroke-width: 2; }
+.pf-best-label { fill: #a1aaa4; font-family: var(--font-mono); font-size: 11px; }
+.pf-pad { padding: 14px 16px; border-bottom: 1px solid #1a211d; }
+.pf-scroll { max-height: none; }
+.pf-rate-cell { display: flex; align-items: center; gap: 10px; min-width: 170px; }
+.pf-rate-cell .pf-rate { flex: 1; margin: 0; }
+.pf-rate-cell b { font-weight: 500; font-size: 12.5px; }
+.pf-needs { color: #a1aaa4; }
+@media (max-width: 1180px) { .pf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .pf-models { border: 1px solid #1a211d; background: #0c100e; }
+  .pf-models .pk-scroll { display: block; overflow-x: auto; }
+  .pf-models .pk-table { display: table; }
+}
+@media (prefers-reduced-motion: reduce) { .pf-rate i { transition: none; } }

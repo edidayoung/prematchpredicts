@@ -69,10 +69,16 @@ const SECTIONS: Section[] = [
   },
   {
     label: "Performance",
-    to: "/dashboard/analytics",
+    to: "/dashboard/performance",
     icon: ICON.trackers,
-    match: ["/dashboard/analytics", "/dashboard/hits", "/dashboard/future"],
+    match: [
+      "/dashboard/performance",
+      "/dashboard/analytics",
+      "/dashboard/hits",
+      "/dashboard/future",
+    ],
     sub: [
+      { label: "Overview", to: "/dashboard/performance" },
       { label: "Analytics", to: "/dashboard/analytics" },
       { label: "Hits", to: "/dashboard/hits" },
       { label: "Future", to: "/dashboard/future" },

@@ -1,0 +1,412 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SwipeRow } from "@/components/site/swipe-row";
+import { PageLoader } from "@/components/ui/page-loader";
+import { getPerformance, type DailyRow, type SlipRow } from "@/lib/performance.functions";
+import { money } from "@/lib/pick-format";
+import { dayOfDate, todayWAT } from "@/lib/wat-time";
+
+export const Route = createFileRoute("/dashboard/performance")({
+  loader: () => getPerformance(),
+  pendingComponent: () => <PageLoader fullScreen={false} />,
+  component: PerformancePage,
+});
+
+const SETTLED = new Set(["won", "lost", "push", "void"]);
+const isPush = (s: string) => s === "push" || s === "void";
+const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`;
+const pctText = (n: number, digits = 1) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(digits)}%`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Record, profit, win rate and the odds needed to break even, for any list of picks or slips. */
+function summarise(rows: { status: string; odds: number; profit: number | null }[]) {
+  const settled = rows.filter((r) => SETTLED.has(r.status));
+  const won = settled.filter((r) => r.status === "won").length;
+  const lost = settled.filter((r) => r.status === "lost").length;
+  const pushes = settled.length - won - lost;
+  const profit = settled.reduce((sum, r) => sum + (r.profit ?? 0), 0);
+  const staked = settled.length * 100;
+  const avgOdds = settled.length ? settled.reduce((sum, r) => sum + r.odds, 0) / settled.length : 0;
+  return {
+    count: settled.length,
+    won,
+    lost,
+    pushes,
+    profit,
+    staked,
+    roi: staked ? (profit / staked) * 100 : 0,
+    winRate: won + lost ? (won / (won + lost)) * 100 : 0,
+    avgOdds,
+    breakEven: avgOdds > 1 ? 100 / avgOdds : 0,
+  };
+}
+
+function PerformancePage() {
+  const { daily, support, combo } = Route.useLoaderData();
+  const d = useMemo(() => summarise(daily), [daily]);
+
+  // Daily profit, pick by pick, for the chart and the best point
+  const line = useMemo(() => {
+    let total = 0;
+    return daily
+      .filter((p) => SETTLED.has(p.status))
+      .map((p) => {
+        total += p.profit ?? 0;
+        return { pick: p, total };
+      });
+  }, [daily]);
+  const best = line.reduce<{ total: number; date: string } | null>(
+    (top, point) =>
+      !top || point.total > top.total ? { total: point.total, date: point.pick.pick_date } : top,
+    null,
+  );
+
+  return (
+    <div className="pk pf">
+      <header className="pk-head">
+        <div className="pk-title">
+          <h1>Performance</h1>
+          <p>How each model is really doing, and where the money comes from.</p>
+        </div>
+      </header>
+
+      <SwipeRow className="pk-totals pf-tiles" label="Daily Pick totals">
+        <div className="pk-total">
+          <span className="td-label">RECORD</span>
+          <b className="tk-big td-record">
+            <span className="td-tone good">{d.won}W</span>
+            <span className="td-dash">–</span>
+            <span className="td-tone bad">{d.lost}L</span>
+            <span className="td-dash">–</span>
+            <span className="td-tone mute">{d.pushes}P</span>
+          </b>
+          <small className="td-note">{d.count} Daily Picks settled</small>
+        </div>
+        <div className="pk-total">
+          <span className="td-label">₦100 ON EVERY PICK</span>
+          <b className={`tk-big td-tone ${d.profit >= 0 ? "good" : "bad"}`}>{money(d.profit)}</b>
+          <small className="td-note">
+            {best
+              ? `best was ${money(best.total)} on ${dayOfDate(best.date).replace(/^\w+ /, "")}`
+              : "No settled picks yet"}
+          </small>
+        </div>
+        <div className="pk-total">
+          <span className="td-label">WIN RATE</span>
+          <b className="tk-big">{d.winRate.toFixed(1)}%</b>
+          <RateBar rate={d.winRate} needs={d.breakEven} />
+          <small className="td-note">
+            needs {d.breakEven.toFixed(1)}% to break even at {d.avgOdds.toFixed(2)} odds
+          </small>
+        </div>
+        <div className="pk-total">
+          <span className="td-label">RETURN ON STAKES</span>
+          <b className={`tk-big td-tone ${d.roi >= 0 ? "good" : "bad"}`}>{pctText(d.roi)}</b>
+          <small className="td-note">
+            {naira(Math.abs(d.profit))} {d.profit >= 0 ? "back" : "down"} on {naira(d.staked)}{" "}
+            staked
+          </small>
+        </div>
+      </SwipeRow>
+
+      <section className="pk-detail pf-chart-card">
+        <div className="pf-card-head">
+          <h2>Daily Pick, money over time</h2>
+          <MonthResults daily={daily} />
+        </div>
+        <ProfitLine points={line} best={best} />
+      </section>
+
+      <Models daily={daily} support={support} combo={combo} />
+    </div>
+  );
+}
+
+/** Win rate against what's needed to break even: green when it clears the line. */
+function RateBar({ rate, needs }: { rate: number; needs: number }) {
+  return (
+    <span className="pf-rate" aria-hidden="true">
+      <i className={rate >= needs ? "good" : "bad"} style={{ width: `${Math.min(100, rate)}%` }} />
+      <b style={{ left: `${Math.min(100, needs)}%` }} />
+    </span>
+  );
+}
+
+/** "Sep +₦477 · Oct +₦339 · Nov +₦603 · Dec so far −₦97" (the last four months) */
+function MonthResults({ daily }: { daily: DailyRow[] }) {
+  const thisMonth = todayWAT().slice(0, 7);
+  const months = new Map<string, number>();
+  for (const p of daily) {
+    if (!SETTLED.has(p.status)) continue;
+    const key = p.pick_date.slice(0, 7);
+    months.set(key, (months.get(key) ?? 0) + (p.profit ?? 0));
+  }
+  const recent = [...months.entries()].slice(-4);
+  return (
+    <span className="pf-months">
+      {recent.map(([key, profit], i) => (
+        <span key={key}>
+          {i > 0 && <span className="td-dash"> · </span>}
+          {MONTHS[Number(key.slice(5, 7)) - 1]}
+          {key === thisMonth ? " so far" : ""}{" "}
+          <b className={`td-num td-tone ${profit >= 0 ? "good" : "bad"}`}>{money(profit)}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+type LinePoint = { pick: DailyRow; total: number };
+
+/**
+ * Daily Pick profit at ₦100 a pick, one point per settled pick. The zero line is dashed, the best
+ * point is marked, and hovering (or tapping) shows that pick. It draws itself in once.
+ */
+function ProfitLine({
+  points,
+  best,
+}: {
+  points: LinePoint[];
+  best: { total: number; date: string } | null;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [hover, setHover] = useState<number | null>(null);
+  const height = 230;
+  const pad = { top: 18, right: 12, bottom: 24, left: 12 };
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  if (points.length < 2)
+    return <p className="td-empty">The line starts after two settled picks.</p>;
+
+  const values = [0, ...points.map((p) => p.total)];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low || 1;
+  const x = (i: number) =>
+    pad.left + (i / (points.length - 1)) * Math.max(1, width - pad.left - pad.right);
+  const y = (v: number) => pad.top + (1 - (v - low) / span) * (height - pad.top - pad.bottom);
+  const path = points
+    .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.total).toFixed(1)}`)
+    .join("");
+  const area = `${path}L${x(points.length - 1).toFixed(1)},${y(0).toFixed(1)}L${x(0).toFixed(1)},${y(0).toFixed(1)}Z`;
+  const bestIndex = best
+    ? points.findIndex((p) => p.total === best.total && p.pick.pick_date === best.date)
+    : -1;
+  const shown = hover === null ? null : points[hover];
+
+  // Month labels where each month starts
+  const marks: { i: number; label: string }[] = [];
+  points.forEach((p, i) => {
+    const key = p.pick.pick_date.slice(0, 7);
+    if (i === 0 || key !== points[i - 1].pick.pick_date.slice(0, 7)) {
+      marks.push({ i, label: MONTHS[Number(key.slice(5, 7)) - 1] });
+    }
+  });
+
+  function onMove(e: React.PointerEvent) {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    const ratio =
+      (e.clientX - rect.left - pad.left) / Math.max(1, rect.width - pad.left - pad.right);
+    setHover(Math.max(0, Math.min(points.length - 1, Math.round(ratio * (points.length - 1)))));
+  }
+
+  return (
+    <div
+      ref={box}
+      className="tkp-chart pf-chart"
+      onPointerMove={onMove}
+      onPointerDown={onMove}
+      onPointerLeave={() => setHover(null)}
+    >
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`Daily Pick profit over time, now ${money(points[points.length - 1].total)}`}
+        >
+          <defs>
+            <linearGradient id="pf-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#00c734" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#00c734" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0.25, 0.5, 0.75].map((f) => (
+            <line
+              key={f}
+              x1={pad.left}
+              x2={width - pad.right}
+              y1={pad.top + f * (height - pad.top - pad.bottom)}
+              y2={pad.top + f * (height - pad.top - pad.bottom)}
+              className="tkp-grid-line"
+            />
+          ))}
+          <line
+            x1={pad.left}
+            x2={width - pad.right}
+            y1={y(0)}
+            y2={y(0)}
+            className="tkp-start-line"
+          />
+          <path d={area} fill="url(#pf-fill)" className="tkp-area" />
+          <path d={path} className="tkp-line" pathLength={1} />
+          {bestIndex >= 0 && (
+            <>
+              <circle cx={x(bestIndex)} cy={y(points[bestIndex].total)} r={4} className="pf-best" />
+              <text
+                x={Math.min(x(bestIndex), width - 120)}
+                y={Math.max(12, y(points[bestIndex].total) - 10)}
+                className="pf-best-label"
+              >
+                Best {money(points[bestIndex].total)}
+              </text>
+            </>
+          )}
+          <circle
+            cx={x(points.length - 1)}
+            cy={y(points[points.length - 1].total)}
+            r={4}
+            className="tkp-end"
+          />
+          {shown && hover !== null && (
+            <>
+              <line
+                x1={x(hover)}
+                x2={x(hover)}
+                y1={pad.top}
+                y2={height - pad.bottom}
+                className="tkp-cross"
+              />
+              <circle
+                cx={x(hover)}
+                cy={y(shown.total)}
+                r={5}
+                className={`tkp-dot ${shown.pick.status === "won" ? "won" : shown.pick.status === "lost" ? "lost" : "push"}`}
+              />
+            </>
+          )}
+          {marks.map((m) => (
+            <text key={m.i} x={x(m.i)} y={height - 6} className="tkp-axis">
+              {m.label}
+            </text>
+          ))}
+        </svg>
+      )}
+      {shown && hover !== null && (
+        <div
+          className="tkp-tip"
+          style={{ left: Math.min(Math.max(x(hover), 90), Math.max(90, width - 90)) }}
+          role="status"
+        >
+          <span className="tkp-tip-day">{dayOfDate(shown.pick.pick_date)}</span>
+          <span>
+            {shown.pick.away_team} @ {shown.pick.home_team}
+          </span>
+          <span
+            className={`td-tone ${shown.pick.status === "won" ? "good" : shown.pick.status === "lost" ? "bad" : "mute"}`}
+          >
+            {isPush(shown.pick.status)
+              ? "Push · ₦0"
+              : `${shown.pick.status === "won" ? "Won" : "Lost"} · ${money(shown.pick.profit ?? 0)}`}
+          </span>
+          <b className="td-num">{money(shown.total)} in total</b>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The three models side by side: how often they win, what they need to, and what they make. */
+function Models({
+  daily,
+  support,
+  combo,
+}: {
+  daily: DailyRow[];
+  support: SlipRow[];
+  combo: SlipRow[];
+}) {
+  const slips = (rows: SlipRow[]) =>
+    rows.map((r) => ({ status: r.status, odds: r.total_odds, profit: r.profit }));
+  const models = [
+    { name: "Daily Pick", what: "one game", s: summarise(daily) },
+    { name: "Support Pick", what: "one safe game", s: summarise(slips(support)) },
+    { name: "Combo Pick", what: "a small slip", s: summarise(slips(combo)) },
+  ];
+  return (
+    <section className="pk-main pf-models">
+      <div className="pf-card-head pf-pad">
+        <h2>The three models side by side</h2>
+        <span className="td-note">
+          Support and Combo win more often, but their low odds need even more wins to make money.
+        </span>
+      </div>
+      <div className="pk-scroll pf-scroll">
+        <table className="pk-table">
+          <thead>
+            <tr>
+              <th scope="col">Model</th>
+              <th scope="col" className="pk-num">
+                Picks
+              </th>
+              <th scope="col" className="pk-num">
+                Won – Lost
+              </th>
+              <th scope="col">Win rate</th>
+              <th scope="col" className="pk-num">
+                Needs
+              </th>
+              <th scope="col" className="pk-num">
+                ₦100 each
+              </th>
+              <th scope="col" className="pk-num">
+                Return
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map(({ name, what, s }) => (
+              <tr key={name}>
+                <td>
+                  <span className="pk-open">
+                    <span>{name}</span>
+                    <small>
+                      {what} · about {s.avgOdds.toFixed(2)} odds
+                    </small>
+                  </span>
+                </td>
+                <td className="pk-num">{s.count}</td>
+                <td className="pk-num">
+                  <span className="td-tone good">{s.won}</span> –{" "}
+                  <span className="td-tone bad">{s.lost}</span>
+                </td>
+                <td>
+                  <span className="pf-rate-cell">
+                    <RateBar rate={s.winRate} needs={s.breakEven} />
+                    <b className="td-num">{s.winRate.toFixed(1)}%</b>
+                  </span>
+                </td>
+                <td className="pk-num pf-needs">{s.breakEven.toFixed(1)}%</td>
+                <td className={`pk-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>
+                  {money(s.profit)}
+                </td>
+                <td className={`pk-num td-tone ${s.roi >= 0 ? "good" : "bad"}`}>
+                  {pctText(s.roi)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
