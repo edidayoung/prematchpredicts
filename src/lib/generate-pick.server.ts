@@ -2,7 +2,7 @@ import { getRequest } from "@tanstack/react-start/server";
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { verifyAdminStaff } from "./admin-staff.server";
+import { requireTwoStep, verifyAdminStaff } from "./admin-staff.server";
 import { findCandidates, MIN_CONFIDENCE } from "./odds.server";
 
 const STAKE = 100; // NGN 100 per bet
@@ -32,9 +32,9 @@ export interface GenerateResult {
 /** Whether the request comes from a Super admin who finished 2-step (staff accounts, shared with HQ). */
 async function isSuperAdmin(): Promise<boolean> {
   try {
-    const staff = await verifyAdminStaff(getRequest()?.headers.get("authorization") ?? null, {
-      requireTwoStep: true,
-    });
+    const staff = requireTwoStep(
+      await verifyAdminStaff(getRequest()?.headers.get("authorization") ?? null),
+    );
     return staff.role === "super_admin";
   } catch {
     return false;

@@ -14,9 +14,7 @@ export type Me = {
  */
 export const getMe = createServerFn({ method: "GET" }).handler(async (): Promise<Me> => {
   const { verifyAdminStaff } = await import("./admin-staff.server");
-  const staff = await verifyAdminStaff(getRequest().headers.get("authorization"), {
-    requireTwoStep: false,
-  });
+  const staff = await verifyAdminStaff(getRequest().headers.get("authorization"));
   return { userId: staff.userId, email: staff.email, role: staff.role };
 });
 

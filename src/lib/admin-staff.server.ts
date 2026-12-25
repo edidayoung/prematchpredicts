@@ -16,14 +16,14 @@ function isAdminRole(value: unknown): value is AdminRole {
 }
 
 /**
- * Checks the bearer token from the request: a real, unexpired Supabase session,
- * a staff row (the same accounts as HQ) with an admin-site role,
- * and (unless allowed) a finished 2-step login.
+ * Checks the bearer token from the request: a real, unexpired Supabase session, and a staff row
+ * (the same accounts as HQ) with an admin-site role. 2-step may still be pending: callers that
+ * change data also call requireTwoStep().
+ *
+ * There is deliberately no on/off option here: the production build once folded such a flag to
+ * "always on", which stopped the sign-in pages from sending people to the 2-step page.
  */
-export async function verifyAdminStaff(
-  authorization: string | null,
-  { requireTwoStep }: { requireTwoStep: boolean },
-): Promise<AdminStaff> {
+export async function verifyAdminStaff(authorization: string | null): Promise<AdminStaff> {
   const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
   if (!token) throw new Error(AUTH_ERRORS.notSignedIn);
 
@@ -46,7 +46,6 @@ export async function verifyAdminStaff(
   }
 
   const aal = claims.aal === "aal2" ? "aal2" : "aal1";
-  if (requireTwoStep && aal !== "aal2") throw new Error(AUTH_ERRORS.needsTwoStep);
 
   return {
     userId: claims.sub,
@@ -54,4 +53,10 @@ export async function verifyAdminStaff(
     role: row.admin_role,
     aal,
   };
+}
+
+/** Stop here unless this staff member finished 2-step in this session. */
+export function requireTwoStep(staff: AdminStaff): AdminStaff {
+  if (staff.aal !== "aal2") throw new Error(AUTH_ERRORS.needsTwoStep);
+  return staff;
 }

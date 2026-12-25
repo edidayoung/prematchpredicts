@@ -162,8 +162,8 @@ export const applyEdidangleBet = createServerFn({ method: "POST" })
   .validator((data: { pickId: string; pickStatus: string; pickOdds: number }) => data)
   .handler(async ({ data }) => {
     // Signed-in staff only (Super admin or Admin, with 2-step)
-    const { verifyAdminStaff } = await import("./admin-staff.server");
-    await verifyAdminStaff(getRequest().headers.get("authorization"), { requireTwoStep: true });
+    const { requireTwoStep, verifyAdminStaff } = await import("./admin-staff.server");
+    requireTwoStep(await verifyAdminStaff(getRequest().headers.get("authorization")));
 
     const { pickId, pickStatus, pickOdds } = data;
 
