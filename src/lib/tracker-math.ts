@@ -36,3 +36,31 @@ export const growth = (t: TrackerRow) => {
   const base = putIn(t);
   return base > 0 ? ((t.current_bankroll - base) / base) * 100 : 0;
 };
+
+/** How many losses in a row it can take before a stake is more than its balance. */
+export function lossesLeft(t: TrackerRow) {
+  let bankroll = Number(t.current_bankroll);
+  if (isTurtle(t)) {
+    const stake = nextStake(t);
+    return stake > 0 ? Math.floor(bankroll / stake) : 0;
+  }
+  const multipliers = multipliersOf(t);
+  let level = t.current_level || 1;
+  let count = 0;
+  while (count < 99) {
+    const stake = Math.round(t.base_stake * (multipliers[level - 1] ?? 1));
+    if (stake > bankroll) return count;
+    bankroll -= stake;
+    count++;
+    level = Math.min(level + 1, multipliers.length);
+  }
+  return count;
+}
+
+/** The stake after one more loss (one step up; Turtle stays the same). */
+export function stakeAfterLoss(t: TrackerRow) {
+  if (isTurtle(t)) return nextStake(t);
+  const multipliers = multipliersOf(t);
+  const next = Math.min(t.current_level || 1, multipliers.length - 1);
+  return Math.round(t.base_stake * multipliers[next]);
+}

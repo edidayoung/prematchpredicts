@@ -6,16 +6,18 @@ import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
 import { staffFetch } from "@/lib/staff-fetch";
-import { getTrackersOverview, type LastResult, type TrackerRow } from "@/lib/trackers.functions";
+import { getTrackersOverview, type TrackerRow } from "@/lib/trackers.functions";
 import { dayOfDate } from "@/lib/wat-time";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
 import {
   growth,
   isTurtle,
+  lossesLeft,
   naira,
   nextStake,
   pct,
   putIn,
+  stakeAfterLoss,
   STEP_MULTIPLIERS,
   stepCount as steps,
 } from "@/lib/tracker-math";
@@ -57,7 +59,7 @@ export const Route = createFileRoute("/dashboard/trackers")({
 });
 
 function TrackersPage() {
-  const { trackers, owners, makers, last } = Route.useLoaderData();
+  const { trackers, owners, makers, nextOdds, usualOdds } = Route.useLoaderData();
   const { me } = Route.useRouteContext();
   const makerOf = (t: TrackerRow) =>
     t.user_id || !t.created_by
@@ -159,7 +161,7 @@ function TrackersPage() {
         </p>
       )}
 
-      <Totals users={users} last={last} />
+      <Totals users={users} nextOdds={nextOdds} usualOdds={usualOdds} />
 
       <div className="pk-filters">
         <div className="pk-tabs" role="group" aria-label="Whose trackers">
@@ -324,54 +326,98 @@ function TrackersPage() {
   );
 }
 
-/** What users have riding on the next pick, their money tracked, and the last result. */
-function Totals({ users, last }: { users: TrackerRow[]; last: LastResult | null }) {
+/**
+ * The three cards up top, about customers' trackers: what the next pick does either way, how
+ * safe they are (losses in a row they can take before one stops), and their money overall.
+ */
+function Totals({
+  users,
+  nextOdds,
+  usualOdds,
+}: {
+  users: TrackerRow[];
+  nextOdds: number | null;
+  usualOdds: number;
+}) {
+  if (users.length === 0) {
+    return <p className="pk-empty">No customer trackers yet.</p>;
+  }
   const running = users.filter((t) => t.is_active);
-  const exposure = running.reduce((sum, t) => sum + nextStake(t), 0);
+  const paused = users.filter((t) => t.paused_at).length;
+  const stopped = users.filter((t) => !t.is_active && !t.paused_at).length;
+
+  // 1. The next pick, either way
+  const riding = running.reduce((sum, t) => sum + nextStake(t), 0);
+  const odds = nextOdds ?? usualOdds;
+  const ifWin = running.reduce((sum, t) => sum + nextStake(t) * (odds - 1), 0);
+  const afterLoss = running.reduce((sum, t) => sum + stakeAfterLoss(t), 0);
+
+  // 2. Safety: how many losses in a row each can take before a stake is more than its balance
+  const safety = running.map((t) => ({ t, left: lossesLeft(t) })).sort((a, b) => a.left - b.left);
+  const atRisk = safety.filter((s) => s.left <= 2);
+  const ladderLeft = safety.filter((s) => !isTurtle(s.t)).map((s) => s.left);
+  const turtleLeft = safety.filter((s) => isTurtle(s.t)).map((s) => s.left);
+  const fewest = (list: number[]) => `${Math.min(...list)}+ losses in a row`;
+  const safeText =
+    ladderLeft.length && turtleLeft.length
+      ? `Every one can take ${fewest(ladderLeft)} (Turtle ${Math.min(...turtleLeft)}+).`
+      : `Every one can take ${fewest(ladderLeft.length ? ladderLeft : turtleLeft)}.`;
+
+  // 3. Money overall, with the best and lowest tracker
   const balance = users.reduce((sum, t) => sum + Number(t.current_bankroll), 0);
   const invested = users.reduce((sum, t) => sum + putIn(t), 0);
   const change = balance - invested;
-  const higher = running.filter((t) => !isTurtle(t) && t.current_level > 1).length;
-  const lastResult =
-    last?.status === "won" ? "Won" : last?.status === "lost" ? "Lost" : last ? "Push" : null;
+
   return (
-    <SwipeRow className="pk-totals" label="Totals">
-      <div className="pk-total">
-        <span className="td-label">USERS HAVE ON THE NEXT PICK</span>
-        <b className="tk-big">{naira(exposure)}</b>
+    <SwipeRow className="pk-totals" label="Customers' trackers">
+      <div
+        className="pk-total"
+        title={`${running.length} customers' trackers. ${nextOdds ? `At today's odds, ${odds.toFixed(2)}.` : `At the usual winning odds, ${odds.toFixed(2)}, until today's pick is made.`} After a loss, their next stakes rise to ${naira(afterLoss)}.`}
+      >
+        <span className="td-label">NEXT PICK</span>
+        <b className="tk-big">{naira(riding)} riding</b>
         <small className="td-note">
-          {running.length} {running.length === 1 ? "tracker" : "trackers"}
-          {higher === 0 ? ", all on step 1." : `, ${higher} on step 2 or higher.`} A loss moves each
-          one up a step.
+          <span className="td-tone good">Win {money(ifWin)}</span> ·{" "}
+          <span className="td-tone bad">Lose {money(-riding)}</span>
         </small>
       </div>
-      <div className="pk-total">
-        <span className="td-label">USERS&apos; MONEY, TRACKED</span>
-        <b className="tk-big">{naira(balance)}</b>
-        <small className="td-note">
-          from {naira(invested)} put in ·{" "}
-          <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
-            {money(change)} ({pct(invested > 0 ? (change / invested) * 100 : 0)})
-          </span>
-        </small>
-      </div>
-      <div className="pk-total">
-        <span className="td-label">LAST RESULT FOR EVERY TRACKER</span>
-        {last ? (
+
+      <div className={`pk-total${atRisk.length ? " tk-warn" : ""}`}>
+        <span className="td-label">SAFETY</span>
+        {atRisk.length ? (
           <>
-            <b
-              className={`tk-big td-tone ${lastResult === "Won" ? "good" : lastResult === "Lost" ? "bad" : "mute"}`}
-            >
-              {lastResult} · {dayOfDate(last.pick_date).replace(/^\w+ /, "")}
+            <b className="tk-big td-tone warn">
+              {atRisk.length} near {atRisk.length === 1 ? "its" : "their"} limit
             </b>
             <small className="td-note">
-              {last.away_team} @ {last.home_team}, {last.selection} {last.line} @{" "}
-              {Number(last.odds).toFixed(2)}
+              <b className="tk-risk-name">{atRisk[0].t.name}</b> could stop after {atRisk[0].left}{" "}
+              more {atRisk[0].left === 1 ? "loss" : "losses"}
+              {atRisk.length > 1 ? ` (and ${atRisk.length - 1} more)` : ""}
             </small>
           </>
         ) : (
-          <small className="td-note">No settled Daily Pick yet.</small>
+          <>
+            <b className="tk-big td-tone good">
+              {running.length ? `All ${running.length} safe` : "None running"}
+            </b>
+            <small className="td-note">
+              {running.length ? safeText.replace("Every one can take", "Each can take") : ""}
+              {paused ? ` · ${paused} paused` : ""}
+              {stopped ? ` · ${stopped} stopped` : ""}
+            </small>
+          </>
         )}
+      </div>
+
+      <div className="pk-total">
+        <span className="td-label">USERS&apos; MONEY</span>
+        <b className="tk-big">{naira(balance)}</b>
+        <small className="td-note">
+          <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
+            {money(change)} ({pct(invested > 0 ? (change / invested) * 100 : 0)})
+          </span>{" "}
+          from {naira(invested)}
+        </small>
       </div>
     </SwipeRow>
   );

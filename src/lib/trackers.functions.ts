@@ -44,17 +44,7 @@ async function makersOf(db: SupabaseClient, ids: (string | null)[]) {
   return Object.fromEntries(found) as Record<string, string>;
 }
 
-export type LastResult = {
-  pick_date: string;
-  status: string;
-  home_team: string;
-  away_team: string;
-  selection: string;
-  line: number;
-  odds: number;
-};
-
-/** Every tracker, its owner's name, and the last settled Daily Pick. Any signed-in staff member. */
+/** Every tracker, its owner's name and maker, and the odds of the next pick. Any signed-in staff member. */
 export const getTrackersOverview = createServerFn({ method: "GET" }).handler(async () => {
   const { verifyAdminStaff } = await import("./admin-staff.server");
   await verifyAdminStaff(getRequest().headers.get("authorization"));
@@ -75,20 +65,34 @@ export const getTrackersOverview = createServerFn({ method: "GET" }).handler(asy
   const owners: Record<string, string> = {};
   for (const p of profiles ?? []) owners[p.id] = p.display_name || p.username || "A customer";
 
-  const { data: last } = await db
-    .from("daily_picks")
-    .select("pick_date, status, home_team, away_team, selection, line, odds")
-    .neq("status", "pending")
-    .order("pick_date", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // The next pick: today's Daily Pick once it's made and not started yet. Otherwise the usual
+  // winning odds stand in for it.
+  const [{ data: upcoming }, { data: wins }] = await Promise.all([
+    db
+      .from("daily_picks")
+      .select("odds, commence_time")
+      .eq("status", "pending")
+      .gt("commence_time", new Date().toISOString())
+      .order("commence_time", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    db.from("daily_picks").select("odds").eq("status", "won"),
+  ]);
+  const winOdds = (wins ?? []).map((p) => Number(p.odds)).filter((o) => o > 1);
+  const usualOdds = winOdds.length ? winOdds.reduce((sum, o) => sum + o, 0) / winOdds.length : 2;
 
   const makers = await makersOf(
     db,
     list.map((t) => t.created_by),
   );
 
-  return { trackers: list, owners, makers, last: (last as LastResult | null) ?? null };
+  return {
+    trackers: list,
+    owners,
+    makers,
+    nextOdds: upcoming ? Number(upcoming.odds) : null,
+    usualOdds,
+  };
 });
 
 export type TrackerBet = {

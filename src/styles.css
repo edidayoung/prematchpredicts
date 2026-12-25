@@ -852,3 +852,8 @@
 }
 .tkp-state.paused { background: rgba(168,199,217,.12); color: #a8c7d9; }
 .td-tone.tk-paused { color: #a8c7d9; }
+
+/* Edidangle top cards */
+.pk-total { position: relative; overflow: hidden; }
+.tk-warn::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #eab545; box-shadow: 0 0 14px rgba(234,181,69,.5); }
+.tk-risk-name { font-weight: 600; color: #eef2ef; }

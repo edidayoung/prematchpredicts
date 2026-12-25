@@ -170,15 +170,7 @@ function TrackerPage() {
               </SwipeRow>
             </div>
           )}
-          {t.user_id ? (
-            <div className="pk-detail">
-              <span className="td-label">MONEY & SETTINGS</span>
-              <p className="td-sub">
-                This is a customer's tracker: they deposit, withdraw and switch compounding from
-                their own dashboard.
-              </p>
-            </div>
-          ) : (
+          {!t.user_id && (
             <div className="tkp-not-phone">
               <CompoundingCard t={t} onChanged={changed} />
             </div>
@@ -221,6 +213,15 @@ function TrackerPage() {
               </div>
             </div>
           </div>
+          {t.user_id && (
+            <div className="pk-detail">
+              <span className="td-label">MONEY & SETTINGS</span>
+              <p className="td-sub">
+                This is a customer's tracker: they deposit, withdraw and switch compounding from
+                their own dashboard.
+              </p>
+            </div>
+          )}
           {!t.user_id && (
             <div className="tkp-not-phone">
               <MoneyCard t={t} onChanged={changed} />
