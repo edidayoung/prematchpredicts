@@ -1,11 +1,20 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { getSessionTimeRemaining, isAuthenticated, logout, SESSION_DURATION } from "@/lib/auth";
+import { PageLoader } from "@/components/ui/page-loader";
 import { updateHeartbeat, cleanupSession } from "@/lib/session-tracker";
+import { requireAdmin, signOutStaff } from "@/lib/staff-auth";
 
 export const Route = createFileRoute("/dashboard")({
+  // The staff session lives in this browser, so the check runs here, before any page loads its data.
+  ssr: false,
+  beforeLoad: async ({ context, location }) => ({
+    me: await requireAdmin(context.queryClient, location.href),
+  }),
+  pendingComponent: () => <PageLoader />,
   component: DashboardLayout,
 });
+
+const ROLE_LABEL = { super_admin: "Super admin", admin: "Admin" } as const;
 
 const ICON = {
   today: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2",
@@ -15,7 +24,6 @@ const ICON = {
   system: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   menu: "M4 7h16M4 12h16M4 17h10",
-  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
 };
 
 function Icon({ d, size = 17 }: { d: string; size?: number }) {
@@ -82,17 +90,12 @@ function isOn(section: Section, path: string) {
   return section.match.some((m) => path.startsWith(m));
 }
 
-function timeLeft(ms: number | null) {
-  const mins = Math.max(0, Math.ceil((ms ?? 0) / 60000));
-  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
-}
-
 function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const path = location.pathname;
+  const { me, queryClient } = Route.useRouteContext();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [left, setLeft] = useState<number | null>(null);
 
   // Heartbeat: Update session every 30 seconds
   useEffect(() => {
@@ -111,23 +114,6 @@ function DashboardLayout() {
     };
   }, []);
 
-  // Session time left, for the sidebar card and the phone top bar
-  useEffect(() => {
-    const tick = () => setLeft(getSessionTimeRemaining());
-    tick();
-    const interval = setInterval(tick, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Check auth IMMEDIATELY before any rendering
-  const authenticated = isAuthenticated();
-
-  useEffect(() => {
-    if (!authenticated) {
-      navigate({ to: "/login" });
-    }
-  }, [authenticated, navigate]);
-
   // The More sheet closes on a new page, and when the screen grows to desktop width
   useEffect(() => {
     setMoreOpen(false);
@@ -140,31 +126,26 @@ function DashboardLayout() {
     return () => wide.removeEventListener("change", onChange);
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate({ to: "/login" });
+  const handleSignOut = async () => {
+    await signOutStaff(queryClient);
+    navigate({ to: "/login", search: {}, replace: true });
   };
-
-  // Show nothing while redirecting to login
-  if (!authenticated) {
-    return null;
-  }
 
   const performance = SECTIONS[2];
   const onPerformance = isOn(performance, path);
-  const share = left === null ? 1 : left / SESSION_DURATION;
+  const roleBadge = <span className={`cr-role ${me.role}`}>{ROLE_LABEL[me.role]}</span>;
 
-  const sessionCard = (
+  const accountCard = (
     <div className="cr-session">
-      <div className="cr-session-row">
-        <span>Admin session</span>
-        <b>{timeLeft(left)} left</b>
+      <div className="cr-account">
+        <span className="cr-email" title={me.email}>
+          {me.email}
+        </span>
+        {roleBadge}
       </div>
-      <div className="cr-meter">
-        <i style={{ width: `${Math.round(share * 100)}%` }} />
-      </div>
-      <button type="button" className="cr-ghost" onClick={handleLogout}>
-        Lock now
+      <span className="cr-note">Signed in with 2-step</span>
+      <button type="button" className="cr-ghost" onClick={handleSignOut}>
+        Sign out
       </button>
     </div>
   );
@@ -205,7 +186,7 @@ function DashboardLayout() {
             );
           })}
         </nav>
-        {sessionCard}
+        {accountCard}
       </aside>
 
       <main className="cr-main">
@@ -221,10 +202,7 @@ function DashboardLayout() {
           <Link to="/dashboard" className="cr-logo" aria-label="PrematchPredicts, Today">
             <img src="/Logo.png" alt="PrematchPredicts" />
           </Link>
-          <span className="cr-chip" aria-label={`Session: ${timeLeft(left)} left`}>
-            <Icon d={ICON.lock} size={12} />
-            {timeLeft(left)}
-          </span>
+          {roleBadge}
         </header>
 
         {onPerformance && performance.sub && (
@@ -295,7 +273,7 @@ function DashboardLayout() {
                 </Link>
               );
             })}
-            {sessionCard}
+            {accountCard}
           </div>
         </div>
       )}

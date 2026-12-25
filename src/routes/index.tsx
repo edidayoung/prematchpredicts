@@ -1,14 +1,11 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { isAuthenticated } from "@/lib/auth";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { supabase } from "@/integrations/supabase/client";
 
+// The dashboard if someone is signed in (it checks their role and 2-step), otherwise the sign-in page.
 export const Route = createFileRoute("/")({
-  component: IndexPage,
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getSession();
+    throw redirect({ to: data.session ? "/dashboard" : "/login" });
+  },
 });
-
-function IndexPage() {
-  // Redirect to dashboard if authenticated, otherwise to login
-  if (isAuthenticated()) {
-    return <Navigate to="/dashboard" />;
-  }
-  return <Navigate to="/login" />;
-}
