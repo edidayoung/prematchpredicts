@@ -1,0 +1,41 @@
+/** Shapes and wording shared by the Today and Picks pages. */
+
+export type SlatePick = {
+  id: string;
+  slate_id: string;
+  home_team: string;
+  away_team: string;
+  league: string;
+  kickoff: string;
+  market: string;
+  selection: string;
+  odds: number;
+  status: string;
+  reason?: string | null;
+  confidence?: number | null;
+  bookmaker_count?: number | null;
+};
+
+export type Slate = {
+  id: string;
+  slate_date: string;
+  total_odds: number;
+  status: string;
+  profit?: number | null;
+  api_called?: boolean | null;
+};
+
+/** A Support or Combo slip: the day's slate and its legs. */
+export type SlateDay = { slate: Slate; picks: SlatePick[] };
+
+/** "+₦1,322" / "−₦100" */
+export const money = (n: number) =>
+  `${n < 0 ? "−" : "+"}₦${Math.abs(Math.round(n)).toLocaleString("en-NG")}`;
+
+export const RESULT: Record<string, { label: string; tone: string }> = {
+  won: { label: "Won", tone: "good" },
+  lost: { label: "Lost", tone: "bad" },
+  push: { label: "Push", tone: "mute" },
+  void: { label: "Void", tone: "mute" },
+  pending: { label: "Waiting to settle", tone: "warn" },
+};

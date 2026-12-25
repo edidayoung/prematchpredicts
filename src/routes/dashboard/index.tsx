@@ -10,6 +10,7 @@ import {
 } from "@/lib/combo-pick.functions";
 import { getLatestRun, type GenerationRun } from "@/lib/generation-runs.functions";
 import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
+import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
 import { staffFetch } from "@/lib/staff-fetch";
 import {
   getPendingSupportPickSlates,
@@ -18,29 +19,6 @@ import {
 } from "@/lib/support-pick.functions";
 import { clockWAT, countdown, dayOfDate, dayWAT, todayWAT, yesterdayWAT } from "@/lib/wat-time";
 
-type SlatePick = {
-  id: string;
-  slate_id: string;
-  home_team: string;
-  away_team: string;
-  league: string;
-  kickoff: string;
-  market: string;
-  selection: string;
-  odds: number;
-  status: string;
-  reason?: string | null;
-  confidence?: number | null;
-  bookmaker_count?: number | null;
-};
-type Slate = {
-  id: string;
-  slate_date: string;
-  total_odds: number;
-  status: string;
-  api_called?: boolean | null;
-};
-type SlateDay = { slate: Slate; picks: SlatePick[] };
 type Credits = { remaining: number | null; used: number | null };
 type Outcome = { ok: boolean; message: string; lines: string[]; credits: Credits };
 
@@ -95,16 +73,6 @@ export const Route = createFileRoute("/dashboard/")({
   pendingComponent: () => <PageLoader fullScreen={false} />,
   component: TodayPage,
 });
-
-const money = (n: number) =>
-  `${n < 0 ? "−" : "+"}₦${Math.abs(Math.round(n)).toLocaleString("en-NG")}`;
-const RESULT: Record<string, { label: string; tone: string }> = {
-  won: { label: "Won", tone: "good" },
-  lost: { label: "Lost", tone: "bad" },
-  push: { label: "Push", tone: "mute" },
-  void: { label: "Void", tone: "mute" },
-  pending: { label: "Waiting to settle", tone: "warn" },
-};
 
 /** Ticks every 30 seconds, for the header clock and the countdowns. */
 function useNow() {

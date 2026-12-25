@@ -57,9 +57,9 @@ const SECTIONS: Section[] = [
   { label: "Today", to: "/dashboard", icon: ICON.today, match: [] },
   {
     label: "Picks",
-    to: "/dashboard/predictions",
+    to: "/dashboard/picks",
     icon: ICON.picks,
-    match: ["/dashboard/predictions", "/dashboard/support-pick"],
+    match: ["/dashboard/picks", "/dashboard/predictions", "/dashboard/support-pick"],
   },
   {
     label: "Performance",
