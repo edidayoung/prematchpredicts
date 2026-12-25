@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 
 export type Pick = {
   id: string;
@@ -212,6 +213,9 @@ export const settlePick = createServerFn({ method: "POST" })
     return data as { pickId: string; status: string };
   })
   .handler(async ({ data }) => {
+    // Super admins only, signed in with 2-step
+    const { requireSuperAdmin } = await import("./admin-staff.server");
+    await requireSuperAdmin(getRequest().headers.get("authorization"));
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     
     const { data: pick, error: fetchError } = await supabaseAdmin

@@ -4,6 +4,7 @@
  */
 
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchTodaysComboPickGames, buildComboPick } from "./combo-pick.server";
 
@@ -196,6 +197,10 @@ export const getComboPickHistory = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const forceRefreshComboPick = createServerFn({ method: "POST" }).handler(async () => {
+  // Super admins only, signed in with 2-step
+  const { requireSuperAdmin } = await import("./admin-staff.server");
+  await requireSuperAdmin(getRequest().headers.get("authorization"));
+
   const date = todayWAT();
 
   console.log(`[FORCE_REFRESH_COMBO_PICK] Checking slate for ${date}...`);

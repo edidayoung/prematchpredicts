@@ -4,6 +4,7 @@
  */
 
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchTodaysSupportPickOdds, buildTwoOddsCombo } from "./support-pick.server";
 
@@ -191,6 +192,10 @@ export const getSupportPickHistory = createServerFn({ method: "GET" }).handler(a
 });
 
 export const forceRefreshSupportPick = createServerFn({ method: "POST" }).handler(async () => {
+  // Super admins only, signed in with 2-step
+  const { requireSuperAdmin } = await import("./admin-staff.server");
+  await requireSuperAdmin(getRequest().headers.get("authorization"));
+
   const date = todayWAT();
 
   console.log(`[FORCE_REFRESH_SUPPORT_PICK] Checking slate for ${date}...`);

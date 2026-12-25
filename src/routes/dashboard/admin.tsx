@@ -51,6 +51,9 @@ export const Route = createFileRoute("/dashboard/admin")({
 
 function AdminPage() {
   const { board, edidangleTrackers, pendingSupportPickSlates, pendingComboPickSlates } = Route.useLoaderData() as any;
+  // Generating, settling and deleting are only shown to Super admins (the server checks it too)
+  const { me } = Route.useRouteContext();
+  const isSuperAdmin = me.role === "super_admin";
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   
@@ -284,7 +287,9 @@ function AdminPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">Admin Panel</h1>
             <p className="text-sm text-muted-foreground">
-              Manage predictions, settle games, and track performance
+              {isSuperAdmin
+                ? "Manage predictions, settle games, and track performance"
+                : "Who is using the admin right now"}
             </p>
           </div>
         </div>
@@ -310,6 +315,8 @@ function AdminPage() {
         </div>
       </section>
 
+      {isSuperAdmin && (
+      <>
       {/* TODAY'S DAILY PICK: only made from here */}
       <GeneratePick today={board?.today ?? null} />
 
@@ -944,6 +951,8 @@ function AdminPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </>
+      )}
     </div>
   );
 }

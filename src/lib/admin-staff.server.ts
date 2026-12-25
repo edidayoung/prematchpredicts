@@ -60,3 +60,10 @@ export function requireTwoStep(staff: AdminStaff): AdminStaff {
   if (staff.aal !== "aal2") throw new Error(AUTH_ERRORS.needsTwoStep);
   return staff;
 }
+
+/** Stop here unless this is a Super admin who finished 2-step. For actions that change picks. */
+export async function requireSuperAdmin(authorization: string | null): Promise<AdminStaff> {
+  const staff = requireTwoStep(await verifyAdminStaff(authorization));
+  if (staff.role !== "super_admin") throw new Error(AUTH_ERRORS.forbidden);
+  return staff;
+}
