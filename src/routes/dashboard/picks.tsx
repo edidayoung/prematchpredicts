@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { DailySettle, SlateSettle } from "@/components/site/settle-controls";
+import { DailyFix, DailySettle, SlateSettle } from "@/components/site/settle-controls";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getComboPickHistory } from "@/lib/combo-pick.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
@@ -599,6 +599,13 @@ function Detail({
   onSaved: (text: string) => Promise<void>;
 }) {
   const res = resultOf(row.status);
+  const [fixing, setFixing] = useState(false);
+  // A different pick was opened: close the change panel
+  useEffect(() => setFixing(false), [row.key]);
+  const canFixSlip =
+    canSettle && row.status !== "pending" && row.day !== null && row.model !== "daily";
+  const canFixDaily =
+    canSettle && row.status !== "pending" && row.model === "daily" && row.dailyPick !== null;
   return (
     <div className={`pk-detail ${res.tone}`}>
       <div className="td-model-head">
@@ -692,6 +699,30 @@ function Detail({
             Settled as <b className={`td-tone ${res.tone}`}>{res.label}</b> · {profitText(row)} on
             ₦100
           </span>
+          {(canFixSlip || canFixDaily) && (
+            <button
+              type="button"
+              className="td-link"
+              aria-expanded={fixing}
+              onClick={() => setFixing((open) => !open)}
+            >
+              {fixing
+                ? "Keep it as it is"
+                : `Settled by mistake? Change ${canFixDaily ? "result" : "it"}`}
+            </button>
+          )}
+        </div>
+      )}
+      {fixing && canFixDaily && row.dailyPick && (
+        <div className="pk-settle">
+          <span className="pk-settle-title">Change the result</span>
+          <DailyFix key={row.key} pick={row.dailyPick} onSaved={onSaved} />
+        </div>
+      )}
+      {fixing && canFixSlip && row.day && row.model !== "daily" && (
+        <div className="pk-settle">
+          <span className="pk-settle-title">Change the result</span>
+          <SlateSettle key={row.key} kind={row.model} day={row.day} onSaved={onSaved} fix />
         </div>
       )}
     </div>

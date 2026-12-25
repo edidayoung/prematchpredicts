@@ -114,9 +114,24 @@ function DashboardLayout() {
     };
   }, []);
 
+  // The More sheet glides down before it goes (straight away if motion is reduced)
+  const [moreLeaving, setMoreLeaving] = useState(false);
+  const closeMore = () => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setMoreOpen(false);
+      return;
+    }
+    setMoreLeaving(true);
+    setTimeout(() => {
+      setMoreOpen(false);
+      setMoreLeaving(false);
+    }, 220);
+  };
+
   // The More sheet closes on a new page, and when the screen grows to desktop width
   useEffect(() => {
-    setMoreOpen(false);
+    if (moreOpen) closeMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
   useEffect(() => {
@@ -138,6 +153,8 @@ function DashboardLayout() {
     }
   };
 
+  const moreActive = moreOpen || MORE.some((s) => isOn(s, path));
+  const tabIndex = moreActive ? PHONE_TABS.length : PHONE_TABS.findIndex((s) => isOn(s, path));
   const performance = SECTIONS[2];
   const onPerformance = isOn(performance, path);
   const roleBadge = <span className={`cr-role ${me.role}`}>{ROLE_LABEL[me.role]}</span>;
@@ -223,6 +240,15 @@ function DashboardLayout() {
         </div>
 
         <nav aria-label="Admin" className="cr-tabs">
+          {/* One light that glides to the active tab instead of jumping */}
+          <span
+            className="cr-tab-glow"
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${Math.max(0, tabIndex) * 100}%)`,
+              opacity: tabIndex < 0 ? 0 : 1,
+            }}
+          />
           {PHONE_TABS.map((s) => {
             const on = isOn(s, path);
             return (
@@ -239,7 +265,7 @@ function DashboardLayout() {
           })}
           <button
             type="button"
-            className={moreOpen || MORE.some((s) => isOn(s, path)) ? "cr-tab on" : "cr-tab"}
+            className={moreActive ? "cr-tab on" : "cr-tab"}
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen(true)}
           >
@@ -250,12 +276,12 @@ function DashboardLayout() {
       </main>
 
       {moreOpen && (
-        <div className="cr-sheet">
+        <div className={moreLeaving ? "cr-sheet out" : "cr-sheet"}>
           <button
             type="button"
             className="cr-sheet-shade"
             aria-label="Close menu"
-            onClick={() => setMoreOpen(false)}
+            onClick={closeMore}
           />
           <div className="cr-sheet-body" role="dialog" aria-label="More">
             <span className="cr-sheet-grip" />
