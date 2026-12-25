@@ -713,17 +713,25 @@ function needsYou(
 }
 
 const KIND_NAME = { support: "Support", combo: "Combo" } as const;
+const NOTICE_MS = 10000;
 const failed = "It didn't save. Try again.";
 
 /** Finished picks waiting for a result. Super admins settle them right here. */
 function NeedsYou({ items, canSettle }: { items: QueueItem[]; canSettle: boolean }) {
   const router = useRouter();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+
+  // The note fades out on its own after 10 seconds
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [open, setOpen] = useState<string | null>(null);
 
   // A settled pick drops out of the list, so a short note says what was saved
   async function saved(text: string) {
-    setNotice(text);
+    setNotice({ text, id: Date.now() });
     setOpen(null);
     await router.invalidate();
   }
@@ -735,8 +743,8 @@ function NeedsYou({ items, canSettle }: { items: QueueItem[]; canSettle: boolean
         {items.length > 0 && <span className="td-count">{items.length}</span>}
       </div>
       {notice && (
-        <p className="td-saved" role="status">
-          {notice}
+        <p key={notice.id} className="td-saved" role="status">
+          {notice.text}
         </p>
       )}
       {items.length === 0 ? (
