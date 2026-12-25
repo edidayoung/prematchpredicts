@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { staffFetch } from "@/lib/staff-fetch";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/trackers.functions";
 import { dayOfDate, dayWAT } from "@/lib/wat-time";
 import { projectTracker, type PastPick } from "@/lib/tracker-sim";
+import { deleteTestTracker, setTrackerPaused } from "@/lib/tracker-actions.functions";
 
 export const Route = createFileRoute("/dashboard/trackers_/$trackerId")({
   loader: ({ params }) => getTrackerDetail({ data: { trackerId: params.trackerId } }),
@@ -80,7 +81,11 @@ function pointsOf(start: { at: string; amount: number }, bets: TrackerBet[], mov
 }
 
 function TrackerPage() {
-  const { tracker: t, owner, bets, moves, history } = Route.useLoaderData();
+  const { tracker: t, owner, maker, bets, moves, history } = Route.useLoaderData();
+  const { me } = Route.useRouteContext();
+  // Super admins manage any test tracker; Admins only the ones they made
+  const canManage = !t.user_id && (me.role === "super_admin" || t.created_by === me.userId);
+  const madeBy = t.user_id ? null : t.created_by === me.userId ? "you" : maker;
   const change = t.current_bankroll - putIn(t);
   const firstMove = moves[0];
   // The very first balance: before any bet or deposit
@@ -130,7 +135,8 @@ function TrackerPage() {
           <p>
             {isTurtle(t) ? "Turtle · flat 5%" : `Normal · ${stepCount(t)} steps`} · started{" "}
             {dayOfDate(t.created_at.slice(0, 10))} with {naira(t.starting_bankroll)}
-            {t.is_active ? "" : " · stopped"}
+            {madeBy ? ` · made by ${madeBy}` : ""}
+            {t.paused_at ? " · paused" : t.is_active ? "" : " · stopped"}
           </p>
         </div>
       </header>
@@ -220,6 +226,7 @@ function TrackerPage() {
               <MoneyCard t={t} onChanged={changed} />
             </div>
           )}
+          {canManage && <ManageCard t={t} onChanged={changed} />}
           <Ladder t={t} />
         </aside>
       </div>
@@ -890,6 +897,107 @@ function ProjectionCard({ t, history }: { t: TrackerRow; history: PastPick[] }) 
           <small>chance it stops (a stake it can't cover)</small>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Pause (skips Daily Picks until resumed) or delete a test tracker. Shown to Super admins on any
+ * test tracker and to Admins on the ones they made. Deleting asks for a second tap.
+ */
+function ManageCard({
+  t,
+  onChanged,
+}: {
+  t: TrackerRow;
+  onChanged: (text: string) => Promise<void>;
+}) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState<"pause" | "delete" | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const stopped = !t.is_active && !t.paused_at;
+
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+
+  const failed = (err: unknown) =>
+    err instanceof Error && err.message !== "auth:forbidden"
+      ? err.message
+      : "This isn't available on your account.";
+
+  async function pause() {
+    if (busy) return;
+    setBusy("pause");
+    setProblem(null);
+    try {
+      await setTrackerPaused({ data: { trackerId: t.id, paused: !t.paused_at } });
+      setBusy(null);
+      await onChanged(
+        t.paused_at
+          ? `"${t.name}" is running again.`
+          : `"${t.name}" is paused: it skips Daily Picks until you resume it.`,
+      );
+    } catch (err) {
+      setProblem(failed(err));
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    if (busy) return;
+    if (!armed) {
+      setArmed(true);
+      setProblem(null);
+      return;
+    }
+    setBusy("delete");
+    try {
+      await deleteTestTracker({ data: { trackerId: t.id } });
+      navigate({ to: "/dashboard/trackers" });
+    } catch (err) {
+      setProblem(failed(err));
+      setBusy(null);
+      setArmed(false);
+    }
+  }
+
+  return (
+    <div className="pk-detail">
+      <div className="td-pair">
+        <span className="td-label">MANAGE</span>
+        <span className={`tkp-state${t.paused_at ? " paused" : t.is_active ? " on" : ""}`}>
+          {t.paused_at ? "Paused" : t.is_active ? "Running" : "Stopped"}
+        </span>
+      </div>
+      <p className="td-sub">
+        {t.paused_at
+          ? `Paused since ${dayWAT(t.paused_at)}. It skips Daily Picks until it's resumed.`
+          : stopped
+            ? "It stopped because its next stake was more than its balance."
+            : "Pausing skips Daily Picks until you resume it. Nothing is lost."}
+      </p>
+      <div className="td-ask-row">
+        {!stopped && (
+          <button type="button" className="td-choice" onClick={pause} disabled={busy !== null}>
+            {busy === "pause" ? <Loader2 size={13} className="animate-spin" /> : null}
+            {t.paused_at ? "Resume" : "Pause"}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`td-choice bad${armed ? " armed" : ""}`}
+          onClick={remove}
+          disabled={busy !== null}
+        >
+          {busy === "delete" ? <Loader2 size={13} className="animate-spin" /> : null}
+          {armed ? "Confirm: delete it and its history" : "Delete tracker"}
+        </button>
+      </div>
+      {problem && <small className="td-problem">{problem}</small>}
     </div>
   );
 }

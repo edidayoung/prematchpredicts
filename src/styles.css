@@ -850,3 +850,5 @@
   .tkp-swipe::-webkit-scrollbar { display: none; }
   .tkp-swipe > * { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; }
 }
+.tkp-state.paused { background: rgba(168,199,217,.12); color: #a8c7d9; }
+.td-tone.tk-paused { color: #a8c7d9; }

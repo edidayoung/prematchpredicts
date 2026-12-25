@@ -7,7 +7,9 @@ import { createClient as createStaffClient } from "@supabase/supabase-js";
  * as a bearer token. Kept here rather than imported, as a shared import at the top of these routes
  * crashes them on Vercel.
  */
-async function adminRoleOf(authorization: string | undefined): Promise<"super_admin" | "admin" | null> {
+async function adminStaffOf(
+  authorization: string | undefined,
+): Promise<{ role: "super_admin" | "admin"; id: string } | null> {
   const token = authorization?.match(/^Bearer (.+)$/i)?.[1];
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -23,7 +25,9 @@ async function adminRoleOf(authorization: string | undefined): Promise<"super_ad
       .eq("user_id", claims.sub)
       .maybeSingle();
     if (row?.status !== "active" && row?.status !== "invited") return null;
-    return row.admin_role === "super_admin" || row.admin_role === "admin" ? row.admin_role : null;
+    return row.admin_role === "super_admin" || row.admin_role === "admin"
+      ? { role: row.admin_role, id: claims.sub }
+      : null;
   } catch {
     return null;
   }
@@ -39,7 +43,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Signed-in staff only. Deleting a tracker is for Super admins until trackers record who made them.
-  const role = await adminRoleOf(req.headers.authorization);
+  const staff = await adminStaffOf(req.headers.authorization);
+  const role = staff?.role ?? null;
   if (!role) {
     return res.status(401).json({ error: "Sign in to the admin first." });
   }
@@ -139,6 +144,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           max_level: selectedMaxLevel,
           mode: selectedMode,
           is_active: true,
+          created_by: staff?.id ?? null, // who made this test tracker
         })
         .select()
         .single();

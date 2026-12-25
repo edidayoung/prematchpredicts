@@ -57,7 +57,14 @@ export const Route = createFileRoute("/dashboard/trackers")({
 });
 
 function TrackersPage() {
-  const { trackers, owners, last } = Route.useLoaderData();
+  const { trackers, owners, makers, last } = Route.useLoaderData();
+  const { me } = Route.useRouteContext();
+  const makerOf = (t: TrackerRow) =>
+    t.user_id || !t.created_by
+      ? null
+      : t.created_by === me.userId
+        ? "you"
+        : (makers[t.created_by] ?? null);
   const [whose, setWhose] = useState<Whose>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -239,7 +246,9 @@ function TrackersPage() {
                           {t.is_active ? (
                             naira(nextStake(t))
                           ) : (
-                            <span className="td-tone mute">Stopped</span>
+                            <span className={`td-tone ${t.paused_at ? "tk-paused" : "mute"}`}>
+                              {t.paused_at ? "Paused" : "Stopped"}
+                            </span>
                           )}
                         </td>
                         <td className="pk-num">{naira(t.current_bankroll)}</td>
@@ -297,7 +306,7 @@ function TrackersPage() {
 
         {active && (
           <aside className="pk-side" aria-label="Selected tracker">
-            <Detail t={active} owner={ownerOf(active)} />
+            <Detail t={active} owner={ownerOf(active)} maker={makerOf(active)} />
           </aside>
         )}
       </div>
@@ -307,7 +316,7 @@ function TrackersPage() {
           <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
           <div className="pk-sheet-body" role="dialog" aria-label={active.name}>
             <span className="pk-grip" />
-            <Detail t={active} owner={ownerOf(active)} />
+            <Detail t={active} owner={ownerOf(active)} maker={makerOf(active)} />
           </div>
         </div>
       )}
@@ -368,7 +377,15 @@ function Totals({ users, last }: { users: TrackerRow[]; last: LastResult | null 
   );
 }
 
-function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
+function Detail({
+  t,
+  owner,
+  maker,
+}: {
+  t: TrackerRow;
+  owner: string | null;
+  maker: string | null;
+}) {
   const change = t.current_bankroll - putIn(t);
   const stake = nextStake(t);
   return (
@@ -378,7 +395,7 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
           {isTurtle(t) ? "TURTLE · FLAT 5%" : `NORMAL · ${steps(t)} STEPS`}
         </span>
         <span className={`td-badge ${t.user_id ? "" : "good"}`}>
-          {t.user_id ? `${owner ?? "A user"}'s tracker` : "Your test tracker"}
+          {t.user_id ? `${owner ?? "A user"}'s tracker` : "Test tracker"}
         </span>
       </div>
       <div className="td-model-main">
@@ -394,7 +411,8 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
         </strong>
         <span className="td-sub">
           Started {dayOfDate(t.created_at.slice(0, 10))} with {naira(t.starting_bankroll)}
-          {t.is_active ? "" : " · stopped"}
+          {maker ? ` · made by ${maker}` : ""}
+          {t.paused_at ? " · paused" : t.is_active ? "" : " · stopped"}
         </span>
       </div>
       <div className="tk-balance">
@@ -423,7 +441,7 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
         <div className="td-pair">
           <span>Next stake</span>
           <span className="td-num">
-            {t.is_active ? naira(stake) : "–"}
+            {t.is_active ? naira(stake) : t.paused_at ? "Paused" : "–"}
             {t.is_active && stake > t.current_bankroll ? " · more than the balance" : ""}
           </span>
         </div>

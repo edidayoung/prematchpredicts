@@ -25,7 +25,24 @@ export type TrackerRow = {
   compounding_enabled_at: string | null;
   is_active: boolean;
   created_at: string;
+  /** The staff member who made a test tracker (null on customers') */
+  created_by: string | null;
+  /** Set while staff have it paused */
+  paused_at: string | null;
 };
+
+/** Staff emails by user id, for "made by". */
+async function makersOf(db: SupabaseClient, ids: (string | null)[]) {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  const found = await Promise.all(
+    unique.map((id) =>
+      db.auth.admin
+        .getUserById(id)
+        .then(({ data }) => [id, data.user?.email ?? "a staff member"] as const),
+    ),
+  );
+  return Object.fromEntries(found) as Record<string, string>;
+}
 
 export type LastResult = {
   pick_date: string;
@@ -66,7 +83,12 @@ export const getTrackersOverview = createServerFn({ method: "GET" }).handler(asy
     .limit(1)
     .maybeSingle();
 
-  return { trackers: list, owners, last: (last as LastResult | null) ?? null };
+  const makers = await makersOf(
+    db,
+    list.map((t) => t.created_by),
+  );
+
+  return { trackers: list, owners, makers, last: (last as LastResult | null) ?? null };
 });
 
 export type TrackerBet = {
@@ -141,9 +163,11 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
       db.from("daily_picks").select("status, odds").neq("status", "pending"),
     ]);
 
+    const makers = await makersOf(db, [tracker.created_by]);
     return {
       tracker: tracker as TrackerRow,
       owner: owner as string | null,
+      maker: tracker.created_by ? (makers[tracker.created_by] ?? null) : null,
       bets: (bets ?? []) as unknown as TrackerBet[],
       moves: (moves ?? []) as TrackerMove[],
       history: ((history ?? []) as { status: string; odds: number }[]).map((p) => ({
