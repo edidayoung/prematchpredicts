@@ -700,3 +700,21 @@
   .sw-dots button.on { width: 18px; background: #00c734; }
 }
 @media (prefers-reduced-motion: reduce) { .sw-dots button { transition: none; } }
+
+/* Edidangle: new test tracker */
+.tk-new-btn { flex: none; gap: 7px; height: 38px; }
+.tk-new { display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid #1f2a24; border-radius: 3px; background: #0c100e; animation: pk-reveal .3s cubic-bezier(.22, 1, .36, 1) both; }
+.tk-new-head { display: flex; flex-direction: column; gap: 4px; }
+.tk-new-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.tk-new-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end; }
+.tk-field { display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: #a1aaa4; }
+.tk-field input { height: 40px; width: 100%; box-sizing: border-box; padding: 0 12px; border: 1px solid #242d28; border-radius: 6px; background: #080b0a; color: #eef2ef; font: inherit; font-size: 14px; outline: none; transition: border-color .15s; }
+.tk-field input:focus { border-color: rgba(0,199,52,.6); }
+.tk-money { position: relative; display: block; }
+.tk-money b { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 500; color: #7f8882; pointer-events: none; }
+.tk-money input { padding-left: 28px; font-family: var(--font-mono); }
+.tk-field .pk-tabs { align-self: flex-start; }
+.tk-new-sum { margin: 0; font-size: 13px; line-height: 1.5; color: #a1aaa4; }
+.tk-new-sum.short { color: #eab545; }
+@media (max-width: 760px) { .tk-new-btn { width: 100%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .tk-new { animation: none; } }

@@ -1,8 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
+import { staffFetch } from "@/lib/staff-fetch";
 import { getTrackersOverview, type LastResult, type TrackerRow } from "@/lib/trackers.functions";
 import { dayOfDate } from "@/lib/wat-time";
 
@@ -51,6 +53,23 @@ function TrackersPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+  const router = useRouter();
+
+  // The note fades after 10 seconds
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function created(name: string) {
+    setCreating(false);
+    setWhose("yours");
+    setNotice({ text: `"${name}" is tracking from the next Daily Pick.`, id: Date.now() });
+    await router.invalidate();
+  }
 
   const users = trackers.filter((t) => t.user_id);
   const yours = trackers.filter((t) => !t.user_id);
@@ -98,7 +117,23 @@ function TrackersPage() {
           <h1>Edidangle</h1>
           <p>Every tracker following the Daily Pick, and what the next pick puts on the line.</p>
         </div>
+        <button
+          type="button"
+          className="td-choice good tk-new-btn"
+          aria-expanded={creating}
+          onClick={() => setCreating((open) => !open)}
+        >
+          <Plus size={15} />
+          New test tracker
+        </button>
       </header>
+
+      {creating && <NewTracker onCancel={() => setCreating(false)} onCreated={created} />}
+      {notice && (
+        <p key={notice.id} className="td-saved" role="status">
+          {notice.text}
+        </p>
+      )}
 
       <Totals users={users} last={last} />
 
@@ -423,5 +458,157 @@ function Detail({ t, owner }: { t: TrackerRow; owner: string | null }) {
         </Link>
       </div>
     </div>
+  );
+}
+
+/* Making a test tracker. The minimums are the ones the server checks: ₦100 x the sum of the steps. */
+const LADDER: Record<"normal" | "turtle", Record<number, number[]>> = {
+  normal: STEP_MULTIPLIERS,
+  turtle: { 8: [1, 1.5, 2.5, 4, 6, 9, 13, 18] },
+};
+const minimumFor = (mode: "normal" | "turtle", levels: number) =>
+  LADDER[mode][levels].reduce((sum, m) => sum + m, 0) * 100;
+
+function NewTracker({
+  onCancel,
+  onCreated,
+}: {
+  onCancel: () => void;
+  onCreated: (name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [mode, setMode] = useState<"normal" | "turtle">("normal");
+  const [levels, setLevels] = useState(6);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const maxLevel = mode === "turtle" ? 8 : levels;
+  const minimum = minimumFor(mode, maxLevel);
+  const bankroll = Number(amount) || 0;
+  const ladder = LADDER[mode][maxLevel];
+  const base = bankroll > 0 ? Math.round(bankroll / ladder.reduce((sum, m) => sum + m, 0)) : 0;
+  const ready = name.trim().length > 0 && bankroll >= minimum && !busy;
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await staffFetch("/api/edidangle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          name: name.trim(),
+          startingBankroll: bankroll,
+          maxLevel,
+          mode,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.error)
+        throw new Error(result.error || "It wasn't created. Try again.");
+      await onCreated(name.trim());
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "It wasn't created. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="tk-new" onSubmit={create}>
+      <div className="tk-new-head">
+        <h2>New test tracker</h2>
+        <small className="td-note">
+          It follows every Daily Pick from the next one, like a customer's would.
+        </small>
+      </div>
+      <div className="tk-new-grid">
+        <label className="tk-field">
+          <span>Name</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="For example, Safe 6"
+            maxLength={40}
+            autoFocus
+            disabled={busy}
+          />
+        </label>
+        <label className="tk-field">
+          <span>Starting balance</span>
+          <span className="tk-money">
+            <b>₦</b>
+            <input
+              inputMode="numeric"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder={minimum.toLocaleString("en-NG")}
+              disabled={busy}
+            />
+          </span>
+        </label>
+        <div className="tk-field">
+          <span>Mode</span>
+          <div className="pk-tabs" role="group" aria-label="Mode">
+            {(
+              [
+                ["normal", "Normal"],
+                ["turtle", "Turtle"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                className={mode === id ? "on" : undefined}
+                onClick={() => setMode(id)}
+                disabled={busy}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {mode === "normal" && (
+          <div className="tk-field">
+            <span>Steps</span>
+            <div className="pk-tabs" role="group" aria-label="Steps">
+              {[6, 7, 8].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={levels === n}
+                  className={levels === n ? "on" : undefined}
+                  onClick={() => setLevels(n)}
+                  disabled={busy}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <p className={`tk-new-sum${bankroll > 0 && bankroll < minimum ? " short" : ""}`}>
+        {bankroll > 0 && bankroll < minimum
+          ? `The minimum for ${mode === "turtle" ? "Turtle" : `${levels} steps`} is ${naira(minimum)}.`
+          : mode === "turtle"
+            ? `Stakes a flat 5% of the start on every pick${bankroll ? `: ${naira(bankroll * 0.05)}` : ""}. Minimum ${naira(minimum)}.`
+            : `First stake ${bankroll ? naira(base) : "₦100+"}, rising after each loss up to ${bankroll ? naira(base * ladder[ladder.length - 1]) : "step " + levels} on step ${levels}. Minimum ${naira(minimum)}.`}
+      </p>
+      {problem && <small className="td-problem">{problem}</small>}
+      <div className="td-ask-row">
+        <button type="submit" className="td-save" disabled={!ready}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+          {busy ? "Creating…" : "Create tracker"}
+        </button>
+        <button type="button" className="td-choice" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
