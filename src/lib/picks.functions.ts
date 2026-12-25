@@ -94,8 +94,9 @@ function buildStats(picks: Pick[]): BoardData["stats"] {
  * admin session first. GET, like the board, as this app's POST calls don't survive Vercel.
  */
 export const generateTodayPick = createServerFn({ method: "GET" }).handler(async () => {
-  const { generateTodayPickNow } = await import("./generate-pick.server");
-  return generateTodayPickNow(todayIso());
+  // The same search as before; each run is also kept in generation_runs
+  const { generateAndRecord } = await import("./generation-runs.server");
+  return generateAndRecord(todayIso());
 });
 
 export const getBoard = createServerFn({ method: "GET" }).handler(async (): Promise<BoardData> => {

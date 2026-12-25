@@ -8,6 +8,7 @@ import {
   getPendingComboPickSlates,
   getTodayComboPick,
 } from "@/lib/combo-pick.functions";
+import { getLatestRun, type GenerationRun } from "@/lib/generation-runs.functions";
 import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
 import { staffFetch } from "@/lib/staff-fetch";
 import {
@@ -61,6 +62,7 @@ export const Route = createFileRoute("/dashboard/")({
       supportHistory,
       comboHistory,
       online,
+      latestRun,
     ] = await Promise.all([
       getBoard(),
       settle(getTodaySupportPick(), null),
@@ -70,6 +72,7 @@ export const Route = createFileRoute("/dashboard/")({
       settle(getSupportPickHistory(), { slates: [], picks: [] }),
       settle(getComboPickHistory(), { slates: [], picks: [] }),
       settle(getActiveSessions(), []),
+      settle(getLatestRun(), null),
     ]);
     const history: Pick[] = "history" in board ? board.history : [];
     const today: Pick | null = "today" in board ? board.today : null;
@@ -86,6 +89,7 @@ export const Route = createFileRoute("/dashboard/")({
       supportSlates: supportHistory.slates as Slate[],
       comboSlates: comboHistory.slates as Slate[],
       online: online.length,
+      latestRun: latestRun as GenerationRun | null,
     };
   },
   pendingComponent: () => <PageLoader fullScreen={false} />,
@@ -117,7 +121,6 @@ function TodayPage() {
   const { me } = Route.useRouteContext();
   const isSuperAdmin = me.role === "super_admin";
   const now = useNow();
-  const [lines, setLines] = useState<string[]>([]);
   const [credits, setCredits] = useState<Credits | null>(null);
   const isLocal = typeof window !== "undefined" && window.location.hostname === "localhost";
 
@@ -134,6 +137,7 @@ function TodayPage() {
   const supportYesterday = data.supportSlates.find((s) => s.slate_date === yesterday) ?? null;
   const comboYesterday = data.comboSlates.find((s) => s.slate_date === yesterday) ?? null;
   const queue = needsYou(data, now);
+  const todayRun = data.latestRun?.run_date === todayWAT(now) ? data.latestRun : null;
 
   return (
     <div className="td">
@@ -178,8 +182,8 @@ function TodayPage() {
           pick={data.today}
           now={now}
           canGenerate={isSuperAdmin}
+          run={todayRun}
           onRan={(outcome) => {
-            setLines(outcome.lines);
             if (outcome.credits.remaining !== null) setCredits(outcome.credits);
           }}
         />
@@ -201,15 +205,7 @@ function TodayPage() {
         </div>
       </section>
 
-      {lines.length > 0 && (
-        <section className="td-card">
-          <div className="td-card-head">
-            <h2>Last search</h2>
-            <span className="td-meta">just now</span>
-          </div>
-          <pre className="td-log">{lines.join("\n")}</pre>
-        </section>
-      )}
+      {data.latestRun && <LastSearch run={data.latestRun} />}
 
       <FormCard history={data.history} stats={data.stats} />
     </div>
@@ -333,26 +329,37 @@ function DailyCard({
   pick,
   now,
   canGenerate,
+  run,
   onRan,
 }: {
   pick: Pick | null;
   now: Date;
   canGenerate: boolean;
+  run: GenerationRun | null;
   onRan: (outcome: Outcome) => void;
 }) {
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  // A search already ran today and found nothing: ask before spending the credits again
+  const searchedToday = run?.outcome === "no_pick";
 
   async function generate() {
     if (running) return;
+    if (searchedToday && !asking) {
+      setAsking(true);
+      return;
+    }
+    setAsking(false);
     setRunning(true);
     setProblem(null);
     try {
       const outcome = (await generateTodayPick()) as Outcome;
       onRan(outcome);
-      if (outcome.ok) await router.invalidate();
-      else setProblem(outcome.message);
+      // Reload either way: the new run (and any new pick) shows straight away
+      await router.invalidate();
+      if (!outcome.ok) setProblem(outcome.message);
     } catch {
       setProblem("The search didn't finish. Try again in a minute.");
     } finally {
@@ -372,13 +379,34 @@ function DailyCard({
           <span className="td-sub">
             {running
               ? "Hockey first, then soccer, basketball, tennis, volleyball and American football."
-              : canGenerate
-                ? "Press Generate between 7 and 9am WAT, once a day."
-                : "It shows here as soon as it's made."}
+              : searchedToday && run
+                ? `Searched at ${clockWAT(run.started_at)}: nothing reached 85%.${closest(run)}`
+                : canGenerate
+                  ? "Press Generate between 7 and 9am WAT, once a day."
+                  : "It shows here as soon as it's made."}
           </span>
         </div>
+        {run && !running && run.best_by_sport.length > 0 && (
+          <SportBars sports={run.best_by_sport} />
+        )}
         {problem && <p className="td-problem">{problem}</p>}
-        {canGenerate && (
+        {canGenerate && asking && run && (
+          <div className="td-ask" role="alertdialog" aria-label="Search again?">
+            <p>
+              Already searched at {clockWAT(run.started_at)} and nothing reached 85%. Search again
+              anyway? It costs about {run.credits_used || 120} credits.
+            </p>
+            <div className="td-ask-row">
+              <button type="button" className="td-choice good armed" onClick={generate}>
+                Search again
+              </button>
+              <button type="button" className="td-choice" onClick={() => setAsking(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {canGenerate && !asking && (
           <div className="td-model-foot">
             <button type="button" className="td-go" onClick={generate} disabled={running}>
               {running ? (
@@ -386,7 +414,7 @@ function DailyCard({
               ) : (
                 <Play size={14} fill="currentColor" />
               )}
-              {running ? "Searching…" : "Generate today's pick"}
+              {running ? "Searching…" : searchedToday ? "Search again" : "Generate today's pick"}
             </button>
             <small className="td-note">
               About 18 credits on a normal day · up to 117 if nothing qualifies
@@ -433,6 +461,83 @@ function DailyCard({
         note={`Needs 85% · best price at ${pick.bookmaker}`}
       />
     </article>
+  );
+}
+
+/** " Closest was American Football at 63%." */
+function closest(run: GenerationRun) {
+  const best = [...run.best_by_sport]
+    .filter((s) => s.best !== null)
+    .sort((a, b) => (b.best ?? 0) - (a.best ?? 0))[0];
+  return best ? ` Closest was ${best.sport} at ${best.best}%.` : "";
+}
+
+/** Best confidence the last search saw in each sport, against the 85% line. */
+function SportBars({ sports }: { sports: GenerationRun["best_by_sport"] }) {
+  return (
+    <div className="td-sports">
+      <div className="td-pair">
+        <span>Best confidence by sport</span>
+        <span>needs 85%</span>
+      </div>
+      {sports.map((s) => {
+        const value = s.best ?? 0;
+        const tone = value >= 85 ? "good" : value >= 75 ? "warn" : "mute";
+        const text =
+          s.best !== null
+            ? `${s.best}%`
+            : s.leagues === 0
+              ? "off"
+              : !s.searched
+                ? "not searched"
+                : s.games === 0
+                  ? "no games"
+                  : "–";
+        return (
+          <div key={s.sport} className="td-sport">
+            <span className="td-sport-name">{s.sport}</span>
+            <span className="td-sport-bar">
+              <i className={tone} style={{ width: `${Math.min(100, value)}%` }} />
+              <b aria-hidden="true" />
+            </span>
+            <span className={`td-sport-val td-tone ${value >= 75 ? tone : "mute"}`}>{text}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const OUTCOME: Record<GenerationRun["outcome"], string> = {
+  pick_saved: "Pick saved",
+  no_pick: "No pick",
+  already_made: "Already made",
+  failed: "Didn't finish",
+};
+
+/** The last Generate run, kept in the database: when, who, credits, and the full log. */
+function LastSearch({ run }: { run: GenerationRun }) {
+  const [everything, setEverything] = useState(false);
+  const lines = run.log
+    .flatMap((entry) => entry.split("\n"))
+    .filter((line) => everything || !line.includes("[API_FETCH]"));
+  const meta = [
+    `${dayWAT(run.started_at)} · ${clockWAT(run.started_at)}`,
+    run.actor_email,
+    run.credits_used !== null ? `${run.credits_used} credits` : null,
+    OUTCOME[run.outcome],
+  ].filter(Boolean);
+  return (
+    <section className="td-card">
+      <div className="td-card-head">
+        <h2>Last search</h2>
+        <span className="td-meta">{meta.join(" · ")}</span>
+      </div>
+      <pre className="td-log">{lines.join("\n").replace(/\n{3,}/g, "\n\n")}</pre>
+      <button type="button" className="td-link" onClick={() => setEverything((v) => !v)}>
+        {everything ? "Hide the odds calls" : "Show the odds calls too"}
+      </button>
+    </section>
   );
 }
 

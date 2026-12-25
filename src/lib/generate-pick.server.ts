@@ -42,7 +42,7 @@ async function isSuperAdmin(): Promise<boolean> {
 }
 
 /** Odds credits left and used. Listing the sports is free, and its answer carries the counts. */
-async function creditsLeft(): Promise<Credits> {
+export async function creditsLeft(): Promise<Credits> {
   const key = process.env["ODDS_API_KEY"];
   if (!key) return { remaining: null, used: null };
   try {
