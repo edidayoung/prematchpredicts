@@ -22,7 +22,6 @@ const ICON = {
   performance: "M3 20h5v-6h5v-5h5V4h3",
   trackers: "M5 19V9M12 19V5M19 19v-7",
   system: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
   menu: "M4 7h16M4 12h16M4 17h10",
 };
 
@@ -200,14 +199,6 @@ function DashboardLayout() {
 
       <main className="cr-main">
         <header className="cr-top">
-          <button
-            type="button"
-            className="cr-icon-btn"
-            aria-label="Open menu"
-            onClick={() => setMoreOpen(true)}
-          >
-            <Icon d={ICON.menu} size={20} />
-          </button>
           <Link to="/dashboard" className="cr-logo" aria-label="PrematchPredicts, Today">
             <img src="/Logo.png" alt="PrematchPredicts" />
           </Link>
@@ -252,7 +243,7 @@ function DashboardLayout() {
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen(true)}
           >
-            <Icon d={ICON.more} size={19} />
+            <Icon d={ICON.menu} size={19} />
             <span>More</span>
           </button>
         </nav>

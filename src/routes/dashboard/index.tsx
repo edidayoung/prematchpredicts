@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Loader2, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getActiveSessions } from "@/lib/session-tracker";
 import {
@@ -147,21 +147,33 @@ function TodayPage() {
         </div>
         <div className="td-chips">
           <span className="td-chip">
-            <i className="td-live" /> {data.online} in the admin now
+            <i className="td-live" /> {data.online}
+            <span className="td-wide">in the admin now</span>
+            <span className="td-narrow">online</span>
           </span>
           {credits?.remaining != null && (
             <span className="td-chip">
-              Odds API <b>{credits.remaining}</b> left
+              <span className="td-wide">Odds API</span>
+              <span className="td-narrow">Odds</span> <b>{credits.remaining}</b>
+              <span className="td-wide">left</span>
             </span>
           )}
           <span className="td-chip">
-            API-Football <b>{[data.support, data.combo].filter(Boolean).length}</b> of 2 downloads
-            today
+            API-Football <b>{[data.support, data.combo].filter(Boolean).length}</b>
+            <span className="td-wide">of 2 downloads today</span>
+            <span className="td-narrow">/ 2</span>
           </span>
         </div>
       </header>
 
-      <section className="td-models" aria-label="Today's picks">
+      <Lanes
+        lanes={[
+          slateLane(data.support, now),
+          dailyLane(data.today, now),
+          slateLane(data.combo, now),
+        ]}
+      >
+        <SupportCard day={data.support} yesterday={supportYesterday} now={now} />
         <DailyCard
           pick={data.today}
           now={now}
@@ -171,9 +183,8 @@ function TodayPage() {
             if (outcome.credits.remaining !== null) setCredits(outcome.credits);
           }}
         />
-        <SupportCard day={data.support} yesterday={supportYesterday} now={now} />
         <ComboCard day={data.combo} yesterday={comboYesterday} now={now} />
-      </section>
+      </Lanes>
 
       <section className="td-row">
         <div className="td-card td-grow">
@@ -224,6 +235,102 @@ function TodayPage() {
       )}
 
       <FormCard history={data.history} stats={data.stats} />
+    </div>
+  );
+}
+
+type Tone = "good" | "warn" | "bad" | "mute";
+// Daily sits in the middle, and a phone opens on it
+const LANE_NAMES = ["Support", "Daily", "Combo"] as const;
+const FIRST_LANE = 1;
+
+type Lane = { tone: Tone; state: string };
+const finishedBy = (start: string, now: Date) =>
+  new Date(start).getTime() + 3 * 60 * 60 * 1000 < now.getTime();
+
+/** Green: on track. Gold: needs you. Red: lost. Grey: nothing to show. */
+function pendingLane(first: string, last: string, now: Date): Lane {
+  if (countdown(first, now)) return { tone: "good", state: `Starts ${clockWAT(first)}` };
+  return finishedBy(last, now)
+    ? { tone: "warn", state: "Needs result" }
+    : { tone: "good", state: "Playing" };
+}
+
+function resultLane(status: string): Lane {
+  const result = RESULT[status] ?? RESULT.pending;
+  return { tone: result.tone as Tone, state: result.label };
+}
+
+function dailyLane(pick: Pick | null, now: Date): Lane {
+  if (!pick) return { tone: "warn", state: "Not made" };
+  if (pick.status !== "pending") return resultLane(pick.status);
+  return pendingLane(pick.commence_time, pick.commence_time, now);
+}
+
+function slateLane(day: SlateDay | null, now: Date): Lane {
+  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  if (!day || picks.length === 0) return { tone: "mute", state: day ? "None today" : "Not ready" };
+  if (day.slate.status !== "pending") return resultLane(day.slate.status);
+  return pendingLane(picks[0].kickoff, picks[picks.length - 1].kickoff, now);
+}
+
+/**
+ * The three model cards. On a computer they sit in a row; on a phone they become a strip you
+ * swipe through, with the next card peeking in. A switcher above shows each pick's state in
+ * words; its highlight follows the swipe, and tapping a part slides to that card.
+ */
+function Lanes({ lanes, children }: { lanes: Lane[]; children: ReactNode }) {
+  const strip = useRef<HTMLElement>(null);
+  const [progress, setProgress] = useState(FIRST_LANE);
+  const active = Math.round(progress);
+
+  function onScroll() {
+    const box = strip.current;
+    if (!box) return;
+    const room = box.scrollWidth - box.clientWidth;
+    setProgress(room > 0 ? (box.scrollLeft / room) * (LANE_NAMES.length - 1) : 0);
+  }
+
+  // Open on Daily: jump straight to the middle card, without a slide
+  useLayoutEffect(() => {
+    const box = strip.current;
+    const card = box?.children[FIRST_LANE] as HTMLElement | undefined;
+    if (!box || !card) return;
+    box.scrollLeft = card.offsetLeft - (box.clientWidth - card.clientWidth) / 2;
+    onScroll();
+  }, []);
+
+  function go(index: number) {
+    const box = strip.current;
+    const card = box?.children[index] as HTMLElement | undefined;
+    if (!box || !card) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({
+      left: card.offsetLeft - (box.clientWidth - card.clientWidth) / 2,
+      behavior: still ? "auto" : "smooth",
+    });
+  }
+
+  return (
+    <div className="td-lanes">
+      <div className="td-seg" aria-label="Jump to a pick">
+        <span className="td-seg-thumb" style={{ transform: `translateX(${progress * 100}%)` }} />
+        {LANE_NAMES.map((name, i) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={active === i}
+            className={active === i ? "on" : undefined}
+            onClick={() => go(i)}
+          >
+            <span className="td-seg-name">{name}</span>
+            <small className={`td-tone ${lanes[i].tone}`}>{lanes[i].state}</small>
+          </button>
+        ))}
+      </div>
+      <section ref={strip} className="td-models" aria-label="Today's picks" onScroll={onScroll}>
+        {children}
+      </section>
     </div>
   );
 }
@@ -315,9 +422,9 @@ function DailyCard({
 
   const result = RESULT[pick.status] ?? RESULT.pending;
   const startsIn = countdown(pick.commence_time, now);
-  const badge =
-    pick.status !== "pending" ? result.label : startsIn ? `Starts ${startsIn}` : "Playing now";
-  const tone = pick.status !== "pending" ? result.tone : startsIn ? "good" : "warn";
+  const lane = dailyLane(pick, now);
+  const badge = pick.status === "pending" && startsIn ? `Starts ${startsIn}` : lane.state;
+  const tone = lane.tone;
 
   return (
     <article className={`td-model ${tone}`}>
@@ -389,14 +496,14 @@ function SupportCard({
   const startsIn = countdown(first.kickoff, now);
   const { confidence, books } = readReason(first.reason);
   const settled = day?.slate.status !== "pending";
-  const result = RESULT[day?.slate.status ?? "pending"] ?? RESULT.pending;
+  const lane = slateLane(day, now);
 
   return (
-    <article className={`td-model ${settled ? result.tone : "good"}`}>
+    <article className={`td-model ${lane.tone}`}>
       <div className="td-model-head">
         <span className="td-label">SUPPORT PICK</span>
-        <span className={`td-badge ${settled ? result.tone : startsIn ? "good" : "warn"}`}>
-          {settled ? result.label : startsIn ? `Starts ${startsIn}` : "Playing now"}
+        <span className={`td-badge ${lane.tone}`}>
+          {!settled && startsIn ? `Starts ${startsIn}` : lane.state}
         </span>
       </div>
       {picks.length === 1 ? (
@@ -457,16 +564,16 @@ function ComboCard({
     );
   }
   const settled = day?.slate.status !== "pending";
-  const result = RESULT[day?.slate.status ?? "pending"] ?? RESULT.pending;
   const startsIn = countdown(picks[0].kickoff, now);
+  const lane = slateLane(day, now);
 
   return (
-    <article className={`td-model ${settled ? result.tone : "good"}`}>
+    <article className={`td-model ${lane.tone}`}>
       <div className="td-model-head">
         <span className="td-label">COMBO PICK</span>
-        <span className={`td-badge ${settled ? result.tone : startsIn ? "good" : "warn"}`}>
-          {settled
-            ? result.label
+        <span className={`td-badge ${lane.tone}`}>
+          {settled || !startsIn
+            ? lane.state
             : `${picks.length} legs · ${(day?.slate.total_odds ?? 0).toFixed(2)} · first at ${clockWAT(picks[0].kickoff)}`}
         </span>
       </div>
@@ -629,10 +736,15 @@ function FormCard({
   history: Pick[];
   stats: { wins: number; losses: number; pushes: number; profit: number; roi: number } | null;
 }) {
+  // The last 14 picks on a computer; a phone shows the newest 7 (the rest are hidden by CSS)
   const recent = [...history]
     .sort((a, b) => b.pick_date.localeCompare(a.pick_date))
-    .slice(0, 7)
+    .slice(0, 14)
     .reverse();
+  const columns = {
+    "--n": recent.length,
+    "--n-phone": Math.min(7, recent.length),
+  } as React.CSSProperties;
   const mark = (status: string) =>
     status === "won"
       ? ["W", "good"]
@@ -644,7 +756,7 @@ function FormCard({
   return (
     <section className="td-card">
       <h2>Daily Pick form</h2>
-      <div className="td-form">
+      <div className="td-form" style={columns}>
         {recent.map((p) => {
           const [letter, tone] = mark(p.status);
           return (
@@ -659,8 +771,12 @@ function FormCard({
         <div className="td-stats">
           <div className="td-pair">
             <span>Record</span>
-            <span className="td-num">
-              {stats.wins} – {stats.losses} – {stats.pushes}
+            <span className="td-num td-record">
+              <span className="td-tone good">{stats.wins}W</span>
+              <span className="td-dash">–</span>
+              <span className="td-tone bad">{stats.losses}L</span>
+              <span className="td-dash">–</span>
+              <span className="td-tone mute">{stats.pushes}P</span>
             </span>
           </div>
           <div className="td-pair">
