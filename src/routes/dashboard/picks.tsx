@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DailyFix, DailySettle, SlateSettle } from "@/components/site/settle-controls";
+import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getComboPickHistory } from "@/lib/combo-pick.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
@@ -162,7 +163,6 @@ const matchesResult = (row: Row, filter: ResultFilter) =>
   filter === "all" || (filter === "push" ? isPush(row.status) : row.status === filter);
 const resultOf = (status: string) =>
   isPush(status) ? { label: "Push", tone: "mute" } : (RESULT[status] ?? RESULT.pending);
-const shortDay = (date: string) => dayOfDate(date).replace(/^\w+ /, "");
 
 function PicksPage() {
   const { rows } = Route.useLoaderData();
@@ -217,11 +217,6 @@ function PicksPage() {
 
   const active = shown.find((row) => row.key === selected) ?? shown[0] ?? null;
   const visible = shown.slice(0, limit);
-  const oldest = rows[rows.length - 1]?.date;
-  const newest = rows[0]?.date;
-  const days =
-    oldest && newest ? Math.round((Date.parse(newest) - Date.parse(oldest)) / 86400000) + 1 : 0;
-
   function open(row: Row) {
     setSelected(row.key);
     if (window.matchMedia("(max-width: 1023px)").matches) setSheet(true);
@@ -245,11 +240,6 @@ function PicksPage() {
     <div className="pk">
       <header className="pk-head">
         <div className="pk-title">
-          {oldest && newest && (
-            <span className="td-eyebrow">
-              LAST {days} DAYS · {shortDay(oldest).toUpperCase()} – {shortDay(newest).toUpperCase()}
-            </span>
-          )}
           <h1>Picks</h1>
           <p>Every pick from all three models.</p>
         </div>
@@ -447,7 +437,7 @@ function profitTone(row: Row) {
 /** Record, ₦100-a-pick profit and what's waiting, for each model. */
 function Totals({ rows }: { rows: Row[] }) {
   return (
-    <section className="pk-totals" aria-label="Totals">
+    <SwipeRow className="pk-totals" label="Totals">
       {MODELS.map((model) => {
         const mine = rows.filter((r) => r.model === model);
         const won = mine.filter((r) => r.status === "won").length;
@@ -483,7 +473,7 @@ function Totals({ rows }: { rows: Row[] }) {
           </div>
         );
       })}
-    </section>
+    </SwipeRow>
   );
 }
 

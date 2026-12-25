@@ -660,3 +660,43 @@
 .pk-delete { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid rgba(255,106,85,.3); border-radius: 3px; background: rgba(255,106,85,.05); animation: pk-reveal .28s cubic-bezier(.22, 1, .36, 1) both; }
 .pk-delete p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #eef2ef; }
 @media (prefers-reduced-motion: reduce) { .pk-delete { animation: none; } }
+
+/* --- Trackers page (shares the Picks layout) ------------------------------ */
+.tk-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.tk-owner { flex: none; height: 18px; padding: 0 6px; border-radius: 2px; font-size: 10.5px; font-weight: 500; line-height: 18px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.tk-owner.user { background: rgba(168,199,217,.12); color: #a8c7d9; }
+.tk-owner.yours { background: rgba(0,199,52,.12); color: #1bd44b; }
+.tk-steps { display: inline-flex; align-items: center; gap: 8px; }
+.tk-steps small { font-family: var(--font-mono); font-size: 11.5px; color: #7f8882; white-space: nowrap; }
+.tk-pips { display: inline-flex; gap: 3px; }
+.tk-pips i { width: 12px; height: 6px; border-radius: 1px; background: #1c2420; transition: background .3s ease, box-shadow .3s ease; }
+.tk-pips i.on { background: #00c734; box-shadow: 0 0 8px rgba(0,199,52,.55); }
+.tk-pips i.warn { background: #eab545; box-shadow: 0 0 8px rgba(234,181,69,.5); }
+.tk-flat { font-family: var(--font-mono); font-size: 11.5px; color: #a8c7d9; white-space: nowrap; }
+.tk-growth { display: block; margin-top: 2px; font-size: 11px; color: #7f8882; }
+.tk-big { font-family: var(--font-mono); font-size: 24px; font-weight: 500; }
+.pk-total .tk-big { display: block; }
+.tk-facts { display: flex; flex-direction: column; gap: 9px; }
+.tk-off { opacity: .55; }
+.pk-card .tk-name { flex-wrap: nowrap; }
+.pk-card .tk-steps { margin-top: 2px; }
+
+/* Edidangle: balance block, phone percentage */
+.tk-balance { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-top: 1px solid #172019; border-bottom: 1px solid #172019; }
+.tk-balance small { font-size: 11px; color: #7f8882; }
+.tk-balance b { font-family: var(--font-mono); font-size: 30px; font-weight: 500; line-height: 1.15; }
+.tk-balance span { display: inline-flex; align-items: baseline; gap: 8px; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+.tk-balance em { font-style: normal; padding: 1px 6px; border-radius: 2px; box-shadow: inset 0 0 0 1px currentColor; font-size: 11.5px; }
+.tk-card-pct { font-family: var(--font-mono); font-size: 11px; opacity: .85; }
+
+/* Swipe rows: dots only on phones; the active dot stretches */
+.sw { display: flex; flex-direction: column; gap: 10px; }
+.sw-dots { display: none; }
+.pk-totals { position: relative; }
+@media (max-width: 760px) {
+  .pk-total { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; }
+  .sw-dots { display: flex; justify-content: center; gap: 6px; }
+  .sw-dots button { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 3px; background: #2c3630; cursor: pointer; transition: width .3s cubic-bezier(.22, 1, .36, 1), background .3s ease; }
+  .sw-dots button.on { width: 18px; background: #00c734; }
+}
+@media (prefers-reduced-motion: reduce) { .sw-dots button { transition: none; } }

@@ -62,21 +62,21 @@ const SECTIONS: Section[] = [
     match: ["/dashboard/picks", "/dashboard/predictions", "/dashboard/support-pick"],
   },
   {
+    label: "Edidangle",
+    to: "/dashboard/trackers",
+    icon: ICON.performance,
+    match: ["/dashboard/trackers", "/dashboard/edidangle"],
+  },
+  {
     label: "Performance",
     to: "/dashboard/analytics",
-    icon: ICON.performance,
+    icon: ICON.trackers,
     match: ["/dashboard/analytics", "/dashboard/hits", "/dashboard/future"],
     sub: [
       { label: "Analytics", to: "/dashboard/analytics" },
       { label: "Hits", to: "/dashboard/hits" },
       { label: "Future", to: "/dashboard/future" },
     ],
-  },
-  {
-    label: "Trackers",
-    to: "/dashboard/edidangle",
-    icon: ICON.trackers,
-    match: ["/dashboard/edidangle"],
   },
   { label: "System", to: "/dashboard/admin", icon: ICON.system, match: ["/dashboard/admin"] },
 ];
@@ -155,7 +155,7 @@ function DashboardLayout() {
 
   const moreActive = moreOpen || MORE.some((s) => isOn(s, path));
   const tabIndex = moreActive ? PHONE_TABS.length : PHONE_TABS.findIndex((s) => isOn(s, path));
-  const performance = SECTIONS[2];
+  const performance = SECTIONS.find((section) => section.label === "Performance") ?? SECTIONS[0];
   const onPerformance = isOn(performance, path);
   const roleBadge = <span className={`cr-role ${me.role}`}>{ROLE_LABEL[me.role]}</span>;
 
