@@ -1,12 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { DailySettle, SlateSettle } from "@/components/site/settle-controls";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getComboPickHistory } from "@/lib/combo-pick.functions";
-import { money, RESULT, type Slate, type SlatePick } from "@/lib/pick-format";
+import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { getSupportPickHistory } from "@/lib/support-pick.functions";
-import { clockWAT, dayOfDate } from "@/lib/wat-time";
+import { clockWAT, dayOfDate, todayWAT } from "@/lib/wat-time";
 
 type Model = "daily" | "support" | "combo";
 type Row = {
@@ -23,6 +24,11 @@ type Row = {
   kickoff: string | null;
   legs: SlatePick[];
   haystack: string;
+  /** What settling needs: the Daily pick, or the Support/Combo slip */
+  dailyPick: Pick | null;
+  day: SlateDay | null;
+  /** Why the model chose it */
+  reason: string | null;
 };
 type History = { slates: Slate[]; picks: SlatePick[] };
 
@@ -59,6 +65,20 @@ function confidenceOf(leg: SlatePick) {
   return Number.isFinite(found) ? found : null;
 }
 
+/** "70% fair probability · 6 bookmakers · −6.8% EV" for Support; confidence, bookmakers and edge for Combo */
+function reasonOf(leg: SlatePick) {
+  if (leg.reason)
+    return leg.reason
+      .split("|")
+      .map((part) => part.trim())
+      .join(" · ");
+  const parts = [
+    typeof leg.confidence === "number" ? `${Math.round(leg.confidence)}% confidence` : null,
+    typeof leg.bookmaker_count === "number" ? `${leg.bookmaker_count} bookmakers agree` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 /** Every pick from the three models as one list, newest first. */
 function buildRows(daily: Pick[], support: History, combo: History): Row[] {
   const seen = new Set<string>();
@@ -80,6 +100,9 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
       kickoff: p.commence_time,
       legs: [],
       haystack: `${p.home_team} ${p.away_team} ${p.sport_title}`.toLowerCase(),
+      dailyPick: p,
+      day: null,
+      reason: p.reasoning || null,
     });
   }
   const slates = (model: Model, history: History) => {
@@ -97,7 +120,11 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
         league: one
           ? one.league
           : leagues.slice(0, 2).join(" · ") + (leagues.length > 2 ? " …" : ""),
-        pick: one ? one.selection : legs.map((leg) => leg.selection).join(" · "),
+        pick: one
+          ? one.selection
+          : legs.length > 1
+            ? `${legs[0].selection} +${legs.length - 1} more`
+            : "",
         odds: Number(slate.total_odds),
         status: slate.status,
         profit: slate.profit ?? null,
@@ -108,6 +135,9 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
           .map((leg) => `${leg.home_team} ${leg.away_team} ${leg.league}`)
           .join(" ")
           .toLowerCase(),
+        dailyPick: null,
+        day: { slate, picks: legs },
+        reason: one ? reasonOf(one) : null,
       });
     }
   };
@@ -122,15 +152,15 @@ const RESULTS = [
   { id: "pending", label: "Waiting", tone: "warn" },
   { id: "won", label: "Won", tone: "good" },
   { id: "lost", label: "Lost", tone: "bad" },
-  { id: "back", label: "Back", tone: "mute" },
+  { id: "push", label: "Push", tone: "mute" },
 ] as const;
 type ResultFilter = (typeof RESULTS)[number]["id"];
 
-const isBack = (status: string) => status === "push" || status === "void";
+const isPush = (status: string) => status === "push" || status === "void";
 const matchesResult = (row: Row, filter: ResultFilter) =>
-  filter === "all" || (filter === "back" ? isBack(row.status) : row.status === filter);
+  filter === "all" || (filter === "push" ? isPush(row.status) : row.status === filter);
 const resultOf = (status: string) =>
-  isBack(status) ? { label: "Back", tone: "mute" } : (RESULT[status] ?? RESULT.pending);
+  isPush(status) ? { label: "Push", tone: "mute" } : (RESULT[status] ?? RESULT.pending);
 const shortDay = (date: string) => dayOfDate(date).replace(/^\w+ /, "");
 
 function PicksPage() {
@@ -142,6 +172,35 @@ function PicksPage() {
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  // The sheet glides down before it goes (straight away if motion is reduced)
+  function closeSheet() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setSheet(false);
+      return;
+    }
+    setLeaving(true);
+    setTimeout(() => {
+      setSheet(false);
+      setLeaving(false);
+    }, 220);
+  }
+  const router = useRouter();
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+
+  // A short note says what was saved, then fades after 10 seconds
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function saved(text: string) {
+    setNotice({ text, id: Date.now() });
+    closeSheet();
+    await router.invalidate();
+  }
 
   const words = query.trim().toLowerCase();
   const found = useMemo(
@@ -170,9 +229,9 @@ function PicksPage() {
   // The sheet closes with Escape, and when the screen grows to desktop width
   useEffect(() => {
     if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeSheet();
     const wide = window.matchMedia("(min-width: 1024px)");
-    const onWide = () => wide.matches && setSheet(false);
+    const onWide = () => wide.matches && closeSheet();
     window.addEventListener("keydown", onKey);
     wide.addEventListener("change", onWide);
     return () => {
@@ -201,6 +260,8 @@ function PicksPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Find a team or league"
+            spellCheck={false}
+            autoComplete="off"
           />
           {query && (
             <button type="button" onClick={() => setQuery("")} aria-label="Clear search">
@@ -211,6 +272,12 @@ function PicksPage() {
       </header>
 
       <Totals rows={rows} />
+
+      {notice && (
+        <p key={notice.id} className="td-saved" role="status">
+          {notice.text}
+        </p>
+      )}
 
       <div className="pk-filters">
         <div className="pk-tabs" role="group" aria-label="Model">
@@ -251,56 +318,93 @@ function PicksPage() {
             <p className="pk-empty">No picks match. Try another name or filter.</p>
           ) : (
             <>
-              <table className="pk-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Model</th>
-                    <th scope="col">Match</th>
-                    <th scope="col">Pick</th>
-                    <th scope="col" className="pk-num">
-                      Odds
-                    </th>
-                    <th scope="col">Result</th>
-                    <th scope="col" className="pk-num">
-                      ₦100
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((row) => {
-                    const res = resultOf(row.status);
-                    return (
-                      <tr key={row.key} className={active?.key === row.key ? "on" : undefined}>
-                        <td className="pk-date">{dayOfDate(row.date)}</td>
-                        <td>
-                          <span className={`pk-model ${row.model}`}>{MODEL_NAME[row.model]}</span>
-                        </td>
-                        <td>
-                          <button type="button" className="pk-open" onClick={() => open(row)}>
-                            <span>{row.match}</span>
-                            <small>{row.league}</small>
-                          </button>
-                        </td>
-                        <td className="pk-pick">{row.pick}</td>
-                        <td className="pk-num">{row.odds.toFixed(2)}</td>
-                        <td>
-                          <span className={`pk-result td-tone ${res.tone}`}>
-                            <i className={`pk-dot ${res.tone}`} />
-                            {res.label}
-                          </span>
-                        </td>
-                        <td className={`pk-num td-tone ${profitTone(row)}`}>{profitText(row)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              {/* The table scrolls inside its own box, sideways too, so full names always show */}
+              <div className="pk-scroll">
+                <table className="pk-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Time</th>
+                      <th scope="col">Model</th>
+                      <th scope="col">Match</th>
+                      <th scope="col">Pick</th>
+                      <th scope="col" className="pk-num">
+                        Odds
+                      </th>
+                      <th scope="col">Result</th>
+                      <th scope="col" className="pk-num">
+                        ₦100
+                      </th>
+                    </tr>
+                  </thead>
+                  {byDay(visible).map((day) => (
+                    <tbody key={day.date}>
+                      <DayRow date={day.date} rows={day.rows} />
+                      {day.rows.map((row) => {
+                        const res = resultOf(row.status);
+                        return (
+                          <tr key={row.key} className={active?.key === row.key ? "on" : undefined}>
+                            <td className="pk-time">{row.kickoff ? clockWAT(row.kickoff) : "–"}</td>
+                            <td>
+                              <span className={`pk-model ${row.model}`}>
+                                {MODEL_NAME[row.model]}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="pk-open"
+                                onClick={() => open(row)}
+                                title={`${row.match} · ${row.league}`}
+                              >
+                                <span>{row.match}</span>
+                                <small>{row.league}</small>
+                              </button>
+                            </td>
+                            <td
+                              className="pk-pick"
+                              title={
+                                row.legs.length > 1
+                                  ? row.legs.map((leg) => leg.selection).join(" · ")
+                                  : row.pick
+                              }
+                            >
+                              {row.pick}
+                            </td>
+                            <td className="pk-num">{row.odds.toFixed(2)}</td>
+                            <td>
+                              <span className={`pk-result td-tone ${res.tone}`}>
+                                <i className={`pk-dot ${res.tone}`} />
+                                {res.label}
+                              </span>
+                            </td>
+                            <td className={`pk-num td-tone ${profitTone(row)}`}>
+                              {profitText(row)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  ))}
+                </table>
+                {shown.length > limit && (
+                  <button
+                    type="button"
+                    className="pk-more pk-more-table"
+                    onClick={() => setLimit(shown.length)}
+                  >
+                    Show all {shown.length}
+                  </button>
+                )}
+              </div>
 
               <DayList rows={visible} activeKey={active?.key ?? null} onOpen={open} />
 
               {shown.length > limit && (
-                <button type="button" className="pk-more" onClick={() => setLimit(shown.length)}>
+                <button
+                  type="button"
+                  className="pk-more pk-more-list"
+                  onClick={() => setLimit(shown.length)}
+                >
                   Show all {shown.length}
                 </button>
               )}
@@ -310,22 +414,17 @@ function PicksPage() {
 
         {active && (
           <aside className="pk-side" aria-label="Selected pick">
-            <Detail row={active} canSettle={me.role === "super_admin"} />
+            <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
           </aside>
         )}
       </div>
 
       {sheet && active && (
-        <div className="pk-sheet">
-          <button
-            type="button"
-            className="pk-shade"
-            aria-label="Close"
-            onClick={() => setSheet(false)}
-          />
+        <div className={leaving ? "pk-sheet out" : "pk-sheet"}>
+          <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
           <div className="pk-sheet-body" role="dialog" aria-label={active.match}>
             <span className="pk-grip" />
-            <Detail row={active} canSettle={me.role === "super_admin"} />
+            <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
           </div>
         </div>
       )}
@@ -335,12 +434,12 @@ function PicksPage() {
 
 function profitText(row: Row) {
   if (row.status === "pending") return "–";
-  if (isBack(row.status)) return "₦0";
+  if (isPush(row.status)) return "₦0";
   return row.profit === null ? "–" : money(row.profit);
 }
 
 function profitTone(row: Row) {
-  if (row.status === "pending" || row.profit === null || isBack(row.status)) return "mute";
+  if (row.status === "pending" || row.profit === null || isPush(row.status)) return "mute";
   return row.profit >= 0 ? "good" : "bad";
 }
 
@@ -352,7 +451,7 @@ function Totals({ rows }: { rows: Row[] }) {
         const mine = rows.filter((r) => r.model === model);
         const won = mine.filter((r) => r.status === "won").length;
         const lost = mine.filter((r) => r.status === "lost").length;
-        const back = mine.filter((r) => isBack(r.status)).length;
+        const pushes = mine.filter((r) => isPush(r.status)).length;
         const waiting = mine.filter((r) => r.status === "pending").length;
         const profit = mine.reduce(
           (sum, r) => sum + (r.status === "pending" || r.profit === null ? 0 : r.profit),
@@ -366,10 +465,10 @@ function Totals({ rows }: { rows: Row[] }) {
                 <span className="td-tone good">{won}W</span>
                 <span className="td-dash">–</span>
                 <span className="td-tone bad">{lost}L</span>
-                {back > 0 && (
+                {pushes > 0 && (
                   <>
                     <span className="td-dash">–</span>
-                    <span className="td-tone mute">{back}B</span>
+                    <span className="td-tone mute">{pushes}P</span>
                   </>
                 )}
               </span>
@@ -387,6 +486,53 @@ function Totals({ rows }: { rows: Row[] }) {
   );
 }
 
+/** Rows (already newest first) split into days. */
+function byDay(rows: Row[]) {
+  const days: { date: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const last = days[days.length - 1];
+    if (last?.date === row.date) last.rows.push(row);
+    else days.push({ date: row.date, rows: [row] });
+  }
+  return days;
+}
+
+/**
+ * The divider at the top of each day in the table: the date, a dot per pick coloured by its
+ * result, how many picks, and the day's profit. It sticks under the column headings while you
+ * scroll through that day, until the next day takes its place.
+ */
+function DayRow({ date, rows }: { date: string; rows: Row[] }) {
+  const settled = rows.filter((r) => r.status !== "pending" && r.profit !== null);
+  const total = settled.reduce((sum, r) => sum + (r.profit ?? 0), 0);
+  const waiting = rows.some((r) => r.status === "pending");
+  return (
+    <tr className="pk-dayrow">
+      <th colSpan={7} scope="rowgroup">
+        <span className="pk-dayrow-in">
+          <span className="pk-dayrow-date">
+            {dayOfDate(date).toUpperCase()}
+            {date === todayWAT() && <em>TODAY</em>}
+          </span>
+          <span className="pk-dayrow-dots" aria-hidden="true">
+            {rows.map((r) => (
+              <i key={r.key} className={`pk-dot ${resultOf(r.status).tone}`} />
+            ))}
+          </span>
+          <span className="pk-dayrow-count">
+            {rows.length} {rows.length === 1 ? "pick" : "picks"}
+          </span>
+          <span
+            className={`pk-dayrow-total td-tone ${settled.length ? (total >= 0 ? "good" : "bad") : "warn"}`}
+          >
+            {settled.length ? money(total) : waiting ? "waiting" : ""}
+          </span>
+        </span>
+      </th>
+    </tr>
+  );
+}
+
 /** On phones: the picks grouped by day, each one a card you tap to open. */
 function DayList({
   rows,
@@ -397,15 +543,9 @@ function DayList({
   activeKey: string | null;
   onOpen: (row: Row) => void;
 }) {
-  const days: { date: string; rows: Row[] }[] = [];
-  for (const row of rows) {
-    const last = days[days.length - 1];
-    if (last?.date === row.date) last.rows.push(row);
-    else days.push({ date: row.date, rows: [row] });
-  }
   return (
     <div className="pk-days">
-      {days.map((day) => {
+      {byDay(rows).map((day) => {
         const settled = day.rows.filter((r) => r.status !== "pending" && r.profit !== null);
         const total = settled.reduce((sum, r) => sum + (r.profit ?? 0), 0);
         return (
@@ -449,7 +589,15 @@ function DayList({
 }
 
 /** One pick in full: the match, the pick, and its legs for Support and Combo slips. */
-function Detail({ row, canSettle }: { row: Row; canSettle: boolean }) {
+function Detail({
+  row,
+  canSettle,
+  onSaved,
+}: {
+  row: Row;
+  canSettle: boolean;
+  onSaved: (text: string) => Promise<void>;
+}) {
   const res = resultOf(row.status);
   return (
     <div className={`pk-detail ${res.tone}`}>
@@ -485,7 +633,8 @@ function Detail({ row, canSettle }: { row: Row; canSettle: boolean }) {
                     {leg.home_team} v {leg.away_team}
                   </span>
                   <small>
-                    {leg.selection} ·{" "}
+                    {leg.selection}
+                    {reasonOf(leg) ? ` · ${reasonOf(leg)?.split(" · ")[0]}` : ""} ·{" "}
                     <span className={`td-tone ${legResult.tone}`}>
                       {leg.status === "pending" ? "waiting" : legResult.label.toLowerCase()}
                     </span>
@@ -513,23 +662,38 @@ function Detail({ row, canSettle }: { row: Row; canSettle: boolean }) {
         </div>
       )}
 
-      <div className="pk-detail-foot">
-        {row.status === "pending" ? (
-          <>
-            <span>Waiting for a result.</span>
-            {canSettle && (
-              <Link to="/dashboard" className="td-choice">
-                Settle on Today
-              </Link>
-            )}
-          </>
-        ) : (
+      {row.reason && (
+        <div className="pk-why">
+          <span>Why this pick</span>
+          <p>{row.reason}</p>
+        </div>
+      )}
+
+      {row.status === "pending" && canSettle && row.dailyPick && (
+        <div className="pk-settle">
+          <span className="pk-settle-title">Waiting for a result</span>
+          <DailySettle pick={row.dailyPick} onSaved={onSaved} />
+        </div>
+      )}
+      {row.status === "pending" && canSettle && row.day && row.model !== "daily" && (
+        <div className="pk-settle">
+          <span className="pk-settle-title">Waiting for a result</span>
+          <SlateSettle kind={row.model} day={row.day} onSaved={onSaved} />
+        </div>
+      )}
+      {row.status === "pending" && !canSettle && (
+        <div className="pk-detail-foot">
+          <span>Waiting for a result.</span>
+        </div>
+      )}
+      {row.status !== "pending" && (
+        <div className="pk-detail-foot">
           <span>
             Settled as <b className={`td-tone ${res.tone}`}>{res.label}</b> · {profitText(row)} on
             ₦100
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
