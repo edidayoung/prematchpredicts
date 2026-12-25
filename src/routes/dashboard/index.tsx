@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Loader2, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -187,30 +187,7 @@ function TodayPage() {
       </Lanes>
 
       <section className="td-row">
-        <div className="td-card td-grow">
-          <div className="td-card-head">
-            <h2>Needs you</h2>
-            {queue.length > 0 && <span className="td-count">{queue.length}</span>}
-          </div>
-          {queue.length === 0 ? (
-            <p className="td-empty">Nothing is waiting for a result.</p>
-          ) : (
-            queue.map((item) => (
-              <div key={item.key} className="td-queue">
-                <i className="td-dot warn" />
-                <div className="td-queue-text">
-                  <span>{item.title}</span>
-                  <small>{item.detail}</small>
-                </div>
-                {isSuperAdmin && (
-                  <Link to="/dashboard/admin" className="td-btn">
-                    Settle
-                  </Link>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+        <NeedsYou items={queue} canSettle={isSuperAdmin} />
 
         <div className="td-card td-side">
           <h2>Credits</h2>
@@ -685,7 +662,9 @@ function CreditsBlock({ credits, isLocal }: { credits: Credits | null; isLocal: 
   );
 }
 
-type QueueItem = { key: string; title: string; detail: string };
+type QueueItem =
+  | { key: string; kind: "daily"; title: string; detail: string; pick: Pick }
+  | { key: string; kind: "support" | "combo"; title: string; detail: string; day: SlateDay };
 
 /** Finished picks that still need a result. */
 function needsYou(
@@ -703,20 +682,24 @@ function needsYou(
   const daily = [...data.history, ...(data.today ? [data.today] : [])]
     .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
     .filter((p) => p.status === "pending" && (p.pick_date < today || finished(p.commence_time)))
-    .map((p) => ({
+    .map((p): QueueItem => ({
       key: `daily-${p.id}`,
+      kind: "daily",
+      pick: p,
       title: `Daily · ${dayOfDate(p.pick_date)} · ${p.away_team} @ ${p.home_team}`,
       detail: `${p.selection} ${p.line} @ ${p.odds.toFixed(2)} · ${Math.round(p.confidence)}% · finished, waiting for a result`,
     }));
-  const slates = (kind: string, list: SlateDay[]) =>
+  const slates = (kind: "support" | "combo", list: SlateDay[]) =>
     list
       .filter(
         ({ slate, picks }) =>
           slate.slate_date < today || (picks.length > 0 && picks.every((p) => finished(p.kickoff))),
       )
-      .map(({ slate, picks }) => ({
+      .map(({ slate, picks }): QueueItem => ({
         key: `${kind}-${slate.id}`,
-        title: `${kind} · ${dayOfDate(slate.slate_date)} · ${picks.length} ${picks.length === 1 ? "game" : "legs"} @ ${Number(slate.total_odds).toFixed(2)}`,
+        kind,
+        day: { slate, picks },
+        title: `${KIND_NAME[kind]} · ${dayOfDate(slate.slate_date)} · ${picks.length} ${picks.length === 1 ? "game" : "legs"} @ ${Number(slate.total_odds).toFixed(2)}`,
         detail:
           picks.length === 1
             ? `${picks[0].home_team} v ${picks[0].away_team} · ${picks[0].selection}`
@@ -724,9 +707,267 @@ function needsYou(
       }));
   return [
     ...daily,
-    ...slates("Support", data.pendingSupport),
-    ...slates("Combo", data.pendingCombo),
+    ...slates("support", data.pendingSupport),
+    ...slates("combo", data.pendingCombo),
   ];
+}
+
+const KIND_NAME = { support: "Support", combo: "Combo" } as const;
+const failed = "It didn't save. Try again.";
+
+/** Finished picks waiting for a result. Super admins settle them right here. */
+function NeedsYou({ items, canSettle }: { items: QueueItem[]; canSettle: boolean }) {
+  const router = useRouter();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  // A settled pick drops out of the list, so a short note says what was saved
+  async function saved(text: string) {
+    setNotice(text);
+    setOpen(null);
+    await router.invalidate();
+  }
+
+  return (
+    <div className="td-card td-grow">
+      <div className="td-card-head">
+        <h2>Needs you</h2>
+        {items.length > 0 && <span className="td-count">{items.length}</span>}
+      </div>
+      {notice && (
+        <p className="td-saved" role="status">
+          {notice}
+        </p>
+      )}
+      {items.length === 0 ? (
+        <p className="td-empty">Nothing is waiting for a result.</p>
+      ) : (
+        items.map((item) => (
+          <div key={item.key} className="td-queue">
+            <div className="td-queue-row">
+              <i className="td-dot warn" />
+              <div className="td-queue-text">
+                <span>{item.title}</span>
+                <small>{item.detail}</small>
+              </div>
+              {canSettle && item.kind === "daily" && (
+                <DailySettle pick={item.pick} onSaved={saved} />
+              )}
+              {canSettle && item.kind !== "daily" && (
+                <button
+                  type="button"
+                  className="td-choice"
+                  aria-expanded={open === item.key}
+                  onClick={() => setOpen(open === item.key ? null : item.key)}
+                >
+                  {open === item.key
+                    ? "Close"
+                    : item.day.picks.length === 1
+                      ? "Settle"
+                      : "Settle legs"}
+                </button>
+              )}
+            </div>
+            {canSettle && item.kind !== "daily" && open === item.key && (
+              <SlateSettle kind={item.kind} day={item.day} onSaved={saved} />
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+const DAILY_CHOICES = [
+  { status: "won", label: "Won", tone: "good" },
+  { status: "lost", label: "Lost", tone: "bad" },
+  { status: "void", label: "Back", tone: "mute" },
+] as const;
+
+/** Won, Lost or Back (money back). The first tap asks to confirm; a second tap within 4s saves. */
+function DailySettle({ pick, onSaved }: { pick: Pick; onSaved: (text: string) => Promise<void> }) {
+  const [armed, setArmed] = useState<string | null>(null);
+  const [total, setTotal] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(null), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+
+  const stake = pick.stake || 100;
+  const preview = (status: string) =>
+    status === "won"
+      ? money(stake * (pick.odds - 1))
+      : status === "lost"
+        ? money(-stake)
+        : "money back";
+
+  async function choose(status: string, label: string) {
+    if (busy) return;
+    if (armed !== status) {
+      setArmed(status);
+      setProblem(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await staffFetch("/api/settle-pick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pickId: pick.id,
+          status,
+          finalTotal: total ? parseFloat(total) : null,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || failed);
+      await onSaved(
+        `Daily ${dayOfDate(pick.pick_date)} saved as ${label} · ${typeof result.profit === "number" ? money(result.profit) : preview(status)}`,
+      );
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : failed);
+      setBusy(false);
+      setArmed(null);
+    }
+  }
+
+  return (
+    <div className="td-settle">
+      <input
+        className="td-total"
+        inputMode="decimal"
+        placeholder="Total"
+        aria-label="Final score total (optional)"
+        value={total}
+        onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ""))}
+        disabled={busy}
+      />
+      {DAILY_CHOICES.map((c) => (
+        <button
+          key={c.status}
+          type="button"
+          className={`td-choice ${c.tone}${armed === c.status ? " armed" : ""}`}
+          onClick={() => choose(c.status, c.label)}
+          disabled={busy}
+        >
+          {busy && armed === c.status ? <Loader2 size={13} className="animate-spin" /> : null}
+          {armed === c.status ? `Confirm ${c.label} · ${preview(c.status)}` : c.label}
+        </button>
+      ))}
+      {problem && <small className="td-problem">{problem}</small>}
+    </div>
+  );
+}
+
+const LEG_CHOICES = [
+  { status: "won", label: "W", name: "Won", tone: "good" },
+  { status: "lost", label: "L", name: "Lost", tone: "bad" },
+  { status: "void", label: "Void", name: "Void", tone: "mute" },
+] as const;
+
+/** A result for each leg, then one save. The slip result follows the System page's rule. */
+function SlateSettle({
+  kind,
+  day,
+  onSaved,
+}: {
+  kind: "support" | "combo";
+  day: SlateDay;
+  onSaved: (text: string) => Promise<void>;
+}) {
+  const legs = [...day.picks].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+  const [results, setResults] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const done = legs.every((leg) => results[leg.id]);
+  // Same rule as the System page: any lost leg loses the slip; otherwise it is won
+  const slip = legs.some((leg) => results[leg.id] === "lost") ? "lost" : "won";
+  const profit = slip === "won" ? 100 * (Number(day.slate.total_odds) - 1) : -100;
+
+  async function save() {
+    if (!done || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await staffFetch(`/api/settle-${kind}-pick`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slateId: day.slate.id,
+          slateStatus: slip,
+          pickResults: legs.map((leg) => ({ pickId: leg.id, status: results[leg.id] })),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || failed);
+      await onSaved(
+        `${KIND_NAME[kind]} ${dayOfDate(day.slate.slate_date)} saved as ${slip === "won" ? "Won" : "Lost"} · ${money(typeof result.profit === "number" ? result.profit : profit)}`,
+      );
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : failed);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="td-legs-settle">
+      {legs.map((leg) => (
+        <div key={leg.id} className="td-leg-settle">
+          <span className="td-leg-text">
+            <span>
+              {leg.home_team} v {leg.away_team}
+            </span>
+            <small>
+              {clockWAT(leg.kickoff)} · {leg.selection} @ {leg.odds.toFixed(2)}
+            </small>
+          </span>
+          <div
+            className="td-leg-choices"
+            role="group"
+            aria-label={`Result for ${leg.home_team} v ${leg.away_team}`}
+          >
+            {LEG_CHOICES.map((c) => (
+              <button
+                key={c.status}
+                type="button"
+                title={c.name}
+                aria-pressed={results[leg.id] === c.status}
+                className={`td-choice small ${c.tone}${results[leg.id] === c.status ? " picked" : ""}`}
+                onClick={() => setResults({ ...results, [leg.id]: c.status })}
+                disabled={busy}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="td-slip">
+        <span>
+          {done ? (
+            <>
+              Slip:{" "}
+              <b className={`td-tone ${slip === "won" ? "good" : "bad"}`}>
+                {slip === "won" ? "Won" : "Lost"} · {money(profit)}
+              </b>
+            </>
+          ) : (
+            `Choose a result for each ${legs.length === 1 ? "game" : "leg"}`
+          )}
+        </span>
+        <button type="button" className="td-save" onClick={save} disabled={!done || busy}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+          {busy ? "Saving…" : "Save result"}
+        </button>
+      </div>
+      {problem && <small className="td-problem">{problem}</small>}
+    </div>
+  );
 }
 
 function FormCard({
