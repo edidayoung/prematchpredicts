@@ -1,4 +1,4 @@
-const SESSION_DURATION = 2 * 60 * 60 * 1000;
+export const SESSION_DURATION = 2 * 60 * 60 * 1000;
 
 export function isAuthenticated(): boolean {
   if (typeof window === "undefined") return false;

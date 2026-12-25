@@ -1,50 +1,122 @@
-import { createFileRoute, Outlet, useNavigate, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { isAuthenticated, logout } from "@/lib/auth";
-import { LayoutDashboard, TrendingUp, LogOut, Menu, X, Target, Flame, Settings, Wallet, BarChart3, Shield, Calculator } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { getBoard } from "@/lib/picks.functions";
+import { getSessionTimeRemaining, isAuthenticated, logout, SESSION_DURATION } from "@/lib/auth";
 import { updateHeartbeat, cleanupSession } from "@/lib/session-tracker";
-import { LocationTimeBadge } from "@/components/site/location-time-badge";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
 });
 
+const ICON = {
+  today: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2",
+  picks: "M4 6h16M4 12h16M4 18h10",
+  performance: "M3 20h5v-6h5v-5h5V4h3",
+  trackers: "M5 19V9M12 19V5M19 19v-7",
+  system: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  menu: "M4 7h16M4 12h16M4 17h10",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+};
+
+function Icon({ d, size = 17 }: { d: string; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+type Section = {
+  label: string;
+  to: string;
+  icon: string;
+  match: string[];
+  sub?: { label: string; to: string }[];
+};
+
+// The six redesign sections. Until each new page is built, it opens the page that does that job today.
+// People joins the list when its page is built.
+const SECTIONS: Section[] = [
+  { label: "Today", to: "/dashboard", icon: ICON.today, match: [] },
+  {
+    label: "Picks",
+    to: "/dashboard/predictions",
+    icon: ICON.picks,
+    match: ["/dashboard/predictions", "/dashboard/support-pick"],
+  },
+  {
+    label: "Performance",
+    to: "/dashboard/analytics",
+    icon: ICON.performance,
+    match: ["/dashboard/analytics", "/dashboard/hits", "/dashboard/future"],
+    sub: [
+      { label: "Analytics", to: "/dashboard/analytics" },
+      { label: "Hits", to: "/dashboard/hits" },
+      { label: "Future", to: "/dashboard/future" },
+    ],
+  },
+  {
+    label: "Trackers",
+    to: "/dashboard/edidangle",
+    icon: ICON.trackers,
+    match: ["/dashboard/edidangle"],
+  },
+  { label: "System", to: "/dashboard/admin", icon: ICON.system, match: ["/dashboard/admin"] },
+];
+
+const PHONE_TABS = SECTIONS.slice(0, 3);
+const MORE = SECTIONS.slice(3);
+
+function isOn(section: Section, path: string) {
+  if (section.match.length === 0) return path === "/dashboard" || path === "/dashboard/";
+  return section.match.some((m) => path.startsWith(m));
+}
+
+function timeLeft(ms: number | null) {
+  const mins = Math.max(0, Math.ceil((ms ?? 0) / 60000));
+  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
+}
+
 function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isMobile = useIsMobile();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [streak, setStreak] = useState(0);
-
-  // Initialize sidebar state after mount to avoid hydration mismatch
-  useEffect(() => {
-    setSidebarOpen(!isMobile);
-  }, [isMobile]);
-
-  useEffect(() => {
-    getBoard().then((data) => {
-      setStreak(data.stats.streak);
-    });
-  }, []);
+  const path = location.pathname;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [left, setLeft] = useState<number | null>(null);
 
   // Heartbeat: Update session every 30 seconds
   useEffect(() => {
     // Initial heartbeat
     updateHeartbeat();
-    
+
     // Set interval for heartbeat
     const interval = setInterval(() => {
       updateHeartbeat();
     }, 30000); // 30 seconds
-    
+
     // Cleanup on unmount
     return () => {
       clearInterval(interval);
       cleanupSession(); // Remove session when user closes/leaves
     };
+  }, []);
+
+  // Session time left, for the sidebar card and the phone top bar
+  useEffect(() => {
+    const tick = () => setLeft(getSessionTimeRemaining());
+    tick();
+    const interval = setInterval(tick, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   // Check auth IMMEDIATELY before any rendering
@@ -56,33 +128,21 @@ function DashboardLayout() {
     }
   }, [authenticated, navigate]);
 
-  // Auto-close sidebar on mobile when route changes
+  // The More sheet closes on a new page, and when the screen grows to desktop width
   useEffect(() => {
-    if (isMobile) {
-      setSidebarOpen(false);
-    }
-  }, [location.pathname, isMobile]);
+    setMoreOpen(false);
+  }, [path]);
+
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => wide.matches && setMoreOpen(false);
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
 
   const handleLogout = () => {
     logout();
     navigate({ to: "/login" });
-  };
-
-  const tabs = [
-    { name: "Overview", path: "/dashboard", icon: LayoutDashboard },
-    { name: "Predictions", path: "/dashboard/predictions", icon: TrendingUp },
-    { name: "Future", path: "/dashboard/future", icon: Calculator },
-    { name: "Edidangle", path: "/dashboard/edidangle", icon: Shield },
-    { name: "Analytics", path: "/dashboard/analytics", icon: BarChart3 },
-    { name: "Hits", path: "/dashboard/hits", icon: Target },
-    { name: "Admin", path: "/dashboard/admin", icon: Settings },
-  ];
-
-  const isActive = (path: string) => {
-    if (path === "/dashboard") {
-      return location.pathname === "/dashboard";
-    }
-    return location.pathname.startsWith(path);
   };
 
   // Show nothing while redirecting to login
@@ -90,123 +150,158 @@ function DashboardLayout() {
     return null;
   }
 
+  const performance = SECTIONS[2];
+  const onPerformance = isOn(performance, path);
+  const share = left === null ? 1 : left / SESSION_DURATION;
+
+  const sessionCard = (
+    <div className="cr-session">
+      <div className="cr-session-row">
+        <span>Admin session</span>
+        <b>{timeLeft(left)} left</b>
+      </div>
+      <div className="cr-meter">
+        <i style={{ width: `${Math.round(share * 100)}%` }} />
+      </div>
+      <button type="button" className="cr-ghost" onClick={handleLogout}>
+        Lock now
+      </button>
+    </div>
+  );
+
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      {/* Mobile overlay */}
-      {isMobile && sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card transition-transform duration-300 ease-in-out ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } lg:relative lg:translate-x-0`}
-      >
-        <div className="flex h-full flex-col overflow-hidden">
-          {/* Header with logo */}
-          <div className="flex h-20 shrink-0 items-center border-b border-border px-6">
-            <div className="flex-1 flex justify-start">
-              <img src="/Logo.png" alt="PrematchPredicts" className="h-14 w-auto" />
-            </div>
-          </div>
-
-          {/* Navigation - Scrollable */}
-          <nav className="flex-1 space-y-1 overflow-y-auto p-4">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = isActive(tab.path);
-
-              return (
-                <button
-                  key={tab.path}
-                  onClick={() => navigate({ to: tab.path })}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-[#10B981] text-white"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="flex-1 text-left">{tab.name}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Streak Indicator */}
-          {streak !== 0 && (
-            <div className="mx-4 mb-3 shrink-0 rounded-lg border border-border bg-secondary/20 px-3 py-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className={`relative rounded-lg p-1.5 ${
-                  streak > 0 ? "bg-success/20" : "bg-destructive/20"
-                }`}>
-                  <Flame className={`h-4 w-4 ${
-                    streak > 0 ? "text-success" : "text-destructive"
-                  }`} />
-                  <span className={`absolute inset-0 flex items-center justify-center text-[10px] font-bold ${
-                    streak > 0 ? "text-success" : "text-destructive"
-                  }`}>
-                    {Math.abs(streak)}
-                  </span>
-                </div>
-                <div>
-                  <p className="text-[11px] text-muted-foreground">Current Streak</p>
-                  <p className={`text-sm font-bold ${
-                    streak > 0 ? "text-success" : "text-destructive"
-                  }`}>
-                    {Math.abs(streak)} {streak > 0 ? "Win" : "Loss"}{Math.abs(streak) > 1 ? "s" : ""}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* User Section */}
-          <div className="shrink-0 border-t border-border p-4">
-            <div className="mb-2.5 rounded-lg bg-secondary/40 px-3 py-2.5">
-              <p className="text-[11px] font-medium text-muted-foreground">Logged in as</p>
-              <p className="mt-0.5 text-sm font-semibold text-foreground">Admin</p>
-            </div>
-            <Button
-              onClick={handleLogout}
-              variant="outline"
-              size="sm"
-              className="w-full justify-start gap-2 border-border hover:bg-destructive/10 hover:text-destructive"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="text-sm">Logout</span>
-            </Button>
-          </div>
+    <div className="cr">
+      <aside className="cr-side">
+        <div className="cr-brand">
+          <b>
+            Prematch<span>Predicts</span>
+          </b>
+          <small>CONTROL ROOM</small>
         </div>
+        <nav aria-label="Admin" className="cr-nav">
+          {SECTIONS.map((s) => {
+            const on = isOn(s, path);
+            return (
+              <div key={s.to}>
+                <Link
+                  to={s.to}
+                  className={on ? "cr-link on" : "cr-link"}
+                  aria-current={on ? "page" : undefined}
+                >
+                  <Icon d={s.icon} />
+                  <span>{s.label}</span>
+                </Link>
+                {on && s.sub && (
+                  <div className="cr-sub">
+                    {s.sub.map((x) => (
+                      <Link
+                        key={x.to}
+                        to={x.to}
+                        className={path.startsWith(x.to) ? "on" : undefined}
+                      >
+                        {x.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+        {sessionCard}
       </aside>
 
-      {/* Main Content */}
-      <main className="flex flex-1 flex-col overflow-hidden">
-        {/* Mobile header with hamburger */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 lg:hidden">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="rounded-lg p-2 hover:bg-secondary flex-shrink-0"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <img src="/Logo.png" alt="PrematchPredicts" className="h-12 w-auto flex-shrink-0" />
-          </div>
-          <LocationTimeBadge />
-        </div>
+      <main className="cr-main">
+        <header className="cr-top">
+          <button
+            type="button"
+            className="cr-icon-btn"
+            aria-label="Open menu"
+            onClick={() => setMoreOpen(true)}
+          >
+            <Icon d={ICON.menu} size={20} />
+          </button>
+          <b>
+            Prematch<span>Predicts</span>
+          </b>
+          <span className="cr-chip" aria-label={`Session: ${timeLeft(left)} left`}>
+            <Icon d={ICON.lock} size={12} />
+            {timeLeft(left)}
+          </span>
+        </header>
+
+        {onPerformance && performance.sub && (
+          <nav aria-label="Performance" className="cr-pills">
+            {performance.sub.map((x) => (
+              <Link key={x.to} to={x.to} className={path.startsWith(x.to) ? "on" : undefined}>
+                {x.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {/* Page content - Scrollable with smooth transitions */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="cr-scroll">
           <div className="animate-in fade-in duration-300">
             <Outlet />
           </div>
         </div>
+
+        <nav aria-label="Admin" className="cr-tabs">
+          {PHONE_TABS.map((s) => {
+            const on = isOn(s, path);
+            return (
+              <Link
+                key={s.to}
+                to={s.to}
+                className={on ? "cr-tab on" : "cr-tab"}
+                aria-current={on ? "page" : undefined}
+              >
+                <Icon d={s.icon} size={19} />
+                <span>{s.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            className={moreOpen || MORE.some((s) => isOn(s, path)) ? "cr-tab on" : "cr-tab"}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(true)}
+          >
+            <Icon d={ICON.more} size={19} />
+            <span>More</span>
+          </button>
+        </nav>
       </main>
+
+      {moreOpen && (
+        <div className="cr-sheet">
+          <button
+            type="button"
+            className="cr-sheet-shade"
+            aria-label="Close menu"
+            onClick={() => setMoreOpen(false)}
+          />
+          <div className="cr-sheet-body" role="dialog" aria-label="More">
+            <span className="cr-sheet-grip" />
+            {MORE.map((s) => {
+              const on = isOn(s, path);
+              return (
+                <Link
+                  key={s.to}
+                  to={s.to}
+                  className={on ? "cr-link on" : "cr-link"}
+                  aria-current={on ? "page" : undefined}
+                >
+                  <Icon d={s.icon} size={19} />
+                  <span>{s.label}</span>
+                </Link>
+              );
+            })}
+            {sessionCard}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
