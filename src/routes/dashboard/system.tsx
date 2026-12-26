@@ -1,7 +1,8 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Loader2, Moon, Snowflake } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Moon, RotateCw, Snowflake } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
+import { getConnections, type Connections } from "@/lib/connections.functions";
 import {
   addDays,
   breaksOf,
@@ -12,7 +13,7 @@ import {
   type RestDay,
 } from "@/lib/rest-days";
 import { addRestDays, getRestDays, removeRestDays } from "@/lib/rest-days.functions";
-import { dayOfDate, todayWAT } from "@/lib/wat-time";
+import { clockWAT, dayOfDate, todayWAT } from "@/lib/wat-time";
 
 export const Route = createFileRoute("/dashboard/system")({
   loader: async () => ({ rest: await getRestDays().catch(() => null) }),
@@ -44,6 +45,7 @@ function SystemPage() {
           <p>The settings behind the picks.</p>
         </div>
       </header>
+      <ConnectionsCard />
       {rest ? (
         <RestDays days={rest.days} picked={rest.picked} canEdit={me.role === "super_admin"} />
       ) : (
@@ -52,6 +54,88 @@ function SystemPage() {
     </div>
   );
 }
+
+/**
+ * Whether the database, the Odds API and API-Football are working, checked when the page opens
+ * (free calls, nothing spent) and again on "Check again".
+ */
+function ConnectionsCard() {
+  const [result, setResult] = useState<Connections | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [problem, setProblem] = useState(false);
+
+  async function check(fresh: boolean) {
+    setBusy(true);
+    setProblem(false);
+    try {
+      setResult(await getConnections({ data: { fresh } }));
+    } catch {
+      setProblem(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void check(false);
+  }, []);
+
+  return (
+    <section className="pk-detail sy-conn">
+      <div className="pf-card-head">
+        <h2>Connections</h2>
+        <div className="sy-conn-tools">
+          {result && !busy && (
+            <span className="td-note">Checked at {clockWAT(result.checkedAt)} WAT</span>
+          )}
+          <button
+            type="button"
+            className="td-choice small"
+            onClick={() => void check(true)}
+            disabled={busy}
+          >
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <RotateCw size={13} />}
+            {busy ? "Checking…" : "Check again"}
+          </button>
+        </div>
+      </div>
+      {problem && <p className="td-problem">The check didn't finish. Try again.</p>}
+      <div className={busy && result ? "sy-conn-list busy" : "sy-conn-list"}>
+        {(result?.items ?? PLACEHOLDERS).map((c) => (
+          <div key={c.id} className={`sy-conn-row ${result ? c.health : "wait"}`}>
+            <span className="sy-conn-dot" aria-hidden="true" />
+            <div className="sy-conn-words">
+              <b>
+                {c.name} <small>{c.role}</small>
+              </b>
+              <span>{result ? c.status : "Checking…"}</span>
+              {result && c.used !== null && c.limit ? (
+                <span className="sy-conn-meter" aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, (c.used / c.limit) * 100)}%` }} />
+                </span>
+              ) : null}
+            </div>
+            {result && c.used !== null && c.limit ? (
+              <span className="td-num sy-conn-count">
+                {c.used} / {c.limit}
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <small className="td-note">
+        {result?.local
+          ? "Checked with this computer's keys. The live site uses the keys saved on Vercel."
+          : "The keys are saved on Vercel. These checks are free: they spend no credits or requests."}
+      </small>
+    </section>
+  );
+}
+
+const PLACEHOLDERS = [
+  { id: "database", name: "Database", role: "Picks, trackers and accounts" },
+  { id: "odds", name: "Odds API", role: "The Daily Pick search" },
+  { id: "football", name: "API-Football", role: "Support and Combo" },
+].map((c) => ({ ...c, health: "ok" as const, status: "", used: null, limit: null }));
 
 /** Planned days with no Daily Pick: a month to choose them on, the form, and the ones already set. */
 function RestDays({

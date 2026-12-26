@@ -4921,3 +4921,166 @@
   line-height: 1.5;
   color: #a1aaa4;
 }
+
+/* System: connections (database, Odds API, API-Football): green working, gold low, red down */
+.sy-conn-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sy-conn-list {
+  display: flex;
+  flex-direction: column;
+  transition: opacity 0.2s;
+}
+.sy-conn-list.busy {
+  opacity: 0.5;
+}
+.sy-conn-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #172019;
+}
+.sy-conn-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #3a4640;
+}
+.sy-conn-row.ok .sy-conn-dot {
+  background: #00c734;
+  box-shadow: 0 0 8px rgba(0, 199, 52, 0.6);
+}
+.sy-conn-row.warn .sy-conn-dot {
+  background: #eab545;
+  box-shadow: 0 0 8px rgba(234, 181, 69, 0.55);
+}
+.sy-conn-row.down .sy-conn-dot {
+  background: #ff6a55;
+  box-shadow: 0 0 8px rgba(255, 106, 85, 0.55);
+  animation: sy-blink 1.6s ease-in-out infinite;
+}
+.sy-conn-row.wait .sy-conn-dot {
+  animation: sy-blink 1.2s ease-in-out infinite;
+}
+.sy-conn-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sy-conn-words b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.sy-conn-words b small {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #7f8882;
+}
+.sy-conn-words > span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #a1aaa4;
+}
+.sy-conn-row.warn .sy-conn-words > span {
+  color: #eab545;
+}
+.sy-conn-row.down .sy-conn-words > span {
+  color: #ff7c69;
+}
+.sy-conn-meter {
+  display: block;
+  width: min(260px, 100%);
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 1px;
+  background: #172019;
+  overflow: hidden;
+}
+.sy-conn-meter i {
+  display: block;
+  height: 100%;
+  background: #00c734;
+  transform-origin: left;
+  animation: pf-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sy-conn-row.warn .sy-conn-meter i {
+  background: #eab545;
+}
+.sy-conn-row.down .sy-conn-meter i {
+  background: #ff6a55;
+}
+.sy-conn-count {
+  flex: none;
+  font-size: 12.5px;
+  color: #a1aaa4;
+}
+@keyframes sy-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* Today: a line for each connection that's down or low, above the picks */
+.td-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border: 1px solid rgba(234, 181, 69, 0.35);
+  border-radius: 3px;
+  background: rgba(234, 181, 69, 0.06);
+  animation: pk-cal-in 0.3s ease both;
+}
+.td-alert p {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d7ddd9;
+}
+.td-alert p i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #eab545;
+  transform: translateY(-1px);
+}
+.td-alert p.down i {
+  background: #ff6a55;
+}
+.td-alert p b {
+  font-weight: 600;
+  color: #eef2ef;
+}
+.td-alert-link {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #eab545;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.td-alert-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-conn-row .sy-conn-dot,
+  .sy-conn-meter i,
+  .td-alert {
+    animation: none;
+  }
+  .sy-conn-list {
+    transition: none;
+  }
+}

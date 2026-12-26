@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { Loader2, Play, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -11,6 +11,7 @@ import {
 import { getLatestRun, type GenerationRun } from "@/lib/generation-runs.functions";
 import { returnsOn, type RestDay } from "@/lib/rest-days";
 import { searchSlipAgain } from "@/lib/slip-retry.functions";
+import { getConnections, type Connection } from "@/lib/connections.functions";
 import { getRestDays } from "@/lib/rest-days.functions";
 import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
@@ -150,6 +151,8 @@ function TodayPage() {
         </div>
       </header>
 
+      {isSuperAdmin && <ConnectionAlert />}
+
       <Lanes
         lanes={[
           slateLane(data.support, now),
@@ -195,6 +198,43 @@ function TodayPage() {
       {data.latestRun && <LastSearch run={data.latestRun} />}
 
       <FormCard history={data.history} stats={data.stats} />
+    </div>
+  );
+}
+
+/**
+ * A line for each connection that's down or running low, so it's seen before Generate is
+ * pressed. Checked once the page has opened, so it never slows Today down. Nothing shows when all
+ * is well.
+ */
+function ConnectionAlert() {
+  const [problems, setProblems] = useState<Connection[]>([]);
+  const [local, setLocal] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getConnections({ data: {} })
+      .then((found) => {
+        if (!live) return;
+        setLocal(found.local);
+        setProblems(found.items.filter((c) => c.health !== "ok"));
+      })
+      .catch(() => null);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!problems.length) return null;
+  return (
+    <div className="td-alert" role="status">
+      {problems.map((c) => (
+        <p key={c.id} className={c.health}>
+          <i aria-hidden="true" />
+          <b>{c.name}</b> {c.status}
+        </p>
+      ))}
+      <Link to="/dashboard/system" className="td-alert-link">
+        {local ? "This computer's keys · see System" : "See System"}
+      </Link>
     </div>
   );
 }
