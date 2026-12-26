@@ -23,7 +23,6 @@ const ICON = {
   picks: "M4 6h16M4 12h16M4 18h10",
   performance: "M3 20h5v-6h5v-5h5V4h3",
   trackers: "M5 19V9M12 19V5M19 19v-7",
-  people: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21c.5-4 3.3-6 7-6s6.5 2 7 6",
   system: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
   menu: "M4 7h16M4 12h16M4 17h10",
 };
@@ -53,7 +52,7 @@ type Section = {
   match: string[];
 };
 
-// The six redesign sections. Until each new page is built, it opens the page that does that job today.
+// The five redesign sections. Until each new page is built, it opens the page that does that job today.
 const SECTIONS: Section[] = [
   { label: "Today", to: "/dashboard", icon: ICON.today, match: [] },
   {
@@ -80,7 +79,6 @@ const SECTIONS: Section[] = [
       "/dashboard/future",
     ],
   },
-  { label: "People", to: "/dashboard/people", icon: ICON.people, match: ["/dashboard/people"] },
   { label: "System", to: "/dashboard/admin", icon: ICON.system, match: ["/dashboard/admin"] },
 ];
 
