@@ -5063,8 +5063,13 @@
   font-weight: 600;
   color: #eef2ef;
 }
-.td-alert-link {
+.td-alert-tools {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.td-alert-link {
   font-size: 12.5px;
   color: #eab545;
   text-decoration: none;
@@ -5082,5 +5087,119 @@
   }
   .sy-conn-list {
     transition: none;
+  }
+}
+
+/* System: connections and admin access side by side when there's room */
+.sy-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.sy-team {
+  display: flex;
+  flex-direction: column;
+}
+.sy-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #172019;
+  transition: background 0.15s;
+}
+.sy-member.changed {
+  background: linear-gradient(90deg, rgba(0, 199, 52, 0.05), transparent);
+}
+.sy-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #151b18;
+  color: #7f8882;
+  font-weight: 650;
+  font-size: 13px;
+}
+.sy-avatar.admin {
+  background: rgba(159, 191, 255, 0.12);
+  color: #9fbfff;
+}
+.sy-avatar.super_admin {
+  background: rgba(0, 199, 52, 0.12);
+  color: #1bd44b;
+}
+.sy-member-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sy-member-words b {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sy-member-words small {
+  font-size: 12px;
+  color: #7f8882;
+}
+.sy-member-tools {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.sy-member-tools .sm-button {
+  min-width: 140px;
+  height: 34px;
+}
+.sy-member-save {
+  display: flex;
+  gap: 6px;
+  animation: pk-cal-in 0.2s ease both;
+}
+.sy-access-badge {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 2px;
+  background: #151b18;
+  color: #a1aaa4;
+  font-size: 11.5px;
+  line-height: 22px;
+}
+.sy-access-badge.super_admin {
+  background: rgba(0, 199, 52, 0.12);
+  color: #1bd44b;
+}
+.sy-access-badge.admin {
+  background: rgba(159, 191, 255, 0.12);
+  color: #9fbfff;
+}
+@media (max-width: 560px) {
+  .sy-member {
+    flex-wrap: wrap;
+  }
+  .sy-member-tools {
+    width: 100%;
+    align-items: stretch;
+  }
+  .sy-member-tools .sm-button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-member,
+  .sy-member-save {
+    transition: none;
+    animation: none;
   }
 }

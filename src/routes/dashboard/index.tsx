@@ -202,28 +202,58 @@ function TodayPage() {
   );
 }
 
+const SEEN_KEY = "pp-admin:connections-seen";
+
 /**
  * A line for each connection that's down or running low, so it's seen before Generate is
  * pressed. Checked once the page has opened, so it never slows Today down. Nothing shows when all
- * is well.
+ * is well. A connection that's down always shows. When the only trouble is something running low,
+ * "Seen" hides it until that changes: another goes wrong, one gets worse, or all is fixed and then
+ * breaks again.
  */
 function ConnectionAlert() {
   const [problems, setProblems] = useState<Connection[]>([]);
   const [local, setLocal] = useState(false);
+  const [hidden, setHidden] = useState(true);
+  // Which connections are wrong and how, not the exact wording (credits left changes every search)
+  const state = problems.map((c) => `${c.id}:${c.health}`).join("|");
+
   useEffect(() => {
     let live = true;
     getConnections({ data: {} })
       .then((found) => {
         if (!live) return;
+        const wrong = found.items.filter((c) => c.health !== "ok");
+        const now = wrong.map((c) => `${c.id}:${c.health}`).join("|");
+        let seen: string | null = null;
+        try {
+          seen = localStorage.getItem(SEEN_KEY);
+          // All fixed: forget it, so the next problem shows even if it's the same as before
+          if (!wrong.length) localStorage.removeItem(SEEN_KEY);
+        } catch {
+          // Private browsing: it shows every time
+        }
         setLocal(found.local);
-        setProblems(found.items.filter((c) => c.health !== "ok"));
+        setProblems(wrong);
+        // Down is critical, so it always shows; only "running low" can be put away with Seen
+        setHidden(!wrong.some((c) => c.health === "down") && seen === now);
       })
       .catch(() => null);
     return () => {
       live = false;
     };
   }, []);
-  if (!problems.length) return null;
+
+  function seen() {
+    setHidden(true);
+    try {
+      localStorage.setItem(SEEN_KEY, state);
+    } catch {
+      // Private browsing: it just won't be remembered
+    }
+  }
+
+  if (!problems.length || hidden) return null;
   return (
     <div className="td-alert" role="status">
       {problems.map((c) => (
@@ -232,9 +262,16 @@ function ConnectionAlert() {
           <b>{c.name}</b> {c.status}
         </p>
       ))}
-      <Link to="/dashboard/system" className="td-alert-link">
-        {local ? "This computer's keys · see System" : "See System"}
-      </Link>
+      <span className="td-alert-tools">
+        <Link to="/dashboard/system" className="td-alert-link">
+          {local ? "This computer's keys · see System" : "See System"}
+        </Link>
+        {!problems.some((c) => c.health === "down") && (
+          <button type="button" className="td-choice small" onClick={seen}>
+            Seen
+          </button>
+        )}
+      </span>
     </div>
   );
 }

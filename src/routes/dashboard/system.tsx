@@ -1,7 +1,14 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Loader2, Moon, RotateCw, Snowflake } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { SelectMenu } from "@/components/site/select-menu";
 import { PageLoader } from "@/components/ui/page-loader";
+import {
+  getAdminAccess,
+  setAdminAccess,
+  type Access,
+  type TeamMember,
+} from "@/lib/admin-access.functions";
 import { getConnections, type Connections } from "@/lib/connections.functions";
 import {
   addDays,
@@ -45,7 +52,10 @@ function SystemPage() {
           <p>The settings behind the picks.</p>
         </div>
       </header>
-      <ConnectionsCard />
+      <div className="sy-row">
+        <ConnectionsCard />
+        {me.role === "super_admin" && <AccessCard />}
+      </div>
       {rest ? (
         <RestDays days={rest.days} picked={rest.picked} canEdit={me.role === "super_admin"} />
       ) : (
@@ -128,6 +138,160 @@ function ConnectionsCard() {
           : "The keys are saved on Vercel. These checks are free: they spend no credits or requests."}
       </small>
     </section>
+  );
+}
+
+const ACCESS: readonly (readonly [Access, string])[] = [
+  ["none", "No access"],
+  ["admin", "Admin"],
+  ["super_admin", "Super admin"],
+];
+const ACCESS_NAME: Record<Access, string> = {
+  none: "No access",
+  admin: "Admin",
+  super_admin: "Super admin",
+};
+
+/**
+ * Who on the HQ team can open this admin, and as what. People are added and removed in HQ; this
+ * only sets their access here. Shown to Super admins only.
+ */
+function AccessCard() {
+  const [team, setTeam] = useState<TeamMember[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+
+  async function load() {
+    try {
+      setTeam(await getAdminAccess());
+    } catch (err) {
+      setProblem(problemText(err));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  return (
+    <section className="pk-detail sy-access">
+      <div className="pf-card-head">
+        <h2>Admin access</h2>
+        <span className="td-note">Who on the HQ team can open this admin</span>
+      </div>
+      {notice && (
+        <p key={notice.id} className="td-saved" role="status">
+          {notice.text}
+        </p>
+      )}
+      {problem && <p className="td-problem">{problem}</p>}
+      {!team && !problem && <p className="td-note">Loading the team…</p>}
+      {team && (
+        <div className="sy-team">
+          {team.map((m) => (
+            <AccessRow
+              key={m.userId}
+              member={m}
+              onSaved={async (text) => {
+                setNotice({ text, id: Date.now() });
+                await load();
+              }}
+            />
+          ))}
+        </div>
+      )}
+      <small className="td-note">
+        People are added and removed in HQ. A change here works from their next click.
+      </small>
+    </section>
+  );
+}
+
+function AccessRow({
+  member,
+  onSaved,
+}: {
+  member: TeamMember;
+  onSaved: (text: string) => Promise<void>;
+}) {
+  const [choice, setChoice] = useState<Access>(member.access);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const fixed = member.isYou || member.isOwner;
+  const changed = choice !== member.access;
+  const name = member.email.split("@")[0] || "This person";
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await setAdminAccess({ data: { userId: member.userId, access: choice } });
+      await onSaved(
+        choice === "none"
+          ? `${name} can no longer open the admin.`
+          : `${name} can now open the admin as ${ACCESS_NAME[choice]}.`,
+      );
+    } catch (err) {
+      setProblem(problemText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={changed ? "sy-member changed" : "sy-member"}>
+      <span className={`sy-avatar ${member.access}`} aria-hidden="true">
+        {(member.email[0] ?? "?").toUpperCase()}
+      </span>
+      <div className="sy-member-words">
+        <b data-tip={member.email}>{member.isYou ? "You" : member.email}</b>
+        <small>
+          HQ {member.hqRole}
+          {member.status === "invited" ? " · invited" : ""}
+          {" · "}
+          {member.twoStep ? "2-step on" : "no 2-step yet"}
+        </small>
+        {problem && <small className="td-problem">{problem}</small>}
+      </div>
+      {fixed ? (
+        <span className={`sy-access-badge ${member.access}`}>{ACCESS_NAME[member.access]}</span>
+      ) : (
+        <div className="sy-member-tools">
+          <SelectMenu
+            value={choice}
+            options={ACCESS}
+            onChange={setChoice}
+            label={`Access for ${member.email}`}
+          />
+          {changed && (
+            <div className="sy-member-save">
+              <button
+                type="button"
+                className="td-choice good armed small"
+                onClick={save}
+                disabled={busy}
+              >
+                {busy && <Loader2 size={13} className="animate-spin" />}
+                {busy ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                className="td-choice small"
+                onClick={() => setChoice(member.access)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
