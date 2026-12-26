@@ -10,6 +10,7 @@ import {
   type TeamMember,
 } from "@/lib/admin-access.functions";
 import { getConnections, type Connections } from "@/lib/connections.functions";
+import { getRecentRuns, getRunLog, type PastRun } from "@/lib/generation-runs.functions";
 import {
   addDays,
   breaksOf,
@@ -61,6 +62,7 @@ function SystemPage() {
       ) : (
         <p className="pk-empty">The rest days couldn't be read. Reload the page to try again.</p>
       )}
+      <PastSearches />
     </div>
   );
 }
@@ -138,6 +140,121 @@ function ConnectionsCard() {
           : "The keys are saved on Vercel. These checks are free: they spend no credits or requests."}
       </small>
     </section>
+  );
+}
+
+const RESULT_NAME: Record<PastRun["outcome"], { label: string; tone: string }> = {
+  pick_saved: { label: "Pick made", tone: "good" },
+  no_pick: { label: "No pick", tone: "mute" },
+  already_made: { label: "Already made", tone: "mute" },
+  failed: { label: "Didn't finish", tone: "bad" },
+};
+const SHOWN = 10;
+
+/** " · closest was Ice Hockey at 80%" */
+function closestOf(run: PastRun) {
+  const best = [...(run.best_by_sport ?? [])]
+    .filter((s) => s.best !== null)
+    .sort((a, b) => (b.best ?? 0) - (a.best ?? 0))[0];
+  return best ? `Closest was ${best.sport} at ${best.best}%` : null;
+}
+
+/**
+ * Every press of Generate, newest first: when, who, what it found and what it cost. Opening one
+ * shows its full log. Today shows only the latest, so this is where older ones live.
+ */
+function PastSearches() {
+  const [runs, setRuns] = useState<PastRun[] | null>(null);
+  const [problem, setProblem] = useState(false);
+  const [all, setAll] = useState(false);
+
+  useEffect(() => {
+    getRecentRuns()
+      .then(setRuns)
+      .catch(() => setProblem(true));
+  }, []);
+
+  const shown = runs ? (all ? runs : runs.slice(0, SHOWN)) : [];
+  return (
+    <section className="pk-detail sy-runs">
+      <div className="pf-card-head">
+        <h2>Past searches</h2>
+        <span className="td-note">Every press of Generate, newest first</span>
+      </div>
+      {problem && <p className="td-problem">The searches couldn't be read. Reload to try again.</p>}
+      {!runs && !problem && <p className="td-note">Loading…</p>}
+      {runs && runs.length === 0 && <p className="td-empty">No searches saved yet.</p>}
+      {shown.length > 0 && (
+        <div className="sy-run-list">
+          {shown.map((run) => (
+            <RunRow key={run.id} run={run} />
+          ))}
+        </div>
+      )}
+      {runs && runs.length > SHOWN && (
+        <button type="button" className="td-link" onClick={() => setAll((v) => !v)}>
+          {all ? "Show fewer" : `Show all ${runs.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function RunRow({ run }: { run: PastRun }) {
+  const [open, setOpen] = useState(false);
+  const [log, setLog] = useState<string[] | null>(null);
+  const [everything, setEverything] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const result = RESULT_NAME[run.outcome] ?? RESULT_NAME.failed;
+  const detail =
+    run.pick ?? (run.outcome === "no_pick" ? closestOf(run) : null) ?? run.message ?? "";
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next && !log) {
+      try {
+        setLog(await getRunLog({ data: { id: run.id } }));
+      } catch {
+        setProblem(true);
+      }
+    }
+  }
+
+  const lines = (log ?? []).filter((line) => everything || !line.includes("[API_FETCH]"));
+  return (
+    <div className={open ? "sy-run open" : "sy-run"}>
+      <button type="button" className="sy-run-head" onClick={toggle} aria-expanded={open}>
+        <span className="sy-run-when td-num">
+          {dayOfDate(run.run_date)} · {clockWAT(run.started_at)}
+        </span>
+        <span className={`sy-run-result ${result.tone}`}>{result.label}</span>
+        <span className="sy-run-detail" data-tip={detail || undefined}>
+          {detail}
+        </span>
+        <span className="sy-run-meta td-num">
+          {run.actor_email ? run.actor_email.split("@")[0] : "—"}
+          {run.credits_used !== null ? ` · ${run.credits_used} credits` : ""}
+        </span>
+        <ChevronRight size={15} className="sy-run-arrow" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="sy-run-body">
+          {problem && <p className="td-problem">The log couldn't be read.</p>}
+          {!log && !problem && <p className="td-note">Loading the log…</p>}
+          {log && (
+            <>
+              <pre className="td-log">
+                {lines.join("\n").replace(/\n{3,}/g, "\n\n") || "This search saved no log."}
+              </pre>
+              <button type="button" className="td-link" onClick={() => setEverything((v) => !v)}>
+                {everything ? "Hide the odds calls" : "Show the odds calls too"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

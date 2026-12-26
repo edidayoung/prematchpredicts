@@ -35,3 +35,62 @@ export const getLatestRun = createServerFn({ method: "GET" }).handler(
     return (data as GenerationRun | null) ?? null;
   },
 );
+
+export type PastRun = Omit<GenerationRun, "log"> & {
+  /** The pick it made, as "Away @ Home · Over 4.5 @ 2.06", when it made one */
+  pick: string | null;
+};
+
+/** The last 60 Generate runs, newest first, without their logs (those load one at a time). */
+export const getRecentRuns = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PastRun[]> => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+    const { data, error } = await db
+      .from("generation_runs")
+      .select(
+        "id, run_date, started_at, finished_at, actor_email, outcome, message, credits_after, credits_used, best_by_sport, pick_id",
+      )
+      .order("started_at", { ascending: false })
+      .limit(60);
+    if (error) throw new Error(`Couldn't read the searches: ${error.message}`);
+    const runs = (data ?? []) as (Omit<GenerationRun, "log"> & { pick_id: string | null })[];
+
+    const ids = [...new Set(runs.map((r) => r.pick_id).filter((id): id is string => !!id))];
+    const picks = new Map<string, string>();
+    if (ids.length) {
+      const { data: rows } = await db
+        .from("daily_picks")
+        .select("id, away_team, home_team, selection, line, odds")
+        .in("id", ids);
+      for (const p of rows ?? []) {
+        picks.set(
+          String(p.id),
+          `${p.away_team} @ ${p.home_team} · ${p.selection} ${p.line} @ ${Number(p.odds).toFixed(2)}`,
+        );
+      }
+    }
+    return runs.map(({ pick_id, ...run }) => ({
+      ...run,
+      pick: pick_id ? (picks.get(pick_id) ?? null) : null,
+    }));
+  },
+);
+
+/** One run's full log, when it's opened. */
+export const getRunLog = createServerFn({ method: "GET" })
+  .validator((data: { id: string }) => data)
+  .handler(async ({ data }): Promise<string[]> => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await (supabaseAdmin as unknown as SupabaseClient)
+      .from("generation_runs")
+      .select("log")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (error) throw new Error(`Couldn't read the log: ${error.message}`);
+    return ((row?.log as string[] | null) ?? []).flatMap((entry) => String(entry).split("\n"));
+  });
