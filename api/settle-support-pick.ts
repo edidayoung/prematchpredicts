@@ -32,6 +32,27 @@ async function isSuperAdmin(authorization: string | undefined): Promise<boolean>
   }
 }
 
+/*
+ * A slip's result from its games, as bookmakers settle one: any lost game loses it; a void game
+ * counts as odds 1.00 and drops out of the slip's odds; if every game is void the stake comes back
+ * (saved as "void", shown as Push). Kept here rather than imported, as a shared import at the top
+ * of these routes crashes them on Vercel.
+ */
+function slipResult(
+  games: { id: string; odds: number | string }[],
+  results: { pickId: string; status: string }[],
+) {
+  const given = new Map(results.map((r) => [r.pickId, r.status === "push" ? "void" : r.status]));
+  const statuses = games.map((g) => given.get(g.id));
+  if (statuses.some((s) => s !== "won" && s !== "lost" && s !== "void")) return null;
+  const hasVoid = statuses.includes("void");
+  if (statuses.includes("lost")) return { status: "lost", profit: -100, odds: null, hasVoid, given };
+  const live = games.filter((_, i) => statuses[i] === "won");
+  if (!live.length) return { status: "void", profit: 0, odds: null, hasVoid, given };
+  const odds = Math.round(live.reduce((product, g) => product * Number(g.odds), 1) * 100) / 100;
+  return { status: "won", profit: Math.round((odds - 1) * 100 * 100) / 100, odds, hasVoid, given };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Only allow POST
   if (req.method !== "POST") {
@@ -85,40 +106,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ error: "No picks found for this slate" });
     }
 
-    // 3. Calculate profit with fixed ₦100 stake
-    const FIXED_STAKE = 100;
-    let profit = 0;
-    const totalOdds = Number(slate.total_odds);
-
-    if (slateStatus === "won") {
-      profit = FIXED_STAKE * (totalOdds - 1); // Net profit
-    } else if (slateStatus === "lost") {
-      profit = -FIXED_STAKE; // Lost the stake
+    // 3. The result and profit come from the games themselves (fixed ₦100 stake)
+    const result = slipResult(picks, Array.isArray(pickResults) ? pickResults : []);
+    if (!result) {
+      return res.status(400).json({ success: false, error: "Give every game a result first." });
     }
 
     // 4. Update individual pick statuses
-    for (const pickResult of pickResults) {
+    for (const pick of picks) {
       await supabase
         .from("support_picks")
-        .update({ status: pickResult.status })
-        .eq("id", pickResult.pickId);
+        .update({ status: result.given.get(pick.id) })
+        .eq("id", pick.id);
     }
 
-    // 5. Update slate with final status and profit
+    // 5. Update slate with final status and profit; a void game leaves the odds of the rest
     await supabase
       .from("support_pick_slates")
       .update({
-        status: slateStatus,
-        profit: Math.round(profit * 100) / 100,
+        status: result.status,
+        profit: result.profit,
+        ...(result.hasVoid && result.odds !== null ? { total_odds: result.odds } : {}),
       })
       .eq("id", slateId);
 
-    console.log("[SETTLE_SUPPORT_PICK_API] ✅ Success:", { slateStatus, profit });
+    console.log("[SETTLE_SUPPORT_PICK_API] ✅ Success:", {
+      asked: slateStatus,
+      status: result.status,
+      profit: result.profit,
+    });
 
     return res.status(200).json({
       success: true,
-      profit: Math.round(profit * 100) / 100,
-      status: slateStatus,
+      profit: result.profit,
+      status: result.status,
     });
   } catch (error: any) {
     console.error("[SETTLE_SUPPORT_PICK_API] Error:", error);

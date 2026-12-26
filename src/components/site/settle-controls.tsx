@@ -277,9 +277,22 @@ export function SlateSettle({
   const [problem, setProblem] = useState<string | null>(null);
 
   const done = legs.every((leg) => results[leg.id]);
-  // Same rule as the System page: any lost leg loses the slip; otherwise it is won
-  const slip = legs.some((leg) => results[leg.id] === "lost") ? "lost" : "won";
-  const profit = slip === "won" ? 100 * (Number(day.slate.total_odds) - 1) : -100;
+  // As bookmakers settle a slip: any lost leg loses it; a void leg counts as odds 1.00 and drops
+  // out; every leg void gives the stake back (Push). The server works it out the same way.
+  const slip = legs.some((leg) => results[leg.id] === "lost")
+    ? "lost"
+    : legs.every((leg) => results[leg.id] === "void")
+      ? "void"
+      : "won";
+  const liveOdds =
+    Math.round(
+      legs
+        .filter((leg) => results[leg.id] === "won")
+        .reduce((product, leg) => product * Number(leg.odds), 1) * 100,
+    ) / 100;
+  const profit =
+    slip === "won" ? Math.round((liveOdds - 1) * 100 * 100) / 100 : slip === "lost" ? -100 : 0;
+  const slipLabel = slip === "won" ? "Won" : slip === "lost" ? "Lost" : "Push";
   const unchanged = fix && legs.every((leg) => results[leg.id] === legStatus(leg.status));
   const wasLabel =
     day.slate.status === "won" ? "Won" : day.slate.status === "lost" ? "Lost" : "Push";
@@ -311,7 +324,7 @@ export function SlateSettle({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || failed);
-      const now = `${slip === "won" ? "Won" : "Lost"} · ${money(typeof result.profit === "number" ? result.profit : profit)}`;
+      const now = `${slipLabel} · ${money(typeof result.profit === "number" ? result.profit : profit)}`;
       await onSaved(
         fix
           ? `${KIND_NAME[kind]} ${dayOfDate(day.slate.slate_date)} changed from ${wasLabel} to ${now}`
@@ -365,8 +378,13 @@ export function SlateSettle({
           {done ? (
             <>
               {fix ? `Was ${wasLabel} · now ` : "Slip: "}
-              <b className={`td-tone ${slip === "won" ? "good" : "bad"}`}>
-                {slip === "won" ? "Won" : "Lost"} · {money(profit)}
+              <b
+                className={`td-tone ${slip === "won" ? "good" : slip === "lost" ? "bad" : "mute"}`}
+              >
+                {slipLabel} · {money(profit)}
+                {slip === "won" && legs.some((leg) => results[leg.id] === "void")
+                  ? ` at ${liveOdds.toFixed(2)}`
+                  : ""}
               </b>
             </>
           ) : (
