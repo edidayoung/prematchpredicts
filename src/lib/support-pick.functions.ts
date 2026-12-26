@@ -187,41 +187,6 @@ export const getSupportPickHistory = createServerFn({ method: "GET" }).handler(a
   }
 });
 
-export const forceRefreshSupportPick = createServerFn({ method: "POST" }).handler(async () => {
-  // Super admins only, signed in with 2-step
-  const { requireSuperAdmin } = await import("./admin-staff.server");
-  await requireSuperAdmin(getRequest().headers.get("authorization"));
-
-  const date = todayWAT();
-
-  console.log(`[FORCE_REFRESH_SUPPORT_PICK] Checking slate for ${date}...`);
-
-  const { data: slate } = await supabaseAdmin
-    .from("support_pick_slates")
-    .select("id")
-    .eq("slate_date", date)
-    .maybeSingle();
-
-  if (slate) {
-    console.log(`[FORCE_REFRESH_SUPPORT_PICK] Deleting existing slate...`);
-    
-    // Delete picks first (foreign key constraint)
-    await supabaseAdmin.from("support_picks").delete().eq("slate_id", slate.id);
-
-    // Delete slate
-    await supabaseAdmin.from("support_pick_slates").delete().eq("id", slate.id);
-
-    console.log(`[FORCE_REFRESH_SUPPORT_PICK] ✅ Slate deleted. Next page load will regenerate.`);
-  } else {
-    console.log(`[FORCE_REFRESH_SUPPORT_PICK] ✅ No existing slate. Page reload will generate fresh picks.`);
-  }
-
-  return { success: true, message: slate ? "Slate deleted successfully" : "Ready to generate new picks" };
-});
-
-/**
- * Get ALL pending Support Pick slates (for admin settlement page)
- */
 export const getPendingSupportPickSlates = createServerFn({ method: "GET" }).handler(async () => {
   console.log(`[GET_PENDING_SUPPORT_PICK] Fetching all pending slates...`);
 

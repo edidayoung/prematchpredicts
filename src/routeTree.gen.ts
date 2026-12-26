@@ -15,18 +15,12 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as NoAccessRouteImport } from './routes/no-access'
 import { Route as TwoStepRouteImport } from './routes/two-step'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
-import { Route as DashboardAdminRouteImport } from './routes/dashboard/admin'
-import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
-import { Route as DashboardFutureRouteImport } from './routes/dashboard/future'
-import { Route as DashboardHitsRouteImport } from './routes/dashboard/hits'
+import { Route as DashboardEdidangleRouteImport } from './routes/dashboard/edidangle'
 import { Route as DashboardPerformanceRouteImport } from './routes/dashboard/performance'
 import { Route as DashboardPicksRouteImport } from './routes/dashboard/picks'
-import { Route as DashboardPredictionsRouteImport } from './routes/dashboard/predictions'
-import { Route as DashboardSupportPickRouteImport } from './routes/dashboard/support-pick'
 import { Route as DashboardSystemRouteImport } from './routes/dashboard/system'
 import { Route as DashboardTrackersRouteImport } from './routes/dashboard/trackers'
-import { Route as DashboardEdidangleIndexRouteImport } from './routes/dashboard/edidangle/index'
-import { Route as DashboardEdidangleTrackerIdRouteImport } from './routes/dashboard/edidangle/$trackerId'
+import { Route as DashboardEdidangleTrackerIdRouteImport } from './routes/dashboard/edidangle_.$trackerId'
 import { Route as DashboardTrackersTrackerIdRouteImport } from './routes/dashboard/trackers_.$trackerId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,24 +53,9 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRoute,
 } as any)
-const DashboardAdminRoute = DashboardAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardAnalyticsRoute = DashboardAnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardFutureRoute = DashboardFutureRouteImport.update({
-  id: '/future',
-  path: '/future',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardHitsRoute = DashboardHitsRouteImport.update({
-  id: '/hits',
-  path: '/hits',
+const DashboardEdidangleRoute = DashboardEdidangleRouteImport.update({
+  id: '/edidangle',
+  path: '/edidangle',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardPerformanceRoute = DashboardPerformanceRouteImport.update({
@@ -89,16 +68,6 @@ const DashboardPicksRoute = DashboardPicksRouteImport.update({
   path: '/picks',
   getParentRoute: () => DashboardRoute,
 } as any)
-const DashboardPredictionsRoute = DashboardPredictionsRouteImport.update({
-  id: '/predictions',
-  path: '/predictions',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardSupportPickRoute = DashboardSupportPickRouteImport.update({
-  id: '/support-pick',
-  path: '/support-pick',
-  getParentRoute: () => DashboardRoute,
-} as any)
 const DashboardSystemRoute = DashboardSystemRouteImport.update({
   id: '/system',
   path: '/system',
@@ -109,14 +78,9 @@ const DashboardTrackersRoute = DashboardTrackersRouteImport.update({
   path: '/trackers',
   getParentRoute: () => DashboardRoute,
 } as any)
-const DashboardEdidangleIndexRoute = DashboardEdidangleIndexRouteImport.update({
-  id: '/edidangle/',
-  path: '/edidangle/',
-  getParentRoute: () => DashboardRoute,
-} as any)
 const DashboardEdidangleTrackerIdRoute =
   DashboardEdidangleTrackerIdRouteImport.update({
-    id: '/edidangle/$trackerId',
+    id: '/edidangle_/$trackerId',
     path: '/edidangle/$trackerId',
     getParentRoute: () => DashboardRoute,
   } as any)
@@ -133,40 +97,28 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/no-access': typeof NoAccessRoute
   '/two-step': typeof TwoStepRoute
-  '/dashboard/admin': typeof DashboardAdminRoute
-  '/dashboard/analytics': typeof DashboardAnalyticsRoute
-  '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/edidangle': typeof DashboardEdidangleRoute
   '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
-  '/dashboard/predictions': typeof DashboardPredictionsRoute
-  '/dashboard/support-pick': typeof DashboardSupportPickRoute
   '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/trackers/$trackerId': typeof DashboardTrackersTrackerIdRoute
-  '/dashboard/edidangle/': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/no-access': typeof NoAccessRoute
   '/two-step': typeof TwoStepRoute
-  '/dashboard/admin': typeof DashboardAdminRoute
-  '/dashboard/analytics': typeof DashboardAnalyticsRoute
-  '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/edidangle': typeof DashboardEdidangleRoute
   '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
-  '/dashboard/predictions': typeof DashboardPredictionsRoute
-  '/dashboard/support-pick': typeof DashboardSupportPickRoute
   '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/trackers/$trackerId': typeof DashboardTrackersTrackerIdRoute
-  '/dashboard/edidangle': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -175,20 +127,14 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/no-access': typeof NoAccessRoute
   '/two-step': typeof TwoStepRoute
-  '/dashboard/admin': typeof DashboardAdminRoute
-  '/dashboard/analytics': typeof DashboardAnalyticsRoute
-  '/dashboard/future': typeof DashboardFutureRoute
-  '/dashboard/hits': typeof DashboardHitsRoute
+  '/dashboard/edidangle': typeof DashboardEdidangleRoute
   '/dashboard/performance': typeof DashboardPerformanceRoute
   '/dashboard/picks': typeof DashboardPicksRoute
-  '/dashboard/predictions': typeof DashboardPredictionsRoute
-  '/dashboard/support-pick': typeof DashboardSupportPickRoute
   '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
-  '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
+  '/dashboard/edidangle_/$trackerId': typeof DashboardEdidangleTrackerIdRoute
   '/dashboard/trackers_/$trackerId': typeof DashboardTrackersTrackerIdRoute
-  '/dashboard/edidangle/': typeof DashboardEdidangleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -198,40 +144,28 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-access'
     | '/two-step'
-    | '/dashboard/admin'
-    | '/dashboard/analytics'
-    | '/dashboard/future'
-    | '/dashboard/hits'
+    | '/dashboard/edidangle'
     | '/dashboard/performance'
     | '/dashboard/picks'
-    | '/dashboard/predictions'
-    | '/dashboard/support-pick'
     | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard/'
     | '/dashboard/edidangle/$trackerId'
     | '/dashboard/trackers/$trackerId'
-    | '/dashboard/edidangle/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
     | '/no-access'
     | '/two-step'
-    | '/dashboard/admin'
-    | '/dashboard/analytics'
-    | '/dashboard/future'
-    | '/dashboard/hits'
+    | '/dashboard/edidangle'
     | '/dashboard/performance'
     | '/dashboard/picks'
-    | '/dashboard/predictions'
-    | '/dashboard/support-pick'
     | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard'
     | '/dashboard/edidangle/$trackerId'
     | '/dashboard/trackers/$trackerId'
-    | '/dashboard/edidangle'
   id:
     | '__root__'
     | '/'
@@ -239,20 +173,14 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-access'
     | '/two-step'
-    | '/dashboard/admin'
-    | '/dashboard/analytics'
-    | '/dashboard/future'
-    | '/dashboard/hits'
+    | '/dashboard/edidangle'
     | '/dashboard/performance'
     | '/dashboard/picks'
-    | '/dashboard/predictions'
-    | '/dashboard/support-pick'
     | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard/'
-    | '/dashboard/edidangle/$trackerId'
+    | '/dashboard/edidangle_/$trackerId'
     | '/dashboard/trackers_/$trackerId'
-    | '/dashboard/edidangle/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -307,32 +235,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRoute
     }
-    '/dashboard/admin': {
-      id: '/dashboard/admin'
-      path: '/admin'
-      fullPath: '/dashboard/admin'
-      preLoaderRoute: typeof DashboardAdminRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/analytics': {
-      id: '/dashboard/analytics'
-      path: '/analytics'
-      fullPath: '/dashboard/analytics'
-      preLoaderRoute: typeof DashboardAnalyticsRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/future': {
-      id: '/dashboard/future'
-      path: '/future'
-      fullPath: '/dashboard/future'
-      preLoaderRoute: typeof DashboardFutureRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/hits': {
-      id: '/dashboard/hits'
-      path: '/hits'
-      fullPath: '/dashboard/hits'
-      preLoaderRoute: typeof DashboardHitsRouteImport
+    '/dashboard/edidangle': {
+      id: '/dashboard/edidangle'
+      path: '/edidangle'
+      fullPath: '/dashboard/edidangle'
+      preLoaderRoute: typeof DashboardEdidangleRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/performance': {
@@ -349,20 +256,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardPicksRouteImport
       parentRoute: typeof DashboardRoute
     }
-    '/dashboard/predictions': {
-      id: '/dashboard/predictions'
-      path: '/predictions'
-      fullPath: '/dashboard/predictions'
-      preLoaderRoute: typeof DashboardPredictionsRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/support-pick': {
-      id: '/dashboard/support-pick'
-      path: '/support-pick'
-      fullPath: '/dashboard/support-pick'
-      preLoaderRoute: typeof DashboardSupportPickRouteImport
-      parentRoute: typeof DashboardRoute
-    }
     '/dashboard/system': {
       id: '/dashboard/system'
       path: '/system'
@@ -377,15 +270,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardTrackersRouteImport
       parentRoute: typeof DashboardRoute
     }
-    '/dashboard/edidangle/': {
-      id: '/dashboard/edidangle/'
-      path: '/edidangle'
-      fullPath: '/dashboard/edidangle/'
-      preLoaderRoute: typeof DashboardEdidangleIndexRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/edidangle/$trackerId': {
-      id: '/dashboard/edidangle/$trackerId'
+    '/dashboard/edidangle_/$trackerId': {
+      id: '/dashboard/edidangle_/$trackerId'
       path: '/edidangle/$trackerId'
       fullPath: '/dashboard/edidangle/$trackerId'
       preLoaderRoute: typeof DashboardEdidangleTrackerIdRouteImport
@@ -402,37 +288,25 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteChildren {
-  DashboardAdminRoute: typeof DashboardAdminRoute
-  DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
-  DashboardFutureRoute: typeof DashboardFutureRoute
-  DashboardHitsRoute: typeof DashboardHitsRoute
+  DashboardEdidangleRoute: typeof DashboardEdidangleRoute
   DashboardPerformanceRoute: typeof DashboardPerformanceRoute
   DashboardPicksRoute: typeof DashboardPicksRoute
-  DashboardPredictionsRoute: typeof DashboardPredictionsRoute
-  DashboardSupportPickRoute: typeof DashboardSupportPickRoute
   DashboardSystemRoute: typeof DashboardSystemRoute
   DashboardTrackersRoute: typeof DashboardTrackersRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardEdidangleTrackerIdRoute: typeof DashboardEdidangleTrackerIdRoute
   DashboardTrackersTrackerIdRoute: typeof DashboardTrackersTrackerIdRoute
-  DashboardEdidangleIndexRoute: typeof DashboardEdidangleIndexRoute
 }
 
 const DashboardRouteChildren: DashboardRouteChildren = {
-  DashboardAdminRoute: DashboardAdminRoute,
-  DashboardAnalyticsRoute: DashboardAnalyticsRoute,
-  DashboardFutureRoute: DashboardFutureRoute,
-  DashboardHitsRoute: DashboardHitsRoute,
+  DashboardEdidangleRoute: DashboardEdidangleRoute,
   DashboardPerformanceRoute: DashboardPerformanceRoute,
   DashboardPicksRoute: DashboardPicksRoute,
-  DashboardPredictionsRoute: DashboardPredictionsRoute,
-  DashboardSupportPickRoute: DashboardSupportPickRoute,
   DashboardSystemRoute: DashboardSystemRoute,
   DashboardTrackersRoute: DashboardTrackersRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardEdidangleTrackerIdRoute: DashboardEdidangleTrackerIdRoute,
   DashboardTrackersTrackerIdRoute: DashboardTrackersTrackerIdRoute,
-  DashboardEdidangleIndexRoute: DashboardEdidangleIndexRoute,
 }
 
 const DashboardRouteWithChildren = DashboardRoute._addFileChildren(

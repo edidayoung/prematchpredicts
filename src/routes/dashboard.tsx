@@ -52,38 +52,32 @@ type Section = {
   match: string[];
 };
 
-// The five redesign sections. Until each new page is built, it opens the page that does that job today.
+// The five sections of the admin.
 const SECTIONS: Section[] = [
   { label: "Today", to: "/dashboard", icon: ICON.today, match: [] },
   {
     label: "Picks",
     to: "/dashboard/picks",
     icon: ICON.picks,
-    match: ["/dashboard/picks", "/dashboard/predictions", "/dashboard/support-pick"],
+    match: ["/dashboard/picks"],
   },
   {
     label: "Edidangle",
-    to: "/dashboard/trackers",
+    to: "/dashboard/edidangle",
     icon: ICON.performance,
-    match: ["/dashboard/trackers", "/dashboard/edidangle"],
+    match: ["/dashboard/edidangle"],
   },
   {
     label: "Performance",
     to: "/dashboard/performance",
     icon: ICON.trackers,
-    // The old Analytics, Hits and Future pages still light it until the clean-up removes them
-    match: [
-      "/dashboard/performance",
-      "/dashboard/analytics",
-      "/dashboard/hits",
-      "/dashboard/future",
-    ],
+    match: ["/dashboard/performance"],
   },
   {
     label: "System",
     to: "/dashboard/system",
     icon: ICON.system,
-    match: ["/dashboard/system", "/dashboard/admin"],
+    match: ["/dashboard/system"],
   },
 ];
 

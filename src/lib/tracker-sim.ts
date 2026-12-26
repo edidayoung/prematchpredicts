@@ -1,4 +1,5 @@
 import { isTurtle, multipliersOf } from "./tracker-math";
+import { settleOne, stakeFor, type Rules, type RunState } from "./tracker-run";
 import type { TrackerRow } from "./trackers.functions";
 
 export type PastPick = { status: string; odds: number };
@@ -38,46 +39,35 @@ export function projectTracker(
 ): Projection | null {
   if (history.length === 0) return null;
   const random = seeded(`${t.id}:${picks}`);
-  const turtle = isTurtle(t);
-  const multipliers = multipliersOf(t);
-  const maxLevel = multipliers.length;
-  const ladderSum = multipliers.reduce((sum, m) => sum + m, 0);
+  const rules: Rules = {
+    turtle: isTurtle(t),
+    compounding: !!t.compounding_enabled,
+    startingBankroll: Number(t.starting_bankroll),
+    multipliers: multipliersOf(t),
+  };
   const finals: number[] = [];
   let stopped = 0;
 
   for (let run = 0; run < runs; run++) {
-    let bankroll = Number(t.current_bankroll);
-    let level = t.current_level || 1;
-    let base = Number(t.base_stake);
-    let turtleBase = Number(t.turtle_base_stake || 0);
+    let state: RunState = {
+      bankroll: Number(t.current_bankroll),
+      level: t.current_level || 1,
+      base: Number(t.base_stake),
+      turtleBase: Number(t.turtle_base_stake || 0),
+    };
     let halted = false;
 
     for (let n = 0; n < picks; n++) {
-      const stake = turtle
-        ? t.compounding_enabled
-          ? Math.round(turtleBase > 0 ? turtleBase : bankroll * 0.05)
-          : Math.round(Number(t.starting_bankroll) * 0.05)
-        : Math.round(base * (multipliers[level - 1] ?? 1));
-      if (stake > bankroll || stake <= 0) {
+      const stake = stakeFor(rules, state);
+      if (stake > state.bankroll || stake <= 0) {
         halted = true;
         break;
       }
       const past = history[Math.floor(random() * history.length)];
-      if (past.status === "won") {
-        bankroll += stake * (past.odds - 1);
-        if (!turtle) level = 1;
-        if (t.compounding_enabled) {
-          if (turtle) turtleBase = bankroll * 0.05;
-          else base = Math.max(base, Math.floor(bankroll / ladderSum));
-        }
-      } else if (past.status === "lost") {
-        bankroll -= stake;
-        if (!turtle) level = Math.min(level + 1, maxLevel);
-      }
-      // push / void: stake back, nothing changes
+      state = settleOne(rules, state, past.status, past.odds, stake);
     }
     if (halted) stopped++;
-    finals.push(bankroll);
+    finals.push(state.bankroll);
   }
 
   finals.sort((a, b) => a - b);

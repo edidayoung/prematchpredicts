@@ -180,3 +180,27 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
       })),
     };
   });
+
+export type DailyResult = { date: string; status: string; odds: number; label: string };
+
+/** Every settled Daily Pick, oldest first, for the simulator. */
+export const getDailyResults = createServerFn({ method: "GET" }).handler(
+  async (): Promise<DailyResult[]> => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+    const { data, error } = await db
+      .from("daily_picks")
+      .select("pick_date, status, odds, home_team, away_team, selection, line")
+      .in("status", ["won", "lost", "push", "void"])
+      .order("pick_date", { ascending: true });
+    if (error) throw new Error(`Couldn't read the Daily Picks: ${error.message}`);
+    return (data ?? []).map((p) => ({
+      date: String(p.pick_date),
+      status: String(p.status),
+      odds: Number(p.odds),
+      label: `${p.away_team} @ ${p.home_team} · ${p.selection} ${p.line}`,
+    }));
+  },
+);
