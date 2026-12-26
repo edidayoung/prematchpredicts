@@ -50,7 +50,6 @@ type Section = {
   to: string;
   icon: string;
   match: string[];
-  sub?: { label: string; to: string }[];
 };
 
 // The six redesign sections. Until each new page is built, it opens the page that does that job today.
@@ -73,17 +72,12 @@ const SECTIONS: Section[] = [
     label: "Performance",
     to: "/dashboard/performance",
     icon: ICON.trackers,
+    // The old Analytics, Hits and Future pages still light it until the clean-up removes them
     match: [
       "/dashboard/performance",
       "/dashboard/analytics",
       "/dashboard/hits",
       "/dashboard/future",
-    ],
-    sub: [
-      { label: "Overview", to: "/dashboard/performance" },
-      { label: "Analytics", to: "/dashboard/analytics" },
-      { label: "Hits", to: "/dashboard/hits" },
-      { label: "Future", to: "/dashboard/future" },
     ],
   },
   { label: "System", to: "/dashboard/admin", icon: ICON.system, match: ["/dashboard/admin"] },
@@ -164,8 +158,6 @@ function DashboardLayout() {
 
   const moreActive = moreOpen || MORE.some((s) => isOn(s, path));
   const tabIndex = moreActive ? PHONE_TABS.length : PHONE_TABS.findIndex((s) => isOn(s, path));
-  const performance = SECTIONS.find((section) => section.label === "Performance") ?? SECTIONS[0];
-  const onPerformance = isOn(performance, path);
   const roleBadge = <span className={`cr-role ${me.role}`}>{ROLE_LABEL[me.role]}</span>;
 
   const accountCard = (
@@ -203,19 +195,6 @@ function DashboardLayout() {
                   <Icon d={s.icon} />
                   <span>{s.label}</span>
                 </Link>
-                {on && s.sub && (
-                  <div className="cr-sub">
-                    {s.sub.map((x) => (
-                      <Link
-                        key={x.to}
-                        to={x.to}
-                        className={path.startsWith(x.to) ? "on" : undefined}
-                      >
-                        {x.label}
-                      </Link>
-                    ))}
-                  </div>
-                )}
               </div>
             );
           })}
@@ -230,16 +209,6 @@ function DashboardLayout() {
           </Link>
           {roleBadge}
         </header>
-
-        {onPerformance && performance.sub && (
-          <nav aria-label="Performance" className="cr-pills">
-            {performance.sub.map((x) => (
-              <Link key={x.to} to={x.to} className={path.startsWith(x.to) ? "on" : undefined}>
-                {x.label}
-              </Link>
-            ))}
-          </nav>
-        )}
 
         {/* Page content - Scrollable with smooth transitions */}
         <div className="cr-scroll">

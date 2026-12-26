@@ -7,12 +7,15 @@ type Tip = { text: string; x: number; top: number; bottom: number; id: number };
  * Our own hover tooltip, in place of the browser's grey one. Give any element data-tip="…" and,
  * after a short pause under the mouse (or on keyboard focus), a small dark label glides in above
  * it, or below it near the top of the screen. A line break in the text makes a second line, and
- * the first line is then bold, like a heading. Touch screens don't hover, so nothing shows there.
+ * the first line is then bold, like a heading. Touch screens don't hover, so there a tap on it
+ * (when it isn't a button or a link, which keep their own job) opens the same text in a slim panel
+ * just above the bottom tabs; a tap anywhere, a scroll or a tap on the same thing closes it.
  * Mounted once, in the dashboard frame.
  */
 export function TipLayer() {
   const [tip, setTip] = useState<Tip | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const [note, setNote] = useState<{ text: string; id: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,11 +60,48 @@ export function TipLayer() {
         show(el);
       }
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      hide();
+      closeNote();
+    };
+
+    // Phones: a tap on a data-tip that isn't a control opens the slim panel
+    let touched = false;
+    let noteFrom: HTMLElement | null = null;
+    let toggledOff = false;
+    const closeNote = () => {
+      noteFrom = null;
+      setNote(null);
+    };
+    const onDown = (e: PointerEvent) => {
+      hide();
+      touched = e.pointerType === "touch" || e.pointerType === "pen";
+      toggledOff = !!noteFrom && e.target instanceof Node && noteFrom.contains(e.target);
+      if (noteFrom) closeNote();
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!touched || toggledOff) {
+        toggledOff = false;
+        return;
+      }
+      const el = target(e);
+      const control = (e.target as Element).closest(
+        "button, a, input, select, textarea, label, [role='button'], [role='menuitem'], [role='option']",
+      );
+      if (!el?.dataset.tip || (control && el.contains(control)) || el.closest("button, a")) return;
+      noteFrom = el;
+      setNote({ text: el.dataset.tip, id: Date.now() });
+    };
+    const onScroll = () => {
+      hide();
+      if (noteFrom) closeNote();
+    };
 
     document.addEventListener("pointerover", onOver);
-    document.addEventListener("pointerdown", hide, true);
-    document.addEventListener("scroll", hide, true);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("click", onClick);
+    document.addEventListener("scroll", onScroll, true);
     document.addEventListener("focusin", onFocus);
     document.addEventListener("focusout", hide);
     document.addEventListener("keydown", onKey);
@@ -69,8 +109,9 @@ export function TipLayer() {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("pointerover", onOver);
-      document.removeEventListener("pointerdown", hide, true);
-      document.removeEventListener("scroll", hide, true);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("focusout", hide);
       document.removeEventListener("keydown", onKey);
@@ -91,27 +132,40 @@ export function TipLayer() {
     setPlace({ left, top: below ? tip.bottom + 8 : tip.top - height - 8, below });
   }, [tip]);
 
-  if (!tip) return null;
-  const [head, ...rest] = tip.text.split("\n");
+  if (!tip && !note) return null;
   return createPortal(
-    <div
-      key={tip.id}
-      ref={box}
-      role="tooltip"
-      className={`tip${place ? " in" : ""}${place?.below ? " below" : ""}`}
-      style={place ? { left: place.left, top: place.top } : { left: 0, top: 0 }}
-    >
-      {rest.length ? (
-        <>
-          <b>{head}</b>
-          {rest.map((line, i) => (
-            <span key={i}>{line}</span>
-          ))}
-        </>
-      ) : (
-        head
+    <>
+      {tip && (
+        <div
+          key={tip.id}
+          ref={box}
+          role="tooltip"
+          className={`tip${place ? " in" : ""}${place?.below ? " below" : ""}`}
+          style={place ? { left: place.left, top: place.top } : { left: 0, top: 0 }}
+        >
+          <Lines text={tip.text} />
+        </div>
       )}
-    </div>,
+      {note && (
+        <div key={note.id} className="tip-note" role="status">
+          <Lines text={note.text} />
+        </div>
+      )}
+    </>,
     document.body,
+  );
+}
+
+/** The tip's text: one line as it is, or a bold first line over the rest. */
+function Lines({ text }: { text: string }) {
+  const [head, ...rest] = text.split("\n");
+  if (!rest.length) return <>{head}</>;
+  return (
+    <>
+      <b>{head}</b>
+      {rest.map((line, i) => (
+        <span key={i}>{line}</span>
+      ))}
+    </>
   );
 }

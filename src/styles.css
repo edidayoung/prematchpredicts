@@ -4561,3 +4561,128 @@
     transition: none;
   }
 }
+
+/* Performance: the leagues card matches the confidence card's height; its list scrolls inside */
+.pf-row:has(.pf-leagues) {
+  align-items: stretch;
+}
+.pf-leagues-box {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.pf-leagues-list {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+}
+@media (max-width: 1023px) {
+  .pf-leagues-box {
+    flex: none;
+    height: 360px;
+  }
+}
+
+/* Performance: the model switch beside the title */
+.pk-head .pf-model-tabs {
+  align-self: center;
+}
+@media (max-width: 760px) {
+  .pk-head .pf-model-tabs {
+    width: 100%;
+  }
+  .pk-head .pf-model-tabs button {
+    flex: 1;
+  }
+}
+
+/* Phones: the tap-to-read panel (TipLayer), slim, just above the bottom tabs */
+.tip-note {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 16px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 14px;
+  border: 1px solid #26302a;
+  border-radius: 3px;
+  background: #121815;
+  color: #eef2ef;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
+  animation: tip-note-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tip-note b {
+  font-weight: 600;
+}
+.tip-note span {
+  color: #a1aaa4;
+}
+@media (max-width: 1023px) {
+  .tip-note {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+@keyframes tip-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tip-note {
+    animation: none;
+  }
+}
+/* Performance chart: the end dot turns red when the total is below zero */
+.tkp-end.down {
+  fill: #ff6a55;
+}
+/* Performance chart: draws itself in like a pen, left to right, after the page fades in (times match DRAW_DELAY and DRAW_TIME) */
+.pf-chart .tkp-line {
+  animation-duration: 1.6s;
+  animation-timing-function: linear;
+  animation-delay: 0.35s;
+  filter: url(#pf-glow);
+}
+.pf-chart .tkp-area {
+  animation-duration: 0.7s;
+  animation-delay: 1.45s;
+}
+.pf-chart .pf-best,
+.pf-chart .tkp-end {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pf-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.pf-chart .tkp-end {
+  animation-delay: 1.95s;
+}
+.pf-chart .pf-best-label {
+  animation: pf-label 0.35s ease both;
+}
+@keyframes pf-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes pf-label {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-chart .pf-best,
+  .pf-chart .tkp-end,
+  .pf-chart .pf-best-label {
+    animation: none;
+  }
+}

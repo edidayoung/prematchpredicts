@@ -21,6 +21,22 @@ const naira = (n: number) => `₦${Math.round(n).toLocaleString("en-NG")}`;
 const pctText = (n: number, digits = 1) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(digits)}%`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+type Model = "daily" | "support" | "combo";
+const MODEL_KEY = "pp-admin:performance-model";
+const MODEL_LABEL: Record<Model, string> = {
+  daily: "Daily Pick",
+  support: "Support Pick",
+  combo: "Combo Pick",
+};
+/** One settled-or-not pick or slip, the same shape for every model. */
+type ModelRow = {
+  date: string;
+  status: string;
+  odds: number;
+  profit: number | null;
+  title: string;
+};
+
 /** Record, profit, win rate and the odds needed to break even, for any list of picks or slips. */
 function summarise(rows: { status: string; odds: number; profit: number | null }[]) {
   const settled = rows.filter((r) => SETTLED.has(r.status));
@@ -46,26 +62,64 @@ function summarise(rows: { status: string; odds: number; profit: number | null }
 
 function PerformancePage() {
   const { daily, support, combo } = Route.useLoaderData();
-  const d = useMemo(() => summarise(daily), [daily]);
 
-  // Daily profit, pick by pick, for the chart and the best point
+  // Which model the cards, the chart and the Monte Carlo show, kept for the next visit
+  const [model, setModel] = useState<Model>(() => {
+    try {
+      const saved = localStorage.getItem(MODEL_KEY);
+      return saved === "support" || saved === "combo" ? saved : "daily";
+    } catch {
+      return "daily";
+    }
+  });
+  function chooseModel(next: Model) {
+    setModel(next);
+    try {
+      localStorage.setItem(MODEL_KEY, next);
+    } catch {
+      // Private browsing: it just won't be remembered
+    }
+  }
+
+  const rows = useMemo<ModelRow[]>(() => {
+    if (model === "daily") {
+      return daily.map((p) => ({
+        date: p.pick_date,
+        status: p.status,
+        odds: p.odds,
+        profit: p.profit,
+        title: `${p.away_team} @ ${p.home_team}`,
+      }));
+    }
+    const kind = model === "support" ? "Support" : "Combo";
+    return (model === "support" ? support : combo).map((sl) => ({
+      date: sl.slate_date,
+      status: sl.status,
+      odds: sl.total_odds,
+      profit: sl.profit,
+      title: `${kind} slip @ ${sl.total_odds.toFixed(2)}`,
+    }));
+  }, [model, daily, support, combo]);
+  const d = useMemo(() => summarise(rows), [rows]);
+
+  // Profit, pick by pick, for the chart and the best point
   const line = useMemo(() => {
     let total = 0;
-    return daily
+    return rows
       .filter((p) => SETTLED.has(p.status))
       .map((p) => {
         total += p.profit ?? 0;
         return { pick: p, total };
       });
-  }, [daily]);
+  }, [rows]);
   const best = line.reduce<{ total: number; date: string } | null>(
     (top, point) =>
-      !top || point.total > top.total ? { total: point.total, date: point.pick.pick_date } : top,
+      !top || point.total > top.total ? { total: point.total, date: point.pick.date } : top,
     null,
   );
   const runs = useMemo(
-    () => runsOf(daily.filter((p) => SETTLED.has(p.status)).map((p) => p.status)),
-    [daily],
+    () => runsOf(rows.filter((p) => SETTLED.has(p.status)).map((p) => p.status)),
+    [rows],
   );
 
   return (
@@ -75,9 +129,26 @@ function PerformancePage() {
           <h1>Performance</h1>
           <p>How each model is really doing, and where the money comes from.</p>
         </div>
+        <div className="pk-tabs pf-model-tabs" role="group" aria-label="Model">
+          {(["support", "daily", "combo"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={model === id}
+              className={model === id ? "on" : undefined}
+              onClick={() => chooseModel(id)}
+            >
+              {MODEL_LABEL[id].replace(" Pick", "")}
+            </button>
+          ))}
+        </div>
       </header>
 
-      <SwipeRow className="pk-totals pf-tiles" label="Daily Pick totals">
+      <SwipeRow
+        key={`tiles-${model}`}
+        className="pk-totals pf-tiles"
+        label={`${MODEL_LABEL[model]} totals`}
+      >
         <div className="pk-total">
           <span className="td-label">RECORD</span>
           <b className="tk-big td-record">
@@ -126,22 +197,25 @@ function PerformancePage() {
         </div>
       </SwipeRow>
 
-      <section className="pk-detail pf-chart-card">
+      <section key={`chart-${model}`} className="pk-detail pf-chart-card">
         <div className="pf-card-head">
-          <h2>Daily Pick, money over time</h2>
-          <MonthResults daily={daily} />
+          <h2>{MODEL_LABEL[model]}, money over time</h2>
+          <MonthResults rows={rows} />
         </div>
         <ProfitLine points={line} best={best} />
       </section>
 
-      <FutureCard daily={daily} support={support} combo={combo} />
+      <FutureCard model={model} rows={rows} daily={daily} support={support} combo={combo} />
 
       <Models daily={daily} support={support} combo={combo} />
 
-      <div className="pf-row">
-        <Leagues daily={daily} />
-        <Confidence daily={daily} />
-      </div>
+      {/* Leagues and confidence come from the Daily Pick's own games, so they show for it only */}
+      {model === "daily" && (
+        <div className="pf-row">
+          <Leagues daily={daily} />
+          <Confidence daily={daily} />
+        </div>
+      )}
     </div>
   );
 }
@@ -157,12 +231,12 @@ function RateBar({ rate, needs }: { rate: number; needs: number }) {
 }
 
 /** "Sep +₦477 · Oct +₦339 · Nov +₦603 · Dec so far −₦97" (the last four months) */
-function MonthResults({ daily }: { daily: DailyRow[] }) {
+function MonthResults({ rows }: { rows: ModelRow[] }) {
   const thisMonth = todayWAT().slice(0, 7);
   const months = new Map<string, number>();
-  for (const p of daily) {
+  for (const p of rows) {
     if (!SETTLED.has(p.status)) continue;
-    const key = p.pick_date.slice(0, 7);
+    const key = p.date.slice(0, 7);
     months.set(key, (months.get(key) ?? 0) + (p.profit ?? 0));
   }
   const recent = [...months.entries()].slice(-4);
@@ -180,10 +254,12 @@ function MonthResults({ daily }: { daily: DailyRow[] }) {
   );
 }
 
-type LinePoint = { pick: DailyRow; total: number };
+type LinePoint = { pick: ModelRow; total: number };
+const DRAW_DELAY = 0.35; // seconds, once the page has faded in
+const DRAW_TIME = 1.6; // seconds for the whole line
 
 /**
- * Daily Pick profit at ₦100 a pick, one point per settled pick. The zero line is dashed, the best
+ * A model's profit at ₦100 a pick, one point per settled pick or slip. The zero line is dashed, the best
  * point is marked, and hovering (or tapping) shows that pick. It draws itself in once.
  */
 function ProfitLine({
@@ -221,16 +297,21 @@ function ProfitLine({
     .map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.total).toFixed(1)}`)
     .join("");
   const area = `${path}L${x(points.length - 1).toFixed(1)},${y(0).toFixed(1)}L${x(0).toFixed(1)},${y(0).toFixed(1)}Z`;
+  // Where zero sits, from the top of the plot (0) to the bottom (1): green above it, red below
+  const zero = Math.min(1, Math.max(0, (y(0) - pad.top) / (height - pad.top - pad.bottom)));
+  const last = points[points.length - 1].total;
+  // The line draws left to right at an even pace (see .pf-chart in the CSS): when it reaches point i
+  const reach = (i: number) => DRAW_DELAY + DRAW_TIME * (i / (points.length - 1));
   const bestIndex = best
-    ? points.findIndex((p) => p.total === best.total && p.pick.pick_date === best.date)
+    ? points.findIndex((p) => p.total === best.total && p.pick.date === best.date)
     : -1;
   const shown = hover === null ? null : points[hover];
 
   // Month labels where each month starts
   const marks: { i: number; label: string }[] = [];
   points.forEach((p, i) => {
-    const key = p.pick.pick_date.slice(0, 7);
-    if (i === 0 || key !== points[i - 1].pick.pick_date.slice(0, 7)) {
+    const key = p.pick.date.slice(0, 7);
+    if (i === 0 || key !== points[i - 1].pick.date.slice(0, 7)) {
       marks.push({ i, label: MONTHS[Number(key.slice(5, 7)) - 1] });
     }
   });
@@ -256,12 +337,43 @@ function ProfitLine({
           width={width}
           height={height}
           role="img"
-          aria-label={`Daily Pick profit over time, now ${money(points[points.length - 1].total)}`}
+          aria-label={`Profit over time, now ${money(points[points.length - 1].total)}`}
         >
           <defs>
-            <linearGradient id="pf-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#00c734" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#00c734" stopOpacity="0" />
+            {/* A soft glow in the line's own colour: green above zero, red below */}
+            <filter id="pf-glow" x="-5%" y="-30%" width="110%" height="160%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feComponentTransfer in="blur" result="glow">
+                <feFuncA type="linear" slope="0.45" />
+              </feComponentTransfer>
+              <feMerge>
+                <feMergeNode in="glow" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient
+              id="pf-stroke"
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1={pad.top}
+              x2="0"
+              y2={height - pad.bottom}
+            >
+              <stop offset={zero} stopColor="#00c734" />
+              <stop offset={zero} stopColor="#ff6a55" />
+            </linearGradient>
+            <linearGradient
+              id="pf-fill"
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1={pad.top}
+              x2="0"
+              y2={height - pad.bottom}
+            >
+              <stop offset="0" stopColor="#00c734" stopOpacity="0.18" />
+              <stop offset={zero} stopColor="#00c734" stopOpacity="0.02" />
+              <stop offset={zero} stopColor="#ff6a55" stopOpacity="0.02" />
+              <stop offset="1" stopColor="#ff6a55" stopOpacity="0.16" />
             </linearGradient>
           </defs>
           {[0.25, 0.5, 0.75].map((f) => (
@@ -282,14 +394,26 @@ function ProfitLine({
             className="tkp-start-line"
           />
           <path d={area} fill="url(#pf-fill)" className="tkp-area" />
-          <path d={path} className="tkp-line" pathLength={1} />
+          <path
+            d={path}
+            className="tkp-line"
+            style={{ stroke: "url(#pf-stroke)" }}
+            pathLength={1}
+          />
           {bestIndex >= 0 && (
             <>
-              <circle cx={x(bestIndex)} cy={y(points[bestIndex].total)} r={4} className="pf-best" />
+              <circle
+                cx={x(bestIndex)}
+                cy={y(points[bestIndex].total)}
+                r={4}
+                className="pf-best"
+                style={{ animationDelay: `${reach(bestIndex)}s` }}
+              />
               <text
                 x={Math.min(x(bestIndex), width - 120)}
                 y={Math.max(12, y(points[bestIndex].total) - 10)}
                 className="pf-best-label"
+                style={{ animationDelay: `${reach(bestIndex) + 0.1}s` }}
               >
                 Best {money(points[bestIndex].total)}
               </text>
@@ -299,7 +423,7 @@ function ProfitLine({
             cx={x(points.length - 1)}
             cy={y(points[points.length - 1].total)}
             r={4}
-            className="tkp-end"
+            className={last < 0 ? "tkp-end down" : "tkp-end"}
           />
           {shown && hover !== null && (
             <>
@@ -331,10 +455,8 @@ function ProfitLine({
           style={{ left: Math.min(Math.max(x(hover), 90), Math.max(90, width - 90)) }}
           role="status"
         >
-          <span className="tkp-tip-day">{dayOfDate(shown.pick.pick_date)}</span>
-          <span>
-            {shown.pick.away_team} @ {shown.pick.home_team}
-          </span>
+          <span className="tkp-tip-day">{dayOfDate(shown.pick.date)}</span>
+          <span>{shown.pick.title}</span>
           <span
             className={`td-tone ${shown.pick.status === "won" ? "good" : shown.pick.status === "lost" ? "bad" : "mute"}`}
           >
@@ -491,7 +613,6 @@ function SplitBar({ value, max }: { value: number; max: number }) {
   );
 }
 
-/** Daily Pick profit by league, biggest earners first. */
 const AHEAD = [30, 100, 1000] as const;
 const chanceText = (share: number) => {
   const v = share * 100;
@@ -500,31 +621,44 @@ const chanceText = (share: number) => {
 const timesText = (n: number) => `${n >= 10 ? Math.round(n) : n.toFixed(1)}×`;
 
 /**
- * The old Future page, slimmed into one card: the next 30, 100 or 1,000 Daily Picks at ₦100
+ * The old Future page, slimmed into one card: the next 30, 100 or 1,000 picks of the chosen model at ₦100
  * each, replayed 10,000 times from the settled picks. Likely profit and win rate with their
  * spread, the chances to finish up and to stay above 50%, and how likely each losing run is.
  * The CSV menu downloads any model's settled picks; the Daily file is the old page's, unchanged.
  */
 function FutureCard({
+  model,
+  rows,
   daily,
   support,
   combo,
 }: {
+  model: Model;
+  rows: ModelRow[];
   daily: DailyRow[];
   support: SlipRow[];
   combo: SlipRow[];
 }) {
   const [picks, setPicks] = useState<(typeof AHEAD)[number]>(1000);
-  const history = useMemo(() => daily.map((p) => ({ status: p.status, odds: p.odds })), [daily]);
+  const history = useMemo(() => rows.map((p) => ({ status: p.status, odds: p.odds })), [rows]);
   // 10,000 replays of 1,000 picks take a moment, so they run just after the page shows, and a
   // tab switch keeps the last numbers (dimmed) until the new ones are ready
-  const [f, setF] = useState<Future | null>(null);
+  const [run, setRun] = useState<{ f: Future; rows: ModelRow[] } | null>(null);
   useEffect(() => {
-    const timer = window.setTimeout(() => setF(simulateFuture(history, picks)), 30);
+    const timer = window.setTimeout(() => {
+      const result = simulateFuture(history, picks);
+      setRun(result ? { f: result, rows } : null);
+    }, 30);
     return () => window.clearTimeout(timer);
-  }, [history, picks]);
-  if (!f) return null;
-  const busy = f.picks !== picks;
+  }, [history, picks, rows]);
+  // The win rate this model needs to break even at its odds, for colouring the range
+  const needs = useMemo(() => summarise(rows).breakEven, [rows]);
+  const unit = model === "combo" ? "Combo slips" : `${MODEL_LABEL[model]}s`;
+  if (!run) return null;
+  const { f } = run;
+  const busy = f.picks !== picks || run.rows !== rows;
+  const moneyTone = (v: number) => (v >= 0 ? "good" : "bad");
+  const rateTone = (v: number) => (v >= needs ? "good" : "bad");
 
   // Settled picks as date,outcome,odds,stake. Slips keep no stake, so theirs is the ₦100 used here
   const dailyRows = daily
@@ -551,12 +685,12 @@ function FutureCard({
     <section className="pk-detail pf-card pf-future">
       <div className="pf-card-head">
         <h2>
-          Next {n} Daily Picks, ₦100 each
+          Next {n} {unit}, ₦100 each
           <span
             className="pf-info"
             tabIndex={0}
             aria-label="How it's worked out"
-            data-tip={`How it's worked out\nThe ${f.pool} settled Daily Picks replayed in random order, ${f.runs.toLocaleString("en-NG")} times over. A push gives the stake back and doesn't break a losing run.`}
+            data-tip={`How it's worked out\nThe ${f.pool} settled ${unit} replayed in random order, ${f.runs.toLocaleString("en-NG")} times over. A push gives the stake back and doesn't break a losing run.`}
           >
             <Info size={13} aria-hidden="true" />
           </span>
@@ -607,30 +741,47 @@ function FutureCard({
       </div>
 
       <div key={f.picks} className={busy ? "pf-future-tiles busy" : "pf-future-tiles"}>
-        <div>
+        <div
+          data-tip={`Likely profit ${money(f.profit.likely)}\nAn unlucky run ends at ${money(f.profit.low)}, a lucky one at ${money(f.profit.high)} (1 in 10 do worse, 1 in 10 better).`}
+        >
           <span className="td-label">LIKELY PROFIT</span>
           <b className={`td-num td-tone ${f.profit.likely >= 0 ? "good" : "bad"}`}>
             {money(f.profit.likely)}
           </b>
           <small>
-            {money(f.profit.low)} to {money(f.profit.high)}
+            <span className={`td-tone ${moneyTone(f.profit.low)}`}>{money(f.profit.low)}</span> to{" "}
+            <span className={`td-tone ${moneyTone(f.profit.high)}`}>{money(f.profit.high)}</span>
           </small>
         </div>
-        <div>
+        <div
+          data-tip={`In profit\n${chanceText(f.upChance)} of the ${f.runs.toLocaleString("en-NG")} runs finish with more than they started.`}
+        >
           <span className="td-label">IN PROFIT</span>
           <b className={`td-num td-tone ${f.upChance >= 0.5 ? "good" : "bad"}`}>
             {chanceText(f.upChance)}
           </b>
           <small>chance to finish up</small>
         </div>
-        <div>
+        <div
+          data-tip={`Likely win rate ${f.winRate.likely.toFixed(1)}%\nAn unlucky run ends at ${f.winRate.low.toFixed(1)}%, a lucky one at ${f.winRate.high.toFixed(1)}%. It needs ${needs.toFixed(1)}% to break even.`}
+        >
           <span className="td-label">LIKELY WIN RATE</span>
-          <b className="td-num">{f.winRate.likely.toFixed(1)}%</b>
+          <b className={`td-num td-tone ${rateTone(f.winRate.likely)}`}>
+            {f.winRate.likely.toFixed(1)}%
+          </b>
           <small>
-            {f.winRate.low.toFixed(1)}% to {f.winRate.high.toFixed(1)}%
+            <span className={`td-tone ${rateTone(f.winRate.low)}`}>
+              {f.winRate.low.toFixed(1)}%
+            </span>{" "}
+            to{" "}
+            <span className={`td-tone ${rateTone(f.winRate.high)}`}>
+              {f.winRate.high.toFixed(1)}%
+            </span>
           </small>
         </div>
-        <div>
+        <div
+          data-tip={`Win rate above 50%\n${chanceText(f.above50)} of the runs end with more wins than losses.`}
+        >
           <span className="td-label">WIN RATE ABOVE 50%</span>
           <b className={`td-num td-tone ${f.above50 >= 0.5 ? "good" : "bad"}`}>
             {chanceText(f.above50)}
@@ -670,6 +821,10 @@ function FutureCard({
   );
 }
 
+/**
+ * Daily Pick profit by league, every league. The card stands as tall as the confidence card beside
+ * it, and the list scrolls inside.
+ */
 function Leagues({ daily }: { daily: DailyRow[] }) {
   const byLeague = new Map<string, DailyRow[]>();
   for (const p of daily) {
@@ -679,41 +834,33 @@ function Leagues({ daily }: { daily: DailyRow[] }) {
   const rows = [...byLeague.entries()]
     .map(([name, picks]) => ({ name, s: summarise(picks) }))
     .sort((a, b) => b.s.profit - a.s.profit);
-  const top = rows.slice(0, 7);
-  const rest = rows.slice(7);
-  const restProfit = rest.reduce((sum, r) => sum + r.s.profit, 0);
-  const max = Math.max(1, ...rows.map((r) => Math.abs(r.s.profit)), Math.abs(restProfit));
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r.s.profit)));
   return (
-    <section className="pk-detail pf-card">
+    <section className="pk-detail pf-card pf-leagues">
       <div className="pf-card-head">
         <h2>Where the money comes from</h2>
-        <span className="td-note">Daily Pick · by league</span>
+        <span className="td-note">
+          Daily Pick · {rows.length} {rows.length === 1 ? "league" : "leagues"}
+        </span>
       </div>
-      <div className="pf-bars">
-        {top.map(({ name, s }) => (
-          <div key={name} className="pf-bar-row">
-            <span className="pf-bar-name">
-              <span>{name}</span>
-              <small>
-                {s.won}W – {s.lost}L · {s.count} {s.count === 1 ? "pick" : "picks"}
-              </small>
-            </span>
-            <SplitBar value={s.profit} max={max} />
-            <b className={`td-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>{money(s.profit)}</b>
-          </div>
-        ))}
-        {rest.length > 0 && (
-          <div className="pf-bar-row">
-            <span className="pf-bar-name">
-              <span>{rest.length} more leagues</span>
-              <small>{rest.reduce((sum, r) => sum + r.s.count, 0)} picks</small>
-            </span>
-            <SplitBar value={restProfit} max={max} />
-            <b className={`td-num td-tone ${restProfit >= 0 ? "good" : "bad"}`}>
-              {money(restProfit)}
-            </b>
-          </div>
-        )}
+      {/* The list sits out of the flow, so it never makes the card taller than its neighbour */}
+      <div className="pf-leagues-box">
+        <div className="pf-bars pf-leagues-list">
+          {rows.map(({ name, s }) => (
+            <div key={name} className="pf-bar-row">
+              <span className="pf-bar-name">
+                <span>{name}</span>
+                <small>
+                  {s.won}W – {s.lost}L · {s.count} {s.count === 1 ? "pick" : "picks"}
+                </small>
+              </span>
+              <SplitBar value={s.profit} max={max} />
+              <b className={`td-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>
+                {money(s.profit)}
+              </b>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
