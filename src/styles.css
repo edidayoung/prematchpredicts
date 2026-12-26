@@ -4686,3 +4686,238 @@
     animation: none;
   }
 }
+
+/* System: rest days (a month to tap, the form, and the list), in the user site's icy blue */
+.sy-rest-body {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 20px 28px;
+  align-items: start;
+}
+.sy-month {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sy-month .pk-cal-nav {
+  justify-content: space-between;
+}
+.sy-month h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #eef2ef;
+}
+.sy-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  animation: pk-cal-in 0.3s ease both;
+}
+.sy-day {
+  position: relative;
+  height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: #0a0e0c;
+  color: #eef2ef;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
+}
+.sy-day:hover:not([aria-disabled="true"]) {
+  background: #141b17;
+}
+.sy-day[aria-disabled="true"] {
+  cursor: default;
+}
+.sy-day.past {
+  background: none;
+  color: #4b544e;
+}
+.sy-day.now {
+  box-shadow: inset 0 0 0 1px rgba(0, 199, 52, 0.5);
+}
+.sy-day.rest {
+  background: rgba(168, 199, 217, 0.12);
+  color: #a8c7d9;
+}
+.sy-day.rest.past {
+  opacity: 0.6;
+}
+.sy-day.on {
+  background: rgba(0, 199, 52, 0.16);
+  color: #1bd44b;
+  box-shadow: inset 0 0 0 1px rgba(0, 199, 52, 0.6);
+}
+.sy-day:focus-visible {
+  outline: 2px solid #00c734;
+  outline-offset: 1px;
+}
+.sy-rest-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sy-hint {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed #26302a;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a1aaa4;
+}
+.sy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #242d28;
+  border-radius: 3px;
+  background: #0a0e0c;
+  animation: pk-cal-in 0.28s ease both;
+}
+.sy-form-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14.5px;
+}
+.sy-form .tk-field input,
+.sy-form .tk-field textarea {
+  border-radius: 3px;
+}
+.sy-form .tk-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #242d28;
+  background: #080b0a;
+  color: #eef2ef;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.15s;
+}
+.sy-form .tk-field textarea:focus {
+  border-color: rgba(0, 199, 52, 0.6);
+}
+.sy-back {
+  margin: 0;
+  font-size: 13px;
+  color: #a8c7d9;
+}
+.sy-form-foot {
+  display: flex;
+  gap: 8px;
+}
+.sy-form-foot .td-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sy-list .td-empty {
+  margin: 6px 0 0;
+}
+.sy-break {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #172019;
+}
+.sy-list .td-label {
+  padding-bottom: 8px;
+}
+.sy-mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(168, 199, 217, 0.12);
+  color: #a8c7d9;
+}
+.sy-break-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sy-break-words b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.sy-break-words span {
+  font-size: 12px;
+  color: #a8c7d9;
+}
+.sy-break-words small {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #7f8882;
+}
+.sy-remove {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+@media (max-width: 900px) {
+  .sy-rest-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Today, on a rest day: calm icy blue instead of gold, since nothing is needed */
+.td-model.rest::before {
+  background: #a8c7d9;
+  box-shadow: 0 0 14px rgba(168, 199, 217, 0.45);
+}
+.td-badge.rest {
+  background: rgba(168, 199, 217, 0.12);
+  color: #a8c7d9;
+}
+.td-tone.rest {
+  color: #a8c7d9;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-grid,
+  .sy-form {
+    animation: none;
+  }
+  .sy-day {
+    transition: none;
+  }
+}
+/* Picks: an empty slip (the search found nothing that day) */
+.pk-empty-slip {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed #26302a;
+  border-radius: 3px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #a1aaa4;
+}

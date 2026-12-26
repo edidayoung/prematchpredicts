@@ -75,6 +75,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ error: "Slate not found" });
     }
 
+    // An empty slip marks a day the search found nothing; settling it would count a win from nothing
+    const { count: games, error: gamesError } = await supabase
+      .from("combo_picks")
+      .select("id", { count: "exact", head: true })
+      .eq("slate_id", slateId);
+    if (gamesError) {
+      return res.status(500).json({ success: false, error: "Couldn't check the slip's games" });
+    }
+    if (!games) {
+      return res
+        .status(400)
+        .json({ success: false, error: "This day had no Combo, so there's nothing to settle." });
+    }
+
     // 2. Calculate profit (fixed ₦100 stake for Combo Pick)
     const STAKE = 100;
     let profit = 0;

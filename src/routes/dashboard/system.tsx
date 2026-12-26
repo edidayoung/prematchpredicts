@@ -1,0 +1,430 @@
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, Loader2, Moon, Snowflake } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { PageLoader } from "@/components/ui/page-loader";
+import {
+  addDays,
+  breaksOf,
+  daysBetween,
+  LONGEST_BREAK,
+  returnsOn,
+  type Break,
+  type RestDay,
+} from "@/lib/rest-days";
+import { addRestDays, getRestDays, removeRestDays } from "@/lib/rest-days.functions";
+import { dayOfDate, todayWAT } from "@/lib/wat-time";
+
+export const Route = createFileRoute("/dashboard/system")({
+  loader: async () => ({ rest: await getRestDays().catch(() => null) }),
+  pendingComponent: () => <PageLoader fullScreen={false} />,
+  component: SystemPage,
+});
+
+const ICONS = { snow: Snowflake, moon: Moon } as const;
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+/** "Sun 27 Dec" or "Sun 27 – Thu 31 Dec" */
+function spanOf(from: string, to: string) {
+  if (from === to) return dayOfDate(from);
+  const start = dayOfDate(from);
+  return `${from.slice(0, 7) === to.slice(0, 7) ? start.replace(/ \w+$/, "") : start} – ${dayOfDate(to)}`;
+}
+const problemText = (err: unknown) => {
+  const text = err instanceof Error ? err.message : "";
+  return !text || text.startsWith("auth:") ? "That didn't work. Sign in again and retry." : text;
+};
+
+function SystemPage() {
+  const { rest } = Route.useLoaderData();
+  const { me } = Route.useRouteContext();
+  return (
+    <div className="pk sy">
+      <header className="pk-head">
+        <div className="pk-title">
+          <h1>System</h1>
+          <p>The settings behind the picks.</p>
+        </div>
+      </header>
+      {rest ? (
+        <RestDays days={rest.days} picked={rest.picked} canEdit={me.role === "super_admin"} />
+      ) : (
+        <p className="pk-empty">The rest days couldn't be read. Reload the page to try again.</p>
+      )}
+    </div>
+  );
+}
+
+/** Planned days with no Daily Pick: a month to choose them on, the form, and the ones already set. */
+function RestDays({
+  days,
+  picked,
+  canEdit,
+}: {
+  days: RestDay[];
+  picked: string[];
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  const today = todayWAT();
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+
+  // A short note says what was saved, then fades after 10 seconds
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function saved(text: string) {
+    setRange(null);
+    setNotice({ text, id: Date.now() });
+    await router.invalidate();
+  }
+
+  // First tap picks a day, a later one makes it a range, and the same day again clears it
+  function choose(day: string) {
+    if (range && range.from === range.to && day === range.from) return setRange(null);
+    if (
+      range &&
+      range.from === range.to &&
+      day > range.from &&
+      day < addDays(range.from, LONGEST_BREAK) &&
+      !picked.some((p) => p >= range.from && p <= day)
+    )
+      return setRange({ from: range.from, to: day });
+    setRange({ from: day, to: day });
+  }
+
+  const ahead = breaksOf(days.filter((d) => d.day >= today));
+  const past = breaksOf(days.filter((d) => d.day < today)).reverse();
+
+  return (
+    <section className="pk-detail sy-rest">
+      <div className="pf-card-head">
+        <h2>Rest days</h2>
+        <span className="td-note">
+          Planned days with no Daily Pick. They never count in a record.
+        </span>
+      </div>
+      {notice && (
+        <p key={notice.id} className="td-saved" role="status">
+          {notice.text}
+        </p>
+      )}
+      <div className="sy-rest-body">
+        <RestMonth
+          days={days}
+          picked={picked}
+          today={today}
+          range={range}
+          onChoose={canEdit ? choose : null}
+        />
+        <div className="sy-rest-side">
+          {canEdit && range && (
+            <RestForm
+              key={range.from}
+              from={range.from}
+              to={range.to}
+              days={days}
+              onCancel={() => setRange(null)}
+              onSaved={saved}
+            />
+          )}
+          {canEdit && !range && (
+            <p className="sy-hint">
+              Tap a day to rest it. Tap a second day for a longer break, up to {LONGEST_BREAK} days.
+            </p>
+          )}
+          <BreakList title="COMING UP" breaks={ahead} canEdit={canEdit} onSaved={saved} />
+          {past.length > 0 && <BreakList title="PAST" breaks={past} canEdit={false} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
+const monthName = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+/** One month, Sunday first: rest days carry their icon, and days from today on can be chosen. */
+function RestMonth({
+  days,
+  picked,
+  today,
+  range,
+  onChoose,
+}: {
+  days: RestDay[];
+  picked: string[];
+  today: string;
+  range: { from: string; to: string } | null;
+  onChoose: ((day: string) => void) | null;
+}) {
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [y, m] = month.split("-").map(Number);
+  const shift = (by: number) =>
+    setMonth(new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7));
+  const first = [today, ...days.map((d) => d.day)].sort()[0].slice(0, 7);
+  const last = `${Number(today.slice(0, 4)) + 1}${today.slice(4, 7)}`;
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+
+  return (
+    <div className="sy-month">
+      <div className="pk-cal-nav">
+        <button
+          type="button"
+          aria-label="Previous month"
+          disabled={month <= first}
+          onClick={() => shift(-1)}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <h3>{monthName.format(new Date(Date.UTC(y, m - 1, 1)))}</h3>
+        <button
+          type="button"
+          aria-label="Next month"
+          disabled={month >= last}
+          onClick={() => shift(1)}
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <div key={month} className="sy-grid">
+        {WEEK.map((letter, i) => (
+          <span key={i} className="pk-cal-week" aria-hidden="true">
+            {letter}
+          </span>
+        ))}
+        {Array.from({ length: daysIn }, (_, i) => {
+          const day = `${month}-${String(i + 1).padStart(2, "0")}`;
+          const rest = days.find((d) => d.day === day);
+          const Icon = rest ? ICONS[rest.icon] : null;
+          const hasPick = picked.includes(day);
+          const chosen = range !== null && day >= range.from && day <= range.to;
+          const words = rest
+            ? `Rest day: ${rest.title}`
+            : hasPick
+              ? "Already has a Daily Pick"
+              : null;
+          return (
+            <button
+              key={day}
+              type="button"
+              className={[
+                "sy-day",
+                rest ? "rest" : "",
+                day < today ? "past" : "",
+                day === today ? "now" : "",
+                chosen ? "on" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={i === 0 ? { gridColumnStart: lead + 1 } : undefined}
+              // Kept focusable so its tip can still say why it can't be chosen
+              aria-disabled={!onChoose || day < today || !!rest || hasPick}
+              aria-pressed={chosen}
+              aria-label={`${dayOfDate(day)}${words ? `, ${words}` : ""}`}
+              data-tip={words ? `${dayOfDate(day)}\n${words}` : undefined}
+              onClick={() => {
+                if (onChoose && day >= today && !rest && !hasPick) onChoose(day);
+              }}
+            >
+              {i + 1}
+              {Icon && <Icon size={11} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Title, reason and icon for the chosen days, with the "picks return" line customers will read. */
+function RestForm({
+  from,
+  to,
+  days,
+  onCancel,
+  onSaved,
+}: {
+  from: string;
+  to: string;
+  days: RestDay[];
+  onCancel: () => void;
+  onSaved: (text: string) => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [reason, setReason] = useState("");
+  const [icon, setIcon] = useState<RestDay["icon"]>("moon");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const resting = new Set(days.map((d) => d.day));
+  const fresh = daysBetween(from, to).filter((day) => !resting.has(day));
+  const back = returnsOn(to, new Set([...resting, ...fresh]));
+  const ready = title.trim() !== "" && reason.trim() !== "";
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !ready) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const { added } = await addRestDays({ data: { from, to, title, reason, icon } });
+      await onSaved(`${plural(added, "rest day")} added: ${spanOf(from, to)}.`);
+    } catch (err) {
+      setProblem(problemText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="sy-form" onSubmit={save}>
+      <div className="sy-form-head">
+        <b>{spanOf(from, to)}</b>
+        <span className="td-note">{plural(fresh.length, "day")}</span>
+      </div>
+      <label className="tk-field">
+        <span>Title</span>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="For example, New Year break"
+          maxLength={40}
+          disabled={busy}
+        />
+      </label>
+      <label className="tk-field">
+        <span>Reason, as customers will read it</span>
+        <textarea
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Why there's no pick, in a sentence or two"
+          maxLength={300}
+          rows={3}
+          disabled={busy}
+        />
+      </label>
+      <div className="tk-field">
+        <span>Icon</span>
+        <div className="pk-tabs" role="group" aria-label="Icon">
+          {(
+            [
+              ["moon", "Moon"],
+              ["snow", "Snowflake"],
+            ] as const
+          ).map(([id, label]) => {
+            const Icon = ICONS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={icon === id}
+                className={icon === id ? "on" : undefined}
+                onClick={() => setIcon(id)}
+                disabled={busy}
+              >
+                <Icon size={13} aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="sy-back">Picks return on {dayOfDate(back)}.</p>
+      {problem && <p className="td-problem">{problem}</p>}
+      <div className="sy-form-foot">
+        <button type="submit" className="td-choice good armed" disabled={busy || !ready}>
+          {busy && <Loader2 size={14} className="animate-spin" />}
+          {busy ? "Saving…" : `Add ${plural(fresh.length, "rest day")}`}
+        </button>
+        <button type="button" className="td-choice" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Breaks as rows: icon, title, days and reason, with a two-tap Remove for the ones still ahead. */
+function BreakList({
+  title,
+  breaks,
+  canEdit,
+  onSaved,
+}: {
+  title: string;
+  breaks: Break[];
+  canEdit: boolean;
+  onSaved?: (text: string) => Promise<void>;
+}) {
+  return (
+    <div className="sy-list">
+      <span className="td-label">{title}</span>
+      {breaks.length === 0 && <p className="td-empty">No rest days planned.</p>}
+      {breaks.map((b) => {
+        const Icon = ICONS[b.icon];
+        return (
+          <div key={b.days[0]} className="sy-break">
+            <span className="sy-mark">
+              <Icon size={15} aria-hidden="true" />
+            </span>
+            <div className="sy-break-words">
+              <b>{b.title}</b>
+              <span className="td-num">{spanOf(b.days[0], b.days[b.days.length - 1])}</span>
+              <small>{b.reason}</small>
+            </div>
+            {canEdit && onSaved && <RemoveBreak rest={b} onSaved={onSaved} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RemoveBreak({ rest, onSaved }: { rest: Break; onSaved: (text: string) => Promise<void> }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // The second tap has 4 seconds
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed, busy]);
+
+  async function remove() {
+    if (busy) return;
+    if (!armed) return setArmed(true);
+    setBusy(true);
+    setProblem(null);
+    try {
+      await removeRestDays({ data: { days: rest.days } });
+      await onSaved(`${rest.title} removed.`);
+    } catch (err) {
+      setProblem(problemText(err));
+      setBusy(false);
+      setArmed(false);
+    }
+  }
+
+  return (
+    <div className="sy-remove">
+      <button
+        type="button"
+        className={armed ? "td-choice bad armed" : "td-choice"}
+        onClick={remove}
+        disabled={busy}
+      >
+        {busy ? "Removing…" : armed ? "Tap again" : "Remove"}
+      </button>
+      {problem && <small className="td-problem">{problem}</small>}
+    </div>
+  );
+}

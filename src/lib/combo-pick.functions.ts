@@ -6,6 +6,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { everyRow } from "./every-row";
 import { fetchTodaysComboPickGames, buildComboPick } from "./combo-pick.server";
 
 function todayWAT(): string {
@@ -167,31 +168,26 @@ export const getTodayComboPick = createServerFn({ method: "GET" }).handler(async
 });
 
 export const getComboPickHistory = createServerFn({ method: "GET" }).handler(async () => {
+  // Every slip and every game: the list used to stop at the latest 60 slips
   try {
-    const { data: slates, error: slatesError } = await supabaseAdmin
-      .from("combo_pick_slates")
-      .select("*")
-      .order("slate_date", { ascending: false })
-      .limit(60);
-
-    if (slatesError) {
-      console.error("[GET_COMBO_PICK_HISTORY] Error fetching slates:", slatesError);
-      return { slates: [], picks: [] };
+    const slates = await everyRow((from, to) =>
+      supabaseAdmin
+        .from("combo_pick_slates")
+        .select("*")
+        .order("slate_date", { ascending: false })
+        .range(from, to),
+    );
+    try {
+      const picks = await everyRow((from, to) =>
+        supabaseAdmin.from("combo_picks").select("*").order("id").range(from, to),
+      );
+      return { slates, picks };
+    } catch (error) {
+      console.error("[GET_COMBO_PICK_HISTORY] Error fetching picks:", error);
+      return { slates, picks: [] };
     }
-
-    const slateIds = (slates ?? []).map((s) => s.id);
-    const { data: picks, error: picksError } = slateIds.length
-      ? await supabaseAdmin.from("combo_picks").select("*").in("slate_id", slateIds)
-      : { data: [], error: null };
-
-    if (picksError) {
-      console.error("[GET_COMBO_PICK_HISTORY] Error fetching picks:", picksError);
-      return { slates: slates ?? [], picks: [] };
-    }
-
-    return { slates: slates ?? [], picks: picks ?? [] };
   } catch (error) {
-    console.error("[GET_COMBO_PICK_HISTORY] Unexpected error:", error);
+    console.error("[GET_COMBO_PICK_HISTORY] Error fetching slates:", error);
     return { slates: [], picks: [] };
   }
 });

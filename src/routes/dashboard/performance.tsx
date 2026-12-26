@@ -1,11 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Info } from "lucide-react";
+import { Download, Info, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionMenu } from "@/components/site/action-menu";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
-import { getPerformance, type DailyRow, type SlipRow } from "@/lib/performance.functions";
+import {
+  getPerformance,
+  getSlipGames,
+  type DailyRow,
+  type SlipRow,
+} from "@/lib/performance.functions";
 import { money } from "@/lib/pick-format";
+import { slipCsv } from "@/lib/slip-csv";
 import { simulateFuture, type Future } from "@/lib/tracker-sim";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
 
@@ -651,6 +657,8 @@ function FutureCard({
     }, 30);
     return () => window.clearTimeout(timer);
   }, [history, picks, rows]);
+  const [fetching, setFetching] = useState(false);
+  const [csvProblem, setCsvProblem] = useState(false);
   // The win rate this model needs to break even at its odds, for colouring the range
   const needs = useMemo(() => summarise(rows).breakEven, [rows]);
   const unit = model === "combo" ? "Combo slips" : `${MODEL_LABEL[model]}s`;
@@ -660,18 +668,28 @@ function FutureCard({
   const moneyTone = (v: number) => (v >= 0 ? "good" : "bad");
   const rateTone = (v: number) => (v >= needs ? "good" : "bad");
 
-  // Settled picks as date,outcome,odds,stake. Slips keep no stake, so theirs is the ₦100 used here
+  // The Daily file is the old page's, unchanged. Slips add their games, read when you download
   const dailyRows = daily
     .filter((p) => SETTLED.has(p.status))
     .map((p) => `${p.pick_date},${p.status},${p.odds},${p.stake}`);
-  const slipRows = (rows: SlipRow[]) =>
-    rows
-      .filter((sl) => SETTLED.has(sl.status))
-      .map((sl) => `${sl.slate_date},${sl.status},${sl.total_odds},100`);
-  const supportRows = slipRows(support);
-  const comboRows = slipRows(combo);
-  function download(rows: string[], name: string) {
-    const blob = new Blob([`date,outcome,odds,stake\n${rows.join("\n")}`], { type: "text/csv" });
+  const supportSlips = support.filter((sl) => SETTLED.has(sl.status));
+  const comboSlips = combo.filter((sl) => SETTLED.has(sl.status));
+  async function downloadSlips(kind: "support" | "combo", slips: SlipRow[]) {
+    if (fetching) return;
+    setFetching(true);
+    setCsvProblem(false);
+    try {
+      const games = await getSlipGames({ data: { model: kind } });
+      // The mark at the start makes Excel read accents such as "Série A" properly
+      download(`\uFEFF${slipCsv(slips, games)}`, `prematchpredicts-${kind}-picks.csv`);
+    } catch {
+      setCsvProblem(true);
+    } finally {
+      setFetching(false);
+    }
+  }
+  function download(csv: string, name: string) {
+    const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -718,27 +736,40 @@ function FutureCard({
                 id: "daily",
                 text: "Daily Pick",
                 note: `${dailyRows.length} picks`,
-                onSelect: () => download(dailyRows, "prematchpredicts-historical-data.csv"),
+                onSelect: () =>
+                  download(
+                    `date,outcome,odds,stake\n${dailyRows.join("\n")}`,
+                    "prematchpredicts-historical-data.csv",
+                  ),
               },
               {
                 id: "support",
                 text: "Support Pick",
-                note: `${supportRows.length} picks`,
-                onSelect: () => download(supportRows, "prematchpredicts-support-picks.csv"),
+                note: `${supportSlips.length} picks`,
+                onSelect: () => void downloadSlips("support", supportSlips),
               },
               {
                 id: "combo",
                 text: "Combo Pick",
-                note: `${comboRows.length} slips`,
-                onSelect: () => download(comboRows, "prematchpredicts-combo-picks.csv"),
+                note: `${comboSlips.length} slips`,
+                onSelect: () => void downloadSlips("combo", comboSlips),
               },
             ]}
           >
-            <Download size={14} aria-hidden="true" />
+            {fetching ? (
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Download size={14} aria-hidden="true" />
+            )}
             CSV
           </ActionMenu>
         </div>
       </div>
+      {csvProblem && (
+        <p className="td-problem" role="alert">
+          The file wasn't made. Check your connection and try again.
+        </p>
+      )}
 
       <div key={f.picks} className={busy ? "pf-future-tiles busy" : "pf-future-tiles"}>
         <div

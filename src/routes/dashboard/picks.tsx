@@ -119,7 +119,12 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
         key: `${model}-${slate.id}`,
         model,
         date: slate.slate_date,
-        match: one ? `${one.home_team} v ${one.away_team}` : `${legs.length} legs`,
+        // A day the search found nothing is saved as an empty slip, so it isn't searched again
+        match: one
+          ? `${one.home_team} v ${one.away_team}`
+          : legs.length
+            ? `${legs.length} legs`
+            : "Nothing found",
         league: one
           ? one.league
           : leagues.slice(0, 2).join(" · ") + (leagues.length > 2 ? " …" : ""),
@@ -961,12 +966,22 @@ function Detail({
           <DailySettle pick={row.dailyPick} onSaved={onSaved} />
         </div>
       )}
-      {row.status === "pending" && canSettle && row.day && row.model !== "daily" && (
-        <div className="pk-settle">
-          <span className="pk-settle-title">Waiting for a result</span>
-          <SlateSettle kind={row.model} day={row.day} onSaved={onSaved} />
-        </div>
+      {row.status === "pending" && row.legs.length === 0 && row.model !== "daily" && (
+        <p className="pk-empty-slip">
+          The search found nothing this day, so there's nothing to settle.
+          {canSettle && row.date === todayWAT() && " Delete it, or use Search again on Today."}
+        </p>
       )}
+      {row.status === "pending" &&
+        canSettle &&
+        row.day &&
+        row.model !== "daily" &&
+        row.legs.length > 0 && (
+          <div className="pk-settle">
+            <span className="pk-settle-title">Waiting for a result</span>
+            <SlateSettle kind={row.model} day={row.day} onSaved={onSaved} />
+          </div>
+        )}
       {row.status === "pending" && canSettle && <DeletePick row={row} onSaved={onSaved} />}
       {row.status === "pending" && !canSettle && (
         <div className="pk-detail-foot">

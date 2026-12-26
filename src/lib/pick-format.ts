@@ -23,6 +23,7 @@ export type Slate = {
   status: string;
   profit?: number | null;
   api_called?: boolean | null;
+  created_at?: string;
 };
 
 /** A Support or Combo slip: the day's slate and its legs. */

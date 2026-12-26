@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, Play, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getActiveSessions } from "@/lib/session-tracker";
@@ -9,6 +9,9 @@ import {
   getTodayComboPick,
 } from "@/lib/combo-pick.functions";
 import { getLatestRun, type GenerationRun } from "@/lib/generation-runs.functions";
+import { returnsOn, type RestDay } from "@/lib/rest-days";
+import { searchSlipAgain } from "@/lib/slip-retry.functions";
+import { getRestDays } from "@/lib/rest-days.functions";
 import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
 import { DailySettle, KIND_NAME, SlateSettle } from "@/components/site/settle-controls";
@@ -42,6 +45,7 @@ export const Route = createFileRoute("/dashboard/")({
       comboHistory,
       online,
       latestRun,
+      rest,
     ] = await Promise.all([
       getBoard(),
       settle(getTodaySupportPick(), null),
@@ -52,6 +56,7 @@ export const Route = createFileRoute("/dashboard/")({
       settle(getComboPickHistory(), { slates: [], picks: [] }),
       settle(getActiveSessions(), []),
       settle(getLatestRun(), null),
+      settle(getRestDays(), null),
     ]);
     const history: Pick[] = "history" in board ? board.history : [];
     const today: Pick | null = "today" in board ? board.today : null;
@@ -69,6 +74,7 @@ export const Route = createFileRoute("/dashboard/")({
       comboSlates: comboHistory.slates as Slate[],
       online: online.length,
       latestRun: latestRun as GenerationRun | null,
+      restDays: rest?.days ?? [],
     };
   },
   pendingComponent: () => <PageLoader fullScreen={false} />,
@@ -107,6 +113,11 @@ function TodayPage() {
   const comboYesterday = data.comboSlates.find((s) => s.slate_date === yesterday) ?? null;
   const queue = needsYou(data, now);
   const todayRun = data.latestRun?.run_date === todayWAT(now) ? data.latestRun : null;
+  // A planned day off, unless a pick was made anyway
+  const rest = data.today ? null : (data.restDays.find((d) => d.day === todayWAT(now)) ?? null);
+  const returns = rest
+    ? dayOfDate(returnsOn(rest.day, new Set(data.restDays.map((d) => d.day))))
+    : null;
 
   return (
     <div className="td">
@@ -116,7 +127,7 @@ function TodayPage() {
             {dayWAT(now).toUpperCase()} · {clockWAT(now)} WAT
           </span>
           <h1>Today</h1>
-          <p>{summary(data.today, data.support, data.combo)}</p>
+          <p>{summary(data.today, data.support, data.combo, rest)}</p>
         </div>
         <div className="td-chips">
           <span className="td-chip">
@@ -142,21 +153,28 @@ function TodayPage() {
       <Lanes
         lanes={[
           slateLane(data.support, now),
-          dailyLane(data.today, now),
+          rest ? { tone: "rest", state: "Rest day" } : dailyLane(data.today, now),
           slateLane(data.combo, now),
         ]}
       >
-        <SupportCard day={data.support} yesterday={supportYesterday} now={now} />
+        <SupportCard
+          day={data.support}
+          yesterday={supportYesterday}
+          now={now}
+          canRetry={isSuperAdmin}
+        />
         <DailyCard
           pick={data.today}
           now={now}
           canGenerate={isSuperAdmin}
           run={todayRun}
+          rest={rest}
+          returns={returns}
           onRan={(outcome) => {
             if (outcome.credits.remaining !== null) setCredits(outcome.credits);
           }}
         />
-        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} />
+        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} canRetry={isSuperAdmin} />
       </Lanes>
 
       <section className="td-row">
@@ -181,7 +199,7 @@ function TodayPage() {
   );
 }
 
-type Tone = "good" | "warn" | "bad" | "mute";
+type Tone = "good" | "warn" | "bad" | "mute" | "rest";
 // Daily sits in the middle, and a phone opens on it
 const LANE_NAMES = ["Support", "Daily", "Combo"] as const;
 const FIRST_LANE = 1;
@@ -277,10 +295,17 @@ function Lanes({ lanes, children }: { lanes: Lane[]; children: ReactNode }) {
   );
 }
 
-function summary(today: Pick | null, support: SlateDay | null, combo: SlateDay | null) {
+function summary(
+  today: Pick | null,
+  support: SlateDay | null,
+  combo: SlateDay | null,
+  off: RestDay | null,
+) {
   const daily = today
     ? `Daily Pick is ${today.selection} ${today.line} in ${today.sport_title}.`
-    : "No Daily Pick yet.";
+    : off
+      ? `No Daily Pick: ${off.title}.`
+      : "No Daily Pick yet.";
   const others = [
     support?.picks.length ? "Support" : null,
     combo?.picks.length ? "Combo" : null,
@@ -299,24 +324,29 @@ function DailyCard({
   now,
   canGenerate,
   run,
+  rest,
+  returns,
   onRan,
 }: {
   pick: Pick | null;
   now: Date;
   canGenerate: boolean;
   run: GenerationRun | null;
+  /** Today's rest day, when it is one, and the day picks return */
+  rest: RestDay | null;
+  returns: string | null;
   onRan: (outcome: Outcome) => void;
 }) {
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  // A search already ran today and found nothing: ask before spending the credits again
+  // On a rest day, or when a search already found nothing today: ask before spending credits
   const searchedToday = run?.outcome === "no_pick";
 
   async function generate() {
     if (running) return;
-    if (searchedToday && !asking) {
+    if ((searchedToday || rest) && !asking) {
       setAsking(true);
       return;
     }
@@ -338,36 +368,43 @@ function DailyCard({
 
   if (!pick) {
     return (
-      <article className="td-model warn">
+      <article className={rest ? "td-model rest" : "td-model warn"}>
         <div className="td-model-head">
           <span className="td-label">DAILY PICK</span>
-          <span className="td-badge warn">{running ? "Searching" : "Not made"}</span>
+          <span className={rest ? "td-badge rest" : "td-badge warn"}>
+            {running ? "Searching" : rest ? "Rest day" : "Not made"}
+          </span>
         </div>
         <div className="td-model-main">
-          <strong>{running ? "Searching every sport…" : "No pick yet today"}</strong>
+          <strong>
+            {running ? "Searching every sport…" : rest ? rest.title : "No pick yet today"}
+          </strong>
           <span className="td-sub">
             {running
               ? "Hockey first, then soccer, basketball, tennis, volleyball and American football."
-              : searchedToday && run
-                ? `Searched at ${clockWAT(run.started_at)}: nothing reached 85%.${closest(run)}`
-                : canGenerate
-                  ? "Press Generate between 7 and 9am WAT, once a day."
-                  : "It shows here as soon as it's made."}
+              : rest
+                ? `${rest.reason} Picks return on ${returns}.`
+                : searchedToday && run
+                  ? `Searched at ${clockWAT(run.started_at)}: nothing reached 85%.${closest(run)}`
+                  : canGenerate
+                    ? "Press Generate between 7 and 9am WAT, once a day."
+                    : "It shows here as soon as it's made."}
           </span>
         </div>
         {run && !running && run.best_by_sport.length > 0 && (
           <SportBars sports={run.best_by_sport} />
         )}
         {problem && <p className="td-problem">{problem}</p>}
-        {canGenerate && asking && run && (
-          <div className="td-ask" role="alertdialog" aria-label="Search again?">
+        {canGenerate && asking && (
+          <div className="td-ask" role="alertdialog" aria-label="Search anyway?">
             <p>
-              Already searched at {clockWAT(run.started_at)} and nothing reached 85%. Search again
-              anyway? It costs about {run.credits_used || 120} credits.
+              {searchedToday && run
+                ? `Already searched at ${clockWAT(run.started_at)} and nothing reached 85%. Search again anyway? It costs about ${run.credits_used || 120} credits.`
+                : "Today is a rest day. Search anyway? It costs about 18 credits, or up to 117 if nothing qualifies."}
             </p>
             <div className="td-ask-row">
               <button type="button" className="td-choice good armed" onClick={generate}>
-                Search again
+                {searchedToday ? "Search again" : "Search anyway"}
               </button>
               <button type="button" className="td-choice" onClick={() => setAsking(false)}>
                 Cancel
@@ -530,10 +567,12 @@ function SupportCard({
   day,
   yesterday,
   now,
+  canRetry,
 }: {
   day: SlateDay | null;
   yesterday: Slate | null;
   now: Date;
+  canRetry: boolean;
 }) {
   const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const first = picks[0];
@@ -543,9 +582,10 @@ function SupportCard({
         label="SUPPORT PICK"
         title={day ? "No games today" : "Not made yet"}
         yesterday={yesterday}
+        action={canRetry && isEmptyToday(day, now) ? <SearchAgain model="support" /> : null}
       >
         {day
-          ? "No game met the Support rules today."
+          ? `No game met the Support rules today.${searchedAt(day)}`
           : "It downloads once a day, the first time a staff page asks."}
       </EmptyModel>
     );
@@ -601,10 +641,12 @@ function ComboCard({
   day,
   yesterday,
   now,
+  canRetry,
 }: {
   day: SlateDay | null;
   yesterday: Slate | null;
   now: Date;
+  canRetry: boolean;
 }) {
   const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   if (picks.length === 0) {
@@ -613,9 +655,10 @@ function ComboCard({
         label="COMBO PICK"
         title={day ? "No games today" : "Not made yet"}
         yesterday={yesterday}
+        action={canRetry && isEmptyToday(day, now) ? <SearchAgain model="combo" /> : null}
       >
         {day
-          ? "Not enough safe legs today."
+          ? `Not enough safe legs today.${searchedAt(day)}`
           : "It downloads once a day, the first time a staff page asks."}
       </EmptyModel>
     );
@@ -665,15 +708,73 @@ function Legs({ picks, total }: { picks: SlatePick[]; total?: number }) {
   );
 }
 
+/** Today's slip was saved empty (the search found nothing) and is still waiting. */
+function isEmptyToday(day: SlateDay | null, now: Date) {
+  return (
+    !!day &&
+    day.picks.length === 0 &&
+    day.slate.status === "pending" &&
+    day.slate.slate_date === todayWAT(now)
+  );
+}
+
+/** " Searched at 08:12 WAT." */
+function searchedAt(day: SlateDay) {
+  return day.slate.created_at ? ` Searched at ${clockWAT(day.slate.created_at)} WAT.` : "";
+}
+
+/**
+ * Clears today's empty slip, then reloads, and the reload searches once more: what used to be
+ * done by deleting it on Picks. Only when pressed, never by itself.
+ */
+function SearchAgain({ model }: { model: "support" | "combo" }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function again() {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await searchSlipAgain({ data: { model } });
+      await router.invalidate();
+    } catch (err) {
+      const text = err instanceof Error ? err.message : "";
+      setProblem(
+        !text || text.startsWith("auth:") ? "That didn't work. Sign in again and retry." : text,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="td-model-foot">
+      <button type="button" className="td-choice good" onClick={again} disabled={busy}>
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />}
+        {busy ? "Searching…" : "Search again"}
+      </button>
+      {problem ? (
+        <p className="td-problem">{problem}</p>
+      ) : (
+        <small className="td-note">Uses a few of the 100 API-Football requests a day.</small>
+      )}
+    </div>
+  );
+}
+
 function EmptyModel({
   label,
   title,
   yesterday,
+  action,
   children,
 }: {
   label: string;
   title: string;
   yesterday: Slate | null;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -685,6 +786,7 @@ function EmptyModel({
         <strong>{title}</strong>
         <span className="td-sub">{children}</span>
       </div>
+      {action}
       <Yesterday slate={yesterday} />
     </article>
   );
@@ -771,9 +873,10 @@ function needsYou(
     }));
   const slates = (kind: "support" | "combo", list: SlateDay[]) =>
     list
+      // An empty slip (no games found that day) has nothing to settle
       .filter(
         ({ slate, picks }) =>
-          slate.slate_date < today || (picks.length > 0 && picks.every((p) => finished(p.kickoff))),
+          picks.length > 0 && (slate.slate_date < today || picks.every((p) => finished(p.kickoff))),
       )
       .map(({ slate, picks }): QueueItem => ({
         key: `${kind}-${slate.id}`,

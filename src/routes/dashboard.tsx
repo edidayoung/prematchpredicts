@@ -79,7 +79,12 @@ const SECTIONS: Section[] = [
       "/dashboard/future",
     ],
   },
-  { label: "System", to: "/dashboard/admin", icon: ICON.system, match: ["/dashboard/admin"] },
+  {
+    label: "System",
+    to: "/dashboard/system",
+    icon: ICON.system,
+    match: ["/dashboard/system", "/dashboard/admin"],
+  },
 ];
 
 const PHONE_TABS = SECTIONS.slice(0, 3);

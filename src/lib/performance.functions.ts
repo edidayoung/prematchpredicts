@@ -25,6 +25,19 @@ export type SlipRow = {
   profit: number | null;
 };
 
+/** One game inside a Support or Combo slip. */
+export type SlipGame = {
+  slate_id: string;
+  home_team: string;
+  away_team: string;
+  league: string;
+  kickoff: string;
+  market: string;
+  selection: string;
+  odds: number;
+  status: string;
+};
+
 /** Everything the Performance page needs: every Daily Pick, Support slip and Combo slip. */
 export const getPerformance = createServerFn({ method: "GET" }).handler(async () => {
   const { verifyAdminStaff } = await import("./admin-staff.server");
@@ -72,3 +85,27 @@ export const getPerformance = createServerFn({ method: "GET" }).handler(async ()
     combo: num(combo.data as SlipRow[] | null, ["total_odds", "profit"]) as SlipRow[],
   };
 });
+
+const PAGE = 1000; // the most rows the database sends at once
+
+/** The games in every slip of one model, for its CSV. Read only when it's downloaded. */
+export const getSlipGames = createServerFn({ method: "GET" })
+  .validator((data: { model: "support" | "combo" }) => data)
+  .handler(async ({ data }): Promise<SlipGame[]> => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+
+    const games: SlipGame[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data: rows, error } = await db
+        .from(data.model === "combo" ? "combo_picks" : "support_picks")
+        .select("slate_id, home_team, away_team, league, kickoff, market, selection, odds, status")
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(`Couldn't read the games: ${error.message}`);
+      games.push(...(rows as SlipGame[]).map((g) => ({ ...g, odds: Number(g.odds) })));
+      if (rows.length < PAGE) return games;
+    }
+  });

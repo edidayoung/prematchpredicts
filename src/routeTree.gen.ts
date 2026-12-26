@@ -23,6 +23,7 @@ import { Route as DashboardPerformanceRouteImport } from './routes/dashboard/per
 import { Route as DashboardPicksRouteImport } from './routes/dashboard/picks'
 import { Route as DashboardPredictionsRouteImport } from './routes/dashboard/predictions'
 import { Route as DashboardSupportPickRouteImport } from './routes/dashboard/support-pick'
+import { Route as DashboardSystemRouteImport } from './routes/dashboard/system'
 import { Route as DashboardTrackersRouteImport } from './routes/dashboard/trackers'
 import { Route as DashboardEdidangleIndexRouteImport } from './routes/dashboard/edidangle/index'
 import { Route as DashboardEdidangleTrackerIdRouteImport } from './routes/dashboard/edidangle/$trackerId'
@@ -98,6 +99,11 @@ const DashboardSupportPickRoute = DashboardSupportPickRouteImport.update({
   path: '/support-pick',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardSystemRoute = DashboardSystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardTrackersRoute = DashboardTrackersRouteImport.update({
   id: '/trackers',
   path: '/trackers',
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
+  '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByTo {
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
+  '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
@@ -175,6 +183,7 @@ export interface FileRoutesById {
   '/dashboard/picks': typeof DashboardPicksRoute
   '/dashboard/predictions': typeof DashboardPredictionsRoute
   '/dashboard/support-pick': typeof DashboardSupportPickRoute
+  '/dashboard/system': typeof DashboardSystemRoute
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
@@ -197,6 +206,7 @@ export interface FileRouteTypes {
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
+    | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard/'
     | '/dashboard/edidangle/$trackerId'
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
+    | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard'
     | '/dashboard/edidangle/$trackerId'
@@ -236,6 +247,7 @@ export interface FileRouteTypes {
     | '/dashboard/picks'
     | '/dashboard/predictions'
     | '/dashboard/support-pick'
+    | '/dashboard/system'
     | '/dashboard/trackers'
     | '/dashboard/'
     | '/dashboard/edidangle/$trackerId'
@@ -351,6 +363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSupportPickRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/system': {
+      id: '/dashboard/system'
+      path: '/system'
+      fullPath: '/dashboard/system'
+      preLoaderRoute: typeof DashboardSystemRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/trackers': {
       id: '/dashboard/trackers'
       path: '/trackers'
@@ -391,6 +410,7 @@ interface DashboardRouteChildren {
   DashboardPicksRoute: typeof DashboardPicksRoute
   DashboardPredictionsRoute: typeof DashboardPredictionsRoute
   DashboardSupportPickRoute: typeof DashboardSupportPickRoute
+  DashboardSystemRoute: typeof DashboardSystemRoute
   DashboardTrackersRoute: typeof DashboardTrackersRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardEdidangleTrackerIdRoute: typeof DashboardEdidangleTrackerIdRoute
@@ -407,6 +427,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardPicksRoute: DashboardPicksRoute,
   DashboardPredictionsRoute: DashboardPredictionsRoute,
   DashboardSupportPickRoute: DashboardSupportPickRoute,
+  DashboardSystemRoute: DashboardSystemRoute,
   DashboardTrackersRoute: DashboardTrackersRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardEdidangleTrackerIdRoute: DashboardEdidangleTrackerIdRoute,
