@@ -5203,3 +5203,7 @@
     animation: none;
   }
 }
+/* Admin access: the access dropdown opens over the card's edge instead of being cut off by it */
+.pk-detail.sy-access {
+  overflow: visible;
+}
