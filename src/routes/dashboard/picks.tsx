@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Loader2, Search, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, List, Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DailyFix, DailySettle, SlateSettle } from "@/components/site/settle-controls";
 import { SwipeRow } from "@/components/site/swipe-row";
@@ -8,6 +8,7 @@ import { getComboPickHistory } from "@/lib/combo-pick.functions";
 import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { staffFetch } from "@/lib/staff-fetch";
+import { useSwipeDown } from "@/lib/use-swipe-down";
 import { getSupportPickHistory } from "@/lib/support-pick.functions";
 import { clockWAT, dayOfDate, todayWAT } from "@/lib/wat-time";
 
@@ -159,6 +160,8 @@ const RESULTS = [
 type ResultFilter = (typeof RESULTS)[number]["id"];
 
 const isPush = (status: string) => status === "push" || status === "void";
+type View = "list" | "calendar";
+const VIEW_KEY = "pp-admin:picks-view";
 const matchesResult = (row: Row, filter: ResultFilter) =>
   filter === "all" || (filter === "push" ? isPush(row.status) : row.status === filter);
 const resultOf = (status: string) =>
@@ -168,12 +171,28 @@ function PicksPage() {
   const { rows } = Route.useLoaderData();
   const { me } = Route.useRouteContext();
   const [query, setQuery] = useState("");
-  const [model, setModel] = useState<Model | "all">("all");
+  const [model, setModel] = useState<Model | "all">("daily");
   const [result, setResult] = useState<ResultFilter>("all");
   const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // List or calendar, kept for the next visit
+  const [view, setView] = useState<View>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "calendar";
+    } catch {
+      return "calendar";
+    }
+  });
+  function chooseView(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Private browsing: it just won't be remembered
+    }
+  }
 
   // The sheet glides down before it goes (straight away if motion is reduced)
   function closeSheet() {
@@ -187,6 +206,7 @@ function PicksPage() {
       setLeaving(false);
     }, 220);
   }
+  const swipe = useSwipeDown(closeSheet);
   const router = useRouter();
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
 
@@ -217,6 +237,12 @@ function PicksPage() {
 
   const active = shown.find((row) => row.key === selected) ?? shown[0] ?? null;
   const visible = shown.slice(0, limit);
+  // In the calendar, the side panel and the sheet switch between the models that played that day
+  const sheetDay = active
+    ? shown
+        .filter((row) => row.date === active.date)
+        .sort((a, b) => MODELS.indexOf(a.model) - MODELS.indexOf(b.model))
+    : [];
   function open(row: Row) {
     setSelected(row.key);
     if (window.matchMedia("(max-width: 1023px)").matches) setSheet(true);
@@ -287,19 +313,41 @@ function PicksPage() {
             </button>
           ))}
         </div>
-        <div className="pk-pills" role="group" aria-label="Result">
-          {RESULTS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={result === r.id}
-              className={result === r.id ? "on" : undefined}
-              onClick={() => setResult(r.id)}
-            >
-              {r.tone && <i className={`pk-dot ${r.tone}`} />}
-              {r.label}
-            </button>
-          ))}
+        <div className="pk-filters-end">
+          <div className="pk-pills" role="group" aria-label="Result">
+            {RESULTS.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={result === r.id}
+                className={result === r.id ? "on" : undefined}
+                onClick={() => setResult(r.id)}
+              >
+                {r.tone && <i className={`pk-dot ${r.tone}`} />}
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <div className="pk-tabs pk-view" role="group" aria-label="Show as">
+            {(
+              [
+                ["calendar", CalendarDays, "Calendar"],
+                ["list", List, "List"],
+              ] as const
+            ).map(([id, Icon, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                aria-label={label}
+                data-tip={label}
+                className={view === id ? "on" : undefined}
+                onClick={() => chooseView(id)}
+              >
+                <Icon size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -307,6 +355,13 @@ function PicksPage() {
         <div className="pk-main">
           {shown.length === 0 ? (
             <p className="pk-empty">No picks match. Try another name or filter.</p>
+          ) : view === "calendar" ? (
+            <PickCalendar
+              rows={shown}
+              model={model}
+              activeDate={active?.date ?? null}
+              onOpen={open}
+            />
           ) : (
             <>
               {/* The table scrolls inside its own box, sideways too, so full names always show */}
@@ -345,7 +400,7 @@ function PicksPage() {
                                 type="button"
                                 className="pk-open"
                                 onClick={() => open(row)}
-                                title={`${row.match} · ${row.league}`}
+                                data-tip={`${row.match}\n${row.league}`}
                               >
                                 <span>{row.match}</span>
                                 <small>{row.league}</small>
@@ -353,7 +408,7 @@ function PicksPage() {
                             </td>
                             <td
                               className="pk-pick"
-                              title={
+                              data-tip={
                                 row.legs.length > 1
                                   ? row.legs.map((leg) => leg.selection).join(" · ")
                                   : row.pick
@@ -405,7 +460,16 @@ function PicksPage() {
 
         {active && (
           <aside className="pk-side" aria-label="Selected pick">
-            <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+            {view === "calendar" && sheetDay.length > 1 && (
+              <DaySwitch
+                rows={sheetDay}
+                activeKey={active.key}
+                onPick={(row) => setSelected(row.key)}
+              />
+            )}
+            <div key={active.key} className="pk-sheet-swap">
+              <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+            </div>
           </aside>
         )}
       </div>
@@ -413,9 +477,18 @@ function PicksPage() {
       {sheet && active && (
         <div className={leaving ? "pk-sheet out" : "pk-sheet"}>
           <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
-          <div className="pk-sheet-body" role="dialog" aria-label={active.match}>
+          <div className="pk-sheet-body" role="dialog" aria-label={active.match} {...swipe}>
             <span className="pk-grip" />
-            <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+            {view === "calendar" && sheetDay.length > 1 && (
+              <DaySwitch
+                rows={sheetDay}
+                activeKey={active.key}
+                onPick={(row) => setSelected(row.key)}
+              />
+            )}
+            <div key={active.key} className="pk-sheet-swap">
+              <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+            </div>
           </div>
         </div>
       )}
@@ -575,6 +648,221 @@ function DayList({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** The month `by` months away from a "YYYY-MM" key. */
+function monthShift(key: string, by: number) {
+  const [y, m] = key.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** One model's result on a day: waiting first, then a loss, a win, a push. */
+function toneOfRows(list: Row[]) {
+  const tones = list.map((r) => resultOf(r.status).tone);
+  return (["warn", "bad", "good", "mute"] as const).find((t) => tones.includes(t)) ?? "mute";
+}
+
+/**
+ * The picks as a month calendar, like the user site's: each day has a small bar per model
+ * (Daily, Support, Combo, left to right) lit by its result. Tapping a day lists that day's
+ * picks under the calendar; tapping one opens it in full.
+ */
+function PickCalendar({
+  rows,
+  model,
+  activeDate,
+  onOpen,
+}: {
+  rows: Row[];
+  model: Model | "all";
+  activeDate: string | null;
+  onOpen: (row: Row) => void;
+}) {
+  const today = todayWAT();
+  const byDate = useMemo(() => {
+    const map = new Map<string, Row[]>();
+    for (const row of rows) {
+      const list = map.get(row.date);
+      if (list) list.push(row);
+      else map.set(row.date, [row]);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => MODELS.indexOf(a.model) - MODELS.indexOf(b.model));
+    }
+    return map;
+  }, [rows]);
+  const dates = [...byDate.keys()].sort();
+  const first = (dates[0] ?? today).slice(0, 7);
+  const latest = (dates[dates.length - 1] ?? today).slice(0, 7);
+  const last = latest > today.slice(0, 7) ? latest : today.slice(0, 7);
+
+  const [month, setMonth] = useState(latest);
+  const shownMonth = month < first ? first : month > last ? last : month;
+
+  const [y, m] = shownMonth.split("-").map(Number);
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); // Sunday first, as on the user site
+  const models = model === "all" ? MODELS : [model];
+  const inMonth = rows.filter((r) => r.date.startsWith(shownMonth));
+  const won = inMonth.filter((r) => r.status === "won").length;
+  const lost = inMonth.filter((r) => r.status === "lost").length;
+  const pushes = inMonth.filter((r) => isPush(r.status)).length;
+
+  function goMonth(by: number) {
+    setMonth(monthShift(shownMonth, by));
+  }
+
+  return (
+    <section className="pk-cal" aria-label="Calendar">
+      <div className="pk-cal-head">
+        <div className="pk-cal-nav">
+          <button
+            type="button"
+            aria-label="Previous month"
+            disabled={shownMonth <= first}
+            onClick={() => goMonth(-1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <h2>
+            {MONTH_NAMES[m - 1]} {y}
+          </h2>
+          <button
+            type="button"
+            aria-label="Next month"
+            disabled={shownMonth >= last}
+            onClick={() => goMonth(1)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+        {inMonth.length > 0 && (
+          <span className="pk-cal-record td-num">
+            <span className="td-tone good">{won}W</span> –{" "}
+            <span className="td-tone bad">{lost}L</span> –{" "}
+            <span className="td-tone mute">{pushes}P</span>
+          </span>
+        )}
+      </div>
+
+      <div
+        key={`${shownMonth}-${model}`}
+        className={model === "all" ? "pk-cal-grid" : "pk-cal-grid solo"}
+      >
+        {WEEK.map((letter, i) => (
+          <span key={i} className="pk-cal-week" aria-hidden="true">
+            {letter}
+          </span>
+        ))}
+        {Array.from({ length: daysIn }, (_, i) => {
+          const date = `${shownMonth}-${String(i + 1).padStart(2, "0")}`;
+          const list = byDate.get(date);
+          const words = list
+            ? list.map((r) => `${MODEL_NAME[r.model]} ${resultOf(r.status).label.toLowerCase()}`)
+            : ["no picks"];
+          return (
+            <button
+              key={date}
+              type="button"
+              className={[
+                "pk-cal-day",
+                list ? "has" : "",
+                // One model chosen: the whole day lights up with its result, as on the user site
+                list && model !== "all" ? `t-${toneOfRows(list)}` : "",
+                date === activeDate ? "on" : "",
+                date === today ? "now" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={i === 0 ? { gridColumnStart: lead + 1 } : undefined}
+              disabled={!list}
+              aria-pressed={date === activeDate}
+              aria-label={`${dayOfDate(date)}, ${words.join(", ")}`}
+              data-tip={`${dayOfDate(date)}\n${words.join(" · ")}`}
+              onClick={() => {
+                if (list) onOpen(list[0]);
+              }}
+            >
+              <span className="pk-cal-num">{i + 1}</span>
+              {list && (
+                <span className="pk-cal-bars" aria-hidden="true">
+                  {models.map((id) => {
+                    const own = list.filter((r) => r.model === id);
+                    return <i key={id} className={own.length ? toneOfRows(own) : "none"} />;
+                  })}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pk-cal-keys" aria-hidden="true">
+        <span>
+          <i className="pk-dot good" />
+          Won
+        </span>
+        <span>
+          <i className="pk-dot bad" />
+          Lost
+        </span>
+        <span>
+          <i className="pk-dot mute" />
+          Push
+        </span>
+        <span>
+          <i className="pk-dot warn" />
+          Waiting
+        </span>
+        {model === "all" && <span className="pk-cal-order">Bars: Daily · Support · Combo</span>}
+      </div>
+    </section>
+  );
+}
+
+/** In the calendar, a day with more than one pick: a button per model to switch between them. */
+function DaySwitch({
+  rows,
+  activeKey,
+  onPick,
+}: {
+  rows: Row[];
+  activeKey: string;
+  onPick: (row: Row) => void;
+}) {
+  return (
+    <div className="pk-tabs pk-day-switch" role="group" aria-label={dayOfDate(rows[0].date)}>
+      {rows.map((row) => (
+        <button
+          key={row.key}
+          type="button"
+          aria-pressed={row.key === activeKey}
+          className={row.key === activeKey ? "on" : undefined}
+          onClick={() => onPick(row)}
+        >
+          <i className={`pk-dot ${resultOf(row.status).tone}`} />
+          {MODEL_NAME[row.model]}
+        </button>
+      ))}
     </div>
   );
 }

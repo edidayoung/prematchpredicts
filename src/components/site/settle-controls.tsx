@@ -345,7 +345,7 @@ export function SlateSettle({
               <button
                 key={c.status}
                 type="button"
-                title={c.name}
+                data-tip={c.name}
                 aria-pressed={results[leg.id] === c.status}
                 className={`td-choice small ${c.tone}${results[leg.id] === c.status ? " picked" : ""}`}
                 onClick={() => {

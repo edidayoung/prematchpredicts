@@ -6,6 +6,7 @@ import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
 import { staffFetch } from "@/lib/staff-fetch";
+import { useSwipeDown } from "@/lib/use-swipe-down";
 import { getTrackersOverview, type TrackerRow } from "@/lib/trackers.functions";
 import { dayOfDate } from "@/lib/wat-time";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
@@ -71,6 +72,7 @@ function TrackersPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const swipe = useSwipeDown(closeSheet);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
   const router = useRouter();
@@ -316,7 +318,7 @@ function TrackersPage() {
       {sheet && active && (
         <div className={leaving ? "pk-sheet out" : "pk-sheet"}>
           <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
-          <div className="pk-sheet-body" role="dialog" aria-label={active.name}>
+          <div className="pk-sheet-body" role="dialog" aria-label={active.name} {...swipe}>
             <span className="pk-grip" />
             <Detail t={active} owner={ownerOf(active)} maker={makerOf(active)} />
           </div>
@@ -372,7 +374,7 @@ function Totals({
     <SwipeRow className="pk-totals" label="Customers' trackers">
       <div
         className="pk-total"
-        title={`${running.length} customers' trackers. ${nextOdds ? `At today's odds, ${odds.toFixed(2)}.` : `At the usual winning odds, ${odds.toFixed(2)}, until today's pick is made.`} After a loss, their next stakes rise to ${naira(afterLoss)}.`}
+        data-tip={`${running.length} customers' trackers\n${nextOdds ? `At today's odds, ${odds.toFixed(2)}.` : `At the usual winning odds, ${odds.toFixed(2)}, until today's pick is made.`}\nAfter a loss, their next stakes rise to ${naira(afterLoss)}.`}
       >
         <span className="td-label">NEXT PICK</span>
         <b className="tk-big">{naira(riding)} riding</b>
@@ -450,7 +452,7 @@ function Detail({
             to="/dashboard/trackers/$trackerId"
             params={{ trackerId: t.id }}
             className="tk-name-link"
-            title="Open tracker"
+            data-tip="Open tracker"
           >
             {t.name}
           </Link>

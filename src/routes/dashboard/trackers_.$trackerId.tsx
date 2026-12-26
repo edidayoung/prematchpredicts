@@ -647,7 +647,7 @@ function MoneyCard({
           onClick={() => open("withdraw")}
           aria-expanded={mode === "withdraw"}
           disabled={!onStepOne}
-          title={onStepOne ? undefined : "Withdrawals open on step 1"}
+          data-tip={onStepOne ? undefined : "Withdrawals open on step 1"}
         >
           Withdraw
         </button>
@@ -874,7 +874,7 @@ function ProjectionCard({ t, history }: { t: TrackerRow; history: PastPick[] }) 
             width: `${Math.max(1, place(result.high) - place(result.low))}%`,
           }}
         />
-        <span className="tkp-range-now" style={{ left: `${place(now)}%` }} title="Today" />
+        <span className="tkp-range-now" style={{ left: `${place(now)}%` }} data-tip="Today" />
         <span className="tkp-range-likely" style={{ left: `${place(result.likely)}%` }} />
       </div>
       <div className="tkp-range-labels">

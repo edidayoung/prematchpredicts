@@ -60,6 +60,10 @@ function PerformancePage() {
       !top || point.total > top.total ? { total: point.total, date: point.pick.pick_date } : top,
     null,
   );
+  const runs = useMemo(
+    () => runsOf(daily.filter((p) => SETTLED.has(p.status)).map((p) => p.status)),
+    [daily],
+  );
 
   return (
     <div className="pk pf">
@@ -80,7 +84,17 @@ function PerformancePage() {
             <span className="td-dash">–</span>
             <span className="td-tone mute">{d.pushes}P</span>
           </b>
-          <small className="td-note">{d.count} Daily Picks settled</small>
+          <small className="td-note">
+            longest runs <span className="td-tone good">{runs.bestWin}W</span> ·{" "}
+            <span className="td-tone bad">{runs.bestLoss}L</span>
+            {runs.current.length > 0 && (
+              <>
+                {" "}
+                · on {runs.current.length}
+                {runs.current.kind === "won" ? "W" : "L"} now
+              </>
+            )}
+          </small>
         </div>
         <div className="pk-total">
           <span className="td-label">₦100 ON EVERY PICK</span>
@@ -118,6 +132,11 @@ function PerformancePage() {
       </section>
 
       <Models daily={daily} support={support} combo={combo} />
+
+      <div className="pf-row">
+        <Leagues daily={daily} />
+        <Confidence daily={daily} />
+      </div>
     </div>
   );
 }
@@ -409,4 +428,134 @@ function Models({
       </div>
     </section>
   );
+}
+
+/** A row with a bar from a centre line: right and green for profit, left and red for a loss. */
+function SplitBar({ value, max }: { value: number; max: number }) {
+  const width = max > 0 ? Math.min(50, (Math.abs(value) / max) * 50) : 0;
+  return (
+    <span className="pf-split" aria-hidden="true">
+      <i
+        className={value >= 0 ? "good" : "bad"}
+        style={
+          value >= 0 ? { left: "50%", width: `${width}%` } : { right: "50%", width: `${width}%` }
+        }
+      />
+    </span>
+  );
+}
+
+/** Daily Pick profit by league, biggest earners first. */
+function Leagues({ daily }: { daily: DailyRow[] }) {
+  const byLeague = new Map<string, DailyRow[]>();
+  for (const p of daily) {
+    if (!SETTLED.has(p.status)) continue;
+    byLeague.set(p.sport_title, [...(byLeague.get(p.sport_title) ?? []), p]);
+  }
+  const rows = [...byLeague.entries()]
+    .map(([name, picks]) => ({ name, s: summarise(picks) }))
+    .sort((a, b) => b.s.profit - a.s.profit);
+  const top = rows.slice(0, 7);
+  const rest = rows.slice(7);
+  const restProfit = rest.reduce((sum, r) => sum + r.s.profit, 0);
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r.s.profit)), Math.abs(restProfit));
+  return (
+    <section className="pk-detail pf-card">
+      <div className="pf-card-head">
+        <h2>Where the money comes from</h2>
+        <span className="td-note">Daily Pick · by league</span>
+      </div>
+      <div className="pf-bars">
+        {top.map(({ name, s }) => (
+          <div key={name} className="pf-bar-row">
+            <span className="pf-bar-name">
+              <span>{name}</span>
+              <small>
+                {s.won}W – {s.lost}L · {s.count} {s.count === 1 ? "pick" : "picks"}
+              </small>
+            </span>
+            <SplitBar value={s.profit} max={max} />
+            <b className={`td-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>{money(s.profit)}</b>
+          </div>
+        ))}
+        {rest.length > 0 && (
+          <div className="pf-bar-row">
+            <span className="pf-bar-name">
+              <span>{rest.length} more leagues</span>
+              <small>{rest.reduce((sum, r) => sum + r.s.count, 0)} picks</small>
+            </span>
+            <SplitBar value={restProfit} max={max} />
+            <b className={`td-num td-tone ${restProfit >= 0 ? "good" : "bad"}`}>
+              {money(restProfit)}
+            </b>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const BANDS = [
+  { label: "Under 85%", from: 0, to: 85 },
+  { label: "85 – 89%", from: 85, to: 90 },
+  { label: "90 – 94%", from: 90, to: 95 },
+  { label: "95% and up", from: 95, to: 1000 },
+];
+
+/** Daily Pick results by how confident the model was. */
+function Confidence({ daily }: { daily: DailyRow[] }) {
+  const bands = BANDS.map((band) => ({
+    ...band,
+    s: summarise(
+      daily.filter(
+        (p) => SETTLED.has(p.status) && p.confidence >= band.from && p.confidence < band.to,
+      ),
+    ),
+  })).filter((b) => b.s.count > 0);
+  const max = Math.max(1, ...bands.map((b) => Math.abs(b.s.profit)));
+  const losing = bands.filter((b) => b.s.profit < 0);
+  const winning = bands.filter((b) => b.s.profit > 0);
+  return (
+    <section className="pk-detail pf-card">
+      <div className="pf-card-head">
+        <h2>Does confidence matter?</h2>
+        <span className="td-note">Daily Pick · by confidence</span>
+      </div>
+      <div className="pf-bars">
+        {bands.map(({ label, s }) => (
+          <div key={label} className="pf-bar-row">
+            <span className="pf-bar-name">
+              <span>{label}</span>
+              <small>
+                {s.won}W – {s.lost}L · {s.winRate.toFixed(0)}% won
+              </small>
+            </span>
+            <SplitBar value={s.profit} max={max} />
+            <b className={`td-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>{money(s.profit)}</b>
+          </div>
+        ))}
+      </div>
+      {losing.length > 0 && winning.length > 0 && (
+        <p className="td-sub pf-insight">
+          {losing.map((b) => b.label).join(" and ")} {losing.length === 1 ? "has" : "have"} lost
+          money, while {winning.map((b) => b.label).join(" and ")} made it. Worth a look at whether
+          the 85% cut-off should move up.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Longest winning and losing runs, and the run it's on now (pushes don't break a run). */
+function runsOf(statuses: string[]) {
+  let bestWin = 0;
+  let bestLoss = 0;
+  let current = { kind: "", length: 0 };
+  for (const s of statuses) {
+    if (s !== "won" && s !== "lost") continue;
+    current = current.kind === s ? { kind: s, length: current.length + 1 } : { kind: s, length: 1 };
+    if (s === "won") bestWin = Math.max(bestWin, current.length);
+    else bestLoss = Math.max(bestLoss, current.length);
+  }
+  return { bestWin, bestLoss, current };
 }

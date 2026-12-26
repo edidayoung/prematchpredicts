@@ -1,8 +1,10 @@
 import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { TipLayer } from "@/components/site/tip-layer";
 import { PageLoader } from "@/components/ui/page-loader";
 import { updateHeartbeat, cleanupSession } from "@/lib/session-tracker";
 import { requireAdmin, signOutStaff } from "@/lib/staff-auth";
+import { useSwipeDown } from "@/lib/use-swipe-down";
 
 export const Route = createFileRoute("/dashboard")({
   // The staff session lives in this browser, so the check runs here, before any page loads its data.
@@ -133,6 +135,7 @@ function DashboardLayout() {
       setMoreLeaving(false);
     }, 220);
   };
+  const moreSwipe = useSwipeDown(closeMore);
 
   // The More sheet closes on a new page, and when the screen grows to desktop width
   useEffect(() => {
@@ -168,7 +171,7 @@ function DashboardLayout() {
   const accountCard = (
     <div className="cr-session">
       <div className="cr-account">
-        <span className="cr-email" title={me.email}>
+        <span className="cr-email" data-tip={me.email}>
           {me.email}
         </span>
         {roleBadge}
@@ -281,6 +284,8 @@ function DashboardLayout() {
         </nav>
       </main>
 
+      <TipLayer />
+
       {moreOpen && (
         <div className={moreLeaving ? "cr-sheet out" : "cr-sheet"}>
           <button
@@ -289,7 +294,7 @@ function DashboardLayout() {
             aria-label="Close menu"
             onClick={closeMore}
           />
-          <div className="cr-sheet-body" role="dialog" aria-label="More">
+          <div className="cr-sheet-body" role="dialog" aria-label="More" {...moreSwipe}>
             <span className="cr-sheet-grip" />
             {MORE.map((s) => {
               const on = isOn(s, path);

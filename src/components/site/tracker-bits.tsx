@@ -4,7 +4,7 @@ import type { TrackerRow } from "@/lib/trackers.functions";
 /** "Yours" for the admin's test trackers, the customer's name for theirs. */
 export function Owner({ t, name }: { t: TrackerRow; name: string | null }) {
   return t.user_id ? (
-    <span className="tk-owner user" title={name ?? undefined}>
+    <span className="tk-owner user" data-tip={name ?? undefined}>
       {name ?? "User"}
     </span>
   ) : (
