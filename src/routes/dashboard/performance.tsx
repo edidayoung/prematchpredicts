@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Download, Info } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ActionMenu } from "@/components/site/action-menu";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getPerformance, type DailyRow, type SlipRow } from "@/lib/performance.functions";
 import { money } from "@/lib/pick-format";
+import { simulateFuture, type Future } from "@/lib/tracker-sim";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
 
 export const Route = createFileRoute("/dashboard/performance")({
@@ -130,6 +133,8 @@ function PerformancePage() {
         </div>
         <ProfitLine points={line} best={best} />
       </section>
+
+      <FutureCard daily={daily} support={support} combo={combo} />
 
       <Models daily={daily} support={support} combo={combo} />
 
@@ -345,6 +350,48 @@ function ProfitLine({
 }
 
 /** The three models side by side: how often they win, what they need to, and what they make. */
+/** "Daily", "Daily and Support", "Daily, Support and Combo" */
+function listOf(names: string[]) {
+  return names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+    : (names[0] ?? "");
+}
+
+/**
+ * The line over the models table, written from the numbers so it stays true as results come in:
+ * who is making money (₦100 on every pick is up) and who still needs more wins at their odds.
+ */
+function modelsNote(models: { name: string; s: ReturnType<typeof summarise> }[]) {
+  const played = models
+    .filter((m) => m.s.count > 0)
+    .map((m) => ({ ...m, short: m.name.replace(" Pick", "") }));
+  const up = played.filter((m) => m.s.profit > 0);
+  const down = played.filter((m) => m.s.profit <= 0);
+  if (played.length === 0) return "";
+  if (down.length === 0) {
+    return played.length === 1
+      ? `${up[0].short} is winning more than it needs to make money.`
+      : `All ${played.length === 3 ? "three" : "the"} models are winning more than they need to make money.`;
+  }
+  if (up.length === 0) {
+    return played.length === 1
+      ? `${down[0].short} isn't making money yet: it needs more wins at its odds.`
+      : "None of the models is making money yet: each needs more wins at its odds.";
+  }
+  const one = down.length === 1;
+  const daily = played.find((m) => m.short === "Daily");
+  // Today's story: only Daily is up, and the others win more often but at lower odds
+  if (
+    daily &&
+    up.length === 1 &&
+    up[0] === daily &&
+    down.every((m) => m.s.winRate > daily.s.winRate && m.s.avgOdds < daily.s.avgOdds)
+  ) {
+    return `${listOf(down.map((m) => m.short))} ${one ? "wins" : "win"} more often, but ${one ? "its" : "their"} low odds need even more wins to make money.`;
+  }
+  return `${listOf(up.map((m) => m.short))} ${up.length === 1 ? "is" : "are"} making money. ${listOf(down.map((m) => m.short))} still ${one ? "needs" : "need"} more wins at ${one ? "its" : "their"} odds.`;
+}
+
 function Models({
   daily,
   support,
@@ -361,13 +408,12 @@ function Models({
     { name: "Support Pick", what: "one safe game", s: summarise(slips(support)) },
     { name: "Combo Pick", what: "a small slip", s: summarise(slips(combo)) },
   ];
+  const note = modelsNote(models);
   return (
     <section className="pk-main pf-models">
       <div className="pf-card-head pf-pad">
         <h2>The three models side by side</h2>
-        <span className="td-note">
-          Support and Combo win more often, but their low odds need even more wins to make money.
-        </span>
+        <span className="td-note">{note}</span>
       </div>
       <div className="pk-scroll pf-scroll">
         <table className="pk-table">
@@ -446,6 +492,184 @@ function SplitBar({ value, max }: { value: number; max: number }) {
 }
 
 /** Daily Pick profit by league, biggest earners first. */
+const AHEAD = [30, 100, 1000] as const;
+const chanceText = (share: number) => {
+  const v = share * 100;
+  return v >= 99.95 ? "100%" : v < 0.05 ? "0%" : `${v.toFixed(1)}%`;
+};
+const timesText = (n: number) => `${n >= 10 ? Math.round(n) : n.toFixed(1)}×`;
+
+/**
+ * The old Future page, slimmed into one card: the next 30, 100 or 1,000 Daily Picks at ₦100
+ * each, replayed 10,000 times from the settled picks. Likely profit and win rate with their
+ * spread, the chances to finish up and to stay above 50%, and how likely each losing run is.
+ * The CSV menu downloads any model's settled picks; the Daily file is the old page's, unchanged.
+ */
+function FutureCard({
+  daily,
+  support,
+  combo,
+}: {
+  daily: DailyRow[];
+  support: SlipRow[];
+  combo: SlipRow[];
+}) {
+  const [picks, setPicks] = useState<(typeof AHEAD)[number]>(1000);
+  const history = useMemo(() => daily.map((p) => ({ status: p.status, odds: p.odds })), [daily]);
+  // 10,000 replays of 1,000 picks take a moment, so they run just after the page shows, and a
+  // tab switch keeps the last numbers (dimmed) until the new ones are ready
+  const [f, setF] = useState<Future | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setF(simulateFuture(history, picks)), 30);
+    return () => window.clearTimeout(timer);
+  }, [history, picks]);
+  if (!f) return null;
+  const busy = f.picks !== picks;
+
+  // Settled picks as date,outcome,odds,stake. Slips keep no stake, so theirs is the ₦100 used here
+  const dailyRows = daily
+    .filter((p) => SETTLED.has(p.status))
+    .map((p) => `${p.pick_date},${p.status},${p.odds},${p.stake}`);
+  const slipRows = (rows: SlipRow[]) =>
+    rows
+      .filter((sl) => SETTLED.has(sl.status))
+      .map((sl) => `${sl.slate_date},${sl.status},${sl.total_odds},100`);
+  const supportRows = slipRows(support);
+  const comboRows = slipRows(combo);
+  function download(rows: string[], name: string) {
+    const blob = new Blob([`date,outcome,odds,stake\n${rows.join("\n")}`], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const n = picks.toLocaleString("en-NG");
+  return (
+    <section className="pk-detail pf-card pf-future">
+      <div className="pf-card-head">
+        <h2>
+          Next {n} Daily Picks, ₦100 each
+          <span
+            className="pf-info"
+            tabIndex={0}
+            aria-label="How it's worked out"
+            data-tip={`How it's worked out\nThe ${f.pool} settled Daily Picks replayed in random order, ${f.runs.toLocaleString("en-NG")} times over. A push gives the stake back and doesn't break a losing run.`}
+          >
+            <Info size={13} aria-hidden="true" />
+          </span>
+        </h2>
+        <div className="pf-future-tools">
+          <div className="pk-tabs tkp-proj-tabs" role="group" aria-label="How many picks">
+            {AHEAD.map((count) => (
+              <button
+                key={count}
+                type="button"
+                aria-pressed={picks === count}
+                className={picks === count ? "on" : undefined}
+                onClick={() => setPicks(count)}
+              >
+                {count.toLocaleString("en-NG")}
+              </button>
+            ))}
+          </div>
+          <ActionMenu
+            label="Download settled picks as CSV"
+            tip="Download settled picks"
+            className="pf-csv"
+            items={[
+              {
+                id: "daily",
+                text: "Daily Pick",
+                note: `${dailyRows.length} picks`,
+                onSelect: () => download(dailyRows, "prematchpredicts-historical-data.csv"),
+              },
+              {
+                id: "support",
+                text: "Support Pick",
+                note: `${supportRows.length} picks`,
+                onSelect: () => download(supportRows, "prematchpredicts-support-picks.csv"),
+              },
+              {
+                id: "combo",
+                text: "Combo Pick",
+                note: `${comboRows.length} slips`,
+                onSelect: () => download(comboRows, "prematchpredicts-combo-picks.csv"),
+              },
+            ]}
+          >
+            <Download size={14} aria-hidden="true" />
+            CSV
+          </ActionMenu>
+        </div>
+      </div>
+
+      <div key={f.picks} className={busy ? "pf-future-tiles busy" : "pf-future-tiles"}>
+        <div>
+          <span className="td-label">LIKELY PROFIT</span>
+          <b className={`td-num td-tone ${f.profit.likely >= 0 ? "good" : "bad"}`}>
+            {money(f.profit.likely)}
+          </b>
+          <small>
+            {money(f.profit.low)} to {money(f.profit.high)}
+          </small>
+        </div>
+        <div>
+          <span className="td-label">IN PROFIT</span>
+          <b className={`td-num td-tone ${f.upChance >= 0.5 ? "good" : "bad"}`}>
+            {chanceText(f.upChance)}
+          </b>
+          <small>chance to finish up</small>
+        </div>
+        <div>
+          <span className="td-label">LIKELY WIN RATE</span>
+          <b className="td-num">{f.winRate.likely.toFixed(1)}%</b>
+          <small>
+            {f.winRate.low.toFixed(1)}% to {f.winRate.high.toFixed(1)}%
+          </small>
+        </div>
+        <div>
+          <span className="td-label">WIN RATE ABOVE 50%</span>
+          <b className={`td-num td-tone ${f.above50 >= 0.5 ? "good" : "bad"}`}>
+            {chanceText(f.above50)}
+          </b>
+          <small>chance</small>
+        </div>
+      </div>
+
+      <div className="pf-streaks">
+        <div className="pf-streaks-head">
+          <span className="td-label">LOSING RUNS</span>
+          <small>
+            chance to see one in {f.picks.toLocaleString("en-NG")} picks, and how many times
+          </small>
+        </div>
+        <div key={f.picks} className={busy ? "pf-streak-grid busy" : "pf-streak-grid"}>
+          {f.streaks.map((s) => {
+            const tone = s.chance >= 0.5 ? "bad" : "mute";
+            return (
+              <div
+                key={s.n}
+                className="pf-streak"
+                data-tip={`${s.n}+ losses in a row\n${chanceText(s.chance)} chance in ${f.picks.toLocaleString("en-NG")} picks, about ${timesText(s.times)} on average`}
+              >
+                <span className="pf-streak-n">{s.n}+</span>
+                <span className="pf-streak-bar" aria-hidden="true">
+                  <i className={tone} style={{ height: `${Math.max(2, s.chance * 100)}%` }} />
+                </span>
+                <b className={`td-num td-tone ${tone}`}>{chanceText(s.chance)}</b>
+                <small className="td-num">{timesText(s.times)}</small>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Leagues({ daily }: { daily: DailyRow[] }) {
   const byLeague = new Map<string, DailyRow[]>();
   for (const p of daily) {
