@@ -5373,3 +5373,134 @@
     transition: none;
   }
 }
+
+/* Performance: patterns (the Daily Pick by weekday, and the rules being tested on new picks only) */
+.pt-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 18px 28px;
+  align-items: start;
+}
+.pt-days {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pt-day {
+  display: grid;
+  grid-template-columns: 92px 62px minmax(0, 1fr) 42px 70px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.pt-day-name {
+  font-weight: 600;
+}
+.pt-day-record {
+  white-space: nowrap;
+}
+.pt-day-pct {
+  text-align: right;
+  color: #a1aaa4;
+}
+.pt-day b {
+  text-align: right;
+  font-weight: 500;
+}
+.pt-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pt-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #172019;
+  border-radius: 3px;
+  background: #0a0e0c;
+}
+.pt-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.pt-rule-head b {
+  font-weight: 600;
+}
+.pt-state {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 2px;
+  background: #151b18;
+  color: #a1aaa4;
+  font-size: 11.5px;
+  line-height: 22px;
+}
+.pt-state.running {
+  background: rgba(159, 191, 255, 0.12);
+  color: #9fbfff;
+}
+.pt-state.passed {
+  background: rgba(0, 199, 52, 0.12);
+  color: #1bd44b;
+}
+.pt-state.failed {
+  background: rgba(255, 106, 85, 0.12);
+  color: #ff7c69;
+}
+.pt-pips {
+  display: flex;
+  gap: 6px;
+}
+.pt-pips span {
+  flex: 1;
+  height: 8px;
+  border-radius: 1px;
+  background: #1c2420;
+}
+.pt-pips .won {
+  background: #00c734;
+  box-shadow: 0 0 8px rgba(0, 199, 52, 0.4);
+  animation: pf-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: left;
+}
+.pt-pips .lost {
+  background: #ff6a55;
+  animation: pf-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: left;
+}
+.pt-rule p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d7ddd9;
+}
+.pt-rule small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7f8882;
+}
+@media (max-width: 1023px) {
+  .pt-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .pt-day {
+    grid-template-columns: 78px 54px minmax(0, 1fr) 62px;
+    gap: 8px;
+  }
+  .pt-day-pct {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-pips span {
+    animation: none;
+  }
+}

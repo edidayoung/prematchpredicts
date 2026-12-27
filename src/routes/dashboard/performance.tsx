@@ -11,6 +11,7 @@ import {
   type SlipRow,
 } from "@/lib/performance.functions";
 import { money } from "@/lib/pick-format";
+import { RULES, testRule, weekdayOf } from "@/lib/patterns";
 import { slipCsv } from "@/lib/slip-csv";
 import { simulateFuture, type Future } from "@/lib/tracker-sim";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
@@ -222,6 +223,7 @@ function PerformancePage() {
           <Confidence daily={daily} />
         </div>
       )}
+      {model === "daily" && <Patterns daily={daily} />}
     </div>
   );
 }
@@ -944,6 +946,131 @@ function Confidence({ daily }: { daily: DailyRow[] }) {
           the 85% cut-off should move up.
         </p>
       )}
+    </section>
+  );
+}
+
+const DAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
+/**
+ * The Daily Pick by day of the week, and the patterns being tested. A pattern only counts picks
+ * made after it was written down, so it can't pass on the results it was noticed in.
+ */
+function Patterns({ daily }: { daily: DailyRow[] }) {
+  const needs = summarise(daily).breakEven;
+  const days = DAY_NAMES.map((name, i) => ({
+    name,
+    s: summarise(daily.filter((p) => weekdayOf(p.pick_date) === i)),
+  }));
+  const today = todayWAT();
+  return (
+    <section className="pk-detail pf-card">
+      <div className="pf-card-head">
+        <h2>
+          Patterns
+          <span
+            className="pf-info"
+            tabIndex={0}
+            aria-label="How to read this"
+            data-tip={`How to read this\nWith 7 days to compare, one of them often looks special by luck. That's why a pattern is tested only on new picks.`}
+          >
+            <Info size={13} aria-hidden="true" />
+          </span>
+        </h2>
+        <span className="td-note">Daily Pick · by day of the week</span>
+      </div>
+      <div className="pt-body">
+        <div className="pt-days">
+          {days.map(({ name, s }) => (
+            <div key={name} className="pt-day">
+              <span className="pt-day-name">{name}</span>
+              <span className="td-num pt-day-record">
+                <span className="td-tone good">{s.won}</span>
+                <span className="td-dash"> – </span>
+                <span className="td-tone bad">{s.lost}</span>
+              </span>
+              <span className="pt-day-rate">
+                <RateBar rate={s.winRate} needs={needs} />
+              </span>
+              <span className="td-num pt-day-pct">
+                {s.won + s.lost ? `${s.winRate.toFixed(0)}%` : "–"}
+              </span>
+              <b className={`td-num td-tone ${s.profit >= 0 ? "good" : "bad"}`}>
+                {money(s.profit)}
+              </b>
+            </div>
+          ))}
+        </div>
+        <div className="pt-rules">
+          <span className="td-label">BEING TESTED</span>
+          {RULES.map((rule) => {
+            const t = testRule(rule, daily, today);
+            return (
+              <div key={rule.id} className="pt-rule">
+                <div className="pt-rule-head">
+                  <b>{rule.name}</b>
+                  <span className={`pt-state ${t.state}`}>
+                    {
+                      {
+                        waiting: "Not started",
+                        running: "Testing",
+                        passed: "Passed",
+                        failed: "Didn't pass",
+                      }[t.state]
+                    }
+                  </span>
+                </div>
+                <div className="pt-pips" aria-label={`${t.won} won, ${t.lost} lost since it began`}>
+                  {Array.from({ length: t.length }, (_, i) => {
+                    const r = t.results[i];
+                    return (
+                      <span
+                        key={i}
+                        className={r ? (r.won ? "won" : "lost") : undefined}
+                        data-tip={r ? `${dayOfDate(r.date)}\n${r.won ? "Won" : "Lost"}` : undefined}
+                      />
+                    );
+                  })}
+                </div>
+                <p>
+                  {t.state === "waiting" && `The first test is ${dayOfDate(t.next)}.`}
+                  {t.state === "running" &&
+                    (t.length === 5
+                      ? `${t.won} won so far. It passes if the first 5 all win. Next: ${dayOfDate(t.next)}.`
+                      : `${t.won} won, ${t.lost} lost. One loss is allowed: it passes at 9 of 10. Next: ${dayOfDate(t.next)}.`)}
+                  {t.state === "passed" &&
+                    (t.length === 5
+                      ? "The first 5 all won. Luck alone does that about 3% of the time."
+                      : "9 of the first 10 won. Luck alone does that about 1% of the time.")}
+                  {t.state === "failed" && "A second loss came before 9 wins, so it didn't pass."}
+                  {t.state !== "waiting" && (
+                    <>
+                      {" "}
+                      Since it began: {t.won}W – {t.lost}L,{" "}
+                      <span className={`td-num td-tone ${t.profit >= 0 ? "good" : "bad"}`}>
+                        {money(t.profit)}
+                      </span>{" "}
+                      at ₦100 each.
+                    </>
+                  )}
+                </p>
+                <small>
+                  Noticed at {t.before.won}W – {t.before.lost}L before {dayOfDate(rule.since)}.
+                  Those don't count here.
+                </small>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </section>
   );
 }

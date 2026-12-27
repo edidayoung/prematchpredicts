@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { everyRow } from "./every-row";
 import type { SportBest } from "./generation-runs.server";
 
 export type GenerationRun = {
@@ -41,30 +42,34 @@ export type PastRun = Omit<GenerationRun, "log"> & {
   pick: string | null;
 };
 
-/** The last 60 Generate runs, newest first, without their logs (those load one at a time). */
+/** Every Generate run, newest first, without their logs (those load one at a time). */
 export const getRecentRuns = createServerFn({ method: "GET" }).handler(
   async (): Promise<PastRun[]> => {
     const { verifyAdminStaff } = await import("./admin-staff.server");
     await verifyAdminStaff(getRequest().headers.get("authorization"));
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as unknown as SupabaseClient;
-    const { data, error } = await db
-      .from("generation_runs")
-      .select(
-        "id, run_date, started_at, finished_at, actor_email, outcome, message, credits_after, credits_used, best_by_sport, pick_id",
-      )
-      .order("started_at", { ascending: false })
-      .limit(60);
-    if (error) throw new Error(`Couldn't read the searches: ${error.message}`);
-    const runs = (data ?? []) as (Omit<GenerationRun, "log"> & { pick_id: string | null })[];
+    const runs = await everyRow<Omit<GenerationRun, "log"> & { pick_id: string | null }>(
+      (from, to) =>
+        db
+          .from("generation_runs")
+          .select(
+            "id, run_date, started_at, finished_at, actor_email, outcome, message, credits_after, credits_used, best_by_sport, pick_id",
+          )
+          .order("started_at", { ascending: false })
+          .range(from, to),
+    ).catch((error: { message?: string }) => {
+      throw new Error(`Couldn't read the searches: ${error?.message ?? "no answer"}`);
+    });
 
     const ids = [...new Set(runs.map((r) => r.pick_id).filter((id): id is string => !!id))];
     const picks = new Map<string, string>();
-    if (ids.length) {
+    // A hundred at a time, so the request never gets too long
+    for (let from = 0; from < ids.length; from += 100) {
       const { data: rows } = await db
         .from("daily_picks")
         .select("id, away_team, home_team, selection, line, odds")
-        .in("id", ids);
+        .in("id", ids.slice(from, from + 100));
       for (const p of rows ?? []) {
         picks.set(
           String(p.id),
