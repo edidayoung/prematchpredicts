@@ -5504,3 +5504,340 @@
     animation: none;
   }
 }
+
+/* Performance: 1st against 2nd. Two halves face each other across a seam; the leader's half is lit */
+.du-arena {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0 -20px;
+  border-top: 1px solid #172019;
+  border-bottom: 1px solid #172019;
+  background: #090d0b;
+}
+.du-side {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 44px 24px 24px;
+}
+.du-side.two {
+  padding: 26px 24px 24px 44px;
+  border-left: 1px solid #1f2a24;
+  align-items: flex-end;
+  text-align: right;
+}
+.du-side::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(70% 90% at 100% 0%, rgba(0, 199, 52, 0.17), transparent 70%);
+  transition: opacity 0.6s;
+}
+.du-side.two::after {
+  background: radial-gradient(70% 90% at 0% 0%, rgba(0, 199, 52, 0.17), transparent 70%);
+}
+.du-side.ahead::after {
+  opacity: 1;
+}
+.du-side > * {
+  position: relative;
+  z-index: 1;
+}
+.du-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a1aaa4;
+}
+.du-score {
+  margin: 6px 0 2px;
+  font-family: var(--font-mono);
+  font-size: 76px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: #7f8882;
+  animation: pk-reveal 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.du-side.ahead .du-score {
+  color: #eef2ef;
+}
+.du-sum {
+  font-size: 13px;
+  color: #a1aaa4;
+}
+.du-game {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #172019;
+  animation: pk-cal-in 0.3s ease both;
+}
+.du-side.two .du-game {
+  align-items: flex-end;
+}
+.du-game strong {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.du-game .du-league {
+  font-size: 12.5px;
+  color: #7f8882;
+}
+.du-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+.du-side.two .du-pick {
+  justify-content: flex-end;
+}
+.du-pick b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.du-settle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.du-side.two .du-settle {
+  justify-content: flex-end;
+}
+.du-settle .td-total {
+  width: 96px;
+  border-radius: 3px;
+}
+.du-side .td-link {
+  align-self: inherit;
+  margin-top: 6px;
+}
+.du-day {
+  position: absolute;
+  z-index: 2;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 12px;
+  border: 1px solid #242d28;
+  border-radius: 3px;
+  background: #0c100e;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #7f8882;
+  white-space: nowrap;
+}
+.du-day b {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: #eef2ef;
+}
+/* The rope: it moves toward whoever leads, and either end is a lead luck rarely gives */
+.du-rope {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.du-rope-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 1px;
+  background:
+    repeating-linear-gradient(90deg, #1c2721 0 1px, transparent 1px calc(100% / 28)), #131916;
+}
+.du-rope-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #00c734;
+  box-shadow: 0 0 12px rgba(0, 199, 52, 0.55);
+  transition:
+    left 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.du-rope-bar b {
+  position: absolute;
+  top: -6px;
+  width: 3px;
+  height: 18px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  background: #eef2ef;
+  transition: left 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.du-rope p {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #a1aaa4;
+}
+.du-rope p b {
+  font-weight: 600;
+  color: #eef2ef;
+}
+.du-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #7f8882;
+}
+/* Every day as one column: the 1st game's result over the 2nd's, in four stretches of 25 */
+.du-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding-left: 34px;
+}
+.du-bank {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(25, minmax(0, 1fr));
+  gap: 3px;
+}
+.du-bank small {
+  grid-column: 1 / -1;
+  padding-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #59635d;
+}
+.du-lanes {
+  position: absolute;
+  left: -34px;
+  top: 0;
+  height: 50px;
+  display: none;
+  flex-direction: column;
+  justify-content: space-around;
+  font-size: 11.5px;
+  color: #7f8882;
+}
+.du-bank:first-child .du-lanes {
+  display: flex;
+}
+.du-col {
+  height: 50px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 3px;
+}
+.du-col i {
+  border-radius: 1px;
+  background: #141a17;
+}
+.du-col i.good {
+  background: #00c734;
+  box-shadow: 0 0 6px rgba(0, 199, 52, 0.4);
+}
+.du-col i.bad {
+  background: #ff6a55;
+}
+.du-col i.mute {
+  background: #6b746e;
+}
+.du-col i.wait {
+  background: none;
+  box-shadow: inset 0 0 0 1px #4b544e;
+}
+.du-col i.need {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px #eab545;
+}
+button.du-col {
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+button.du-col:hover {
+  transform: translateY(-2px);
+}
+button.du-col[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  height: 2px;
+  background: #eef2ef;
+}
+button.du-col:focus-visible {
+  outline: 2px solid #00c734;
+  outline-offset: 2px;
+}
+@media (max-width: 1180px) {
+  .du-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .du-bank:nth-child(3) .du-lanes {
+    display: flex;
+  }
+}
+@media (max-width: 760px) {
+  .du-side {
+    padding: 58px 14px 18px;
+  }
+  .du-side.two {
+    padding: 58px 14px 18px;
+  }
+  .du-day {
+    top: 12px;
+    flex-direction: row;
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  .du-score {
+    font-size: 54px;
+  }
+  .du-game {
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+  .du-game strong {
+    font-size: 14.5px;
+  }
+  .du-track {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .du-bank .du-lanes {
+    display: flex;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .du-score,
+  .du-game {
+    animation: none;
+  }
+  .du-side::after,
+  .du-rope-bar i,
+  .du-rope-bar b,
+  button.du-col {
+    transition: none;
+  }
+}
+.du-change {
+  white-space: nowrap;
+}

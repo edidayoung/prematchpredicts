@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, Info, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionMenu } from "@/components/site/action-menu";
+import { FirstVsSecond } from "@/components/site/first-vs-second";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import {
@@ -69,6 +70,7 @@ function summarise(rows: { status: string; odds: number; profit: number | null }
 
 function PerformancePage() {
   const { daily, support, combo } = Route.useLoaderData();
+  const { me } = Route.useRouteContext();
 
   // Which model the cards, the chart and the Monte Carlo show, kept for the next visit
   const [model, setModel] = useState<Model>(() => {
@@ -224,6 +226,7 @@ function PerformancePage() {
         </div>
       )}
       {model === "daily" && <Patterns daily={daily} />}
+      {model === "daily" && <FirstVsSecond daily={daily} canSettle={me.role === "super_admin"} />}
     </div>
   );
 }

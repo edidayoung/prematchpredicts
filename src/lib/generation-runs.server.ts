@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSuperAdmin } from "./admin-staff.server";
 import { creditsLeft, generateTodayPickNow, type GenerateResult } from "./generate-pick.server";
+import { syncSecondPicks } from "./second-picks.server";
 
 /** One sport in a search: how many leagues and games it had, and its best confidence. */
 export type SportBest = {
@@ -102,5 +103,9 @@ export async function generateAndRecord(day: string): Promise<GenerateResult> {
   } catch (error) {
     console.error("[GENERATION_RUNS] Run not recorded:", error);
   }
+  // Then the game ranked 2nd, for its own test on Performance; it can't affect the pick either
+  await syncSecondPicks(supabaseAdmin as unknown as SupabaseClient).catch((error) =>
+    console.error("[SECOND_PICKS] Not brought up to date:", error),
+  );
   return result;
 }
