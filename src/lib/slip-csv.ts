@@ -12,7 +12,7 @@ function cell(value: string | number): string {
 /**
  * Settled slips, one row each: the same first four columns as the Daily file, then the slip's
  * games. A Combo's games share their cells in kick-off order, so the first match goes with the
- * first market, pick, odds and result. Slips keep no stake, so it's the ₦100 used everywhere.
+ * first market, pick, odds, result and confidence. Slips keep no stake, so it's the ₦100 used everywhere.
  */
 export function slipCsv(slips: SlipRow[], games: SlipGame[]): string {
   const bySlip = new Map<string, SlipGame[]>();
@@ -35,11 +35,13 @@ export function slipCsv(slips: SlipRow[], games: SlipGame[]): string {
       joined((g) => g.selection),
       joined((g) => g.odds),
       joined((g) => (g.status === "void" ? "push" : g.status)),
+      joined((g) => g.confidence ?? ""),
     ]
       .map(cell)
       .join(",");
   });
-  return ["date,outcome,odds,stake,match,league,market,pick,pick_odds,pick_result", ...rows].join(
-    "\n",
-  );
+  return [
+    "date,outcome,odds,stake,match,league,market,pick,pick_odds,pick_result,confidence",
+    ...rows,
+  ].join("\n");
 }

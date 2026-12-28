@@ -37,6 +37,8 @@ export type SlipGame = {
   selection: string;
   odds: number;
   status: string;
+  /** The model's confidence in this game, 0–100. */
+  confidence: number | null;
 };
 
 /** Everything the Performance page needs: every Daily Pick, Support slip and Combo slip. */
@@ -102,11 +104,19 @@ export const getSlipGames = createServerFn({ method: "GET" })
     for (let from = 0; ; from += PAGE) {
       const { data: rows, error } = await db
         .from(data.model === "combo" ? "combo_picks" : "support_picks")
-        .select("slate_id, home_team, away_team, league, kickoff, market, selection, odds, status")
+        .select(
+          "slate_id, home_team, away_team, league, kickoff, market, selection, odds, status, confidence",
+        )
         .order("id")
         .range(from, from + PAGE - 1);
       if (error) throw new Error(`Couldn't read the games: ${error.message}`);
-      games.push(...(rows as SlipGame[]).map((g) => ({ ...g, odds: Number(g.odds) })));
+      games.push(
+        ...(rows as SlipGame[]).map((g) => ({
+          ...g,
+          odds: Number(g.odds),
+          confidence: g.confidence == null ? null : Number(g.confidence),
+        })),
+      );
       if (rows.length < PAGE) return games;
     }
   });

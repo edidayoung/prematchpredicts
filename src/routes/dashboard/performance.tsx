@@ -268,7 +268,16 @@ function SupportCandidates() {
     };
   }, []);
   const rate = (won: number, lost: number) => (won + lost ? (won / (won + lost)) * 100 : 0);
-  const row = (key: string, name: string, tip: string, won: number, lost: number, avgOdds: number, profit: number, faded = false) => (
+  const row = (
+    key: string,
+    name: string,
+    tip: string,
+    won: number,
+    lost: number,
+    avgOdds: number,
+    profit: number,
+    faded = false,
+  ) => (
     <div key={key} className="pt-day" style={faded ? { opacity: 0.55 } : undefined}>
       <span className="pt-day-name" tabIndex={0} data-tip={tip}>
         {name}
@@ -281,7 +290,9 @@ function SupportCandidates() {
       <span className="pt-day-rate">
         <RateBar rate={rate(won, lost)} needs={avgOdds ? 100 / avgOdds : 100} />
       </span>
-      <span className="td-num pt-day-pct">{won + lost ? `${rate(won, lost).toFixed(0)}%` : "–"}</span>
+      <span className="td-num pt-day-pct">
+        {won + lost ? `${rate(won, lost).toFixed(0)}%` : "–"}
+      </span>
       <b className={`td-num td-tone ${profit >= 0 ? "good" : "bad"}`}>{money(profit)}</b>
     </div>
   );
@@ -299,7 +310,9 @@ function SupportCandidates() {
             <Info size={13} aria-hidden="true" />
           </span>
         </h2>
-        <span className="td-note">Being tested{stats?.since ? ` · since ${dayOfDate(stats.since)}` : ""}</span>
+        <span className="td-note">
+          Being tested{stats?.since ? ` · since ${dayOfDate(stats.since)}` : ""}
+        </span>
       </div>
       {failed && <p className="td-note">Couldn't load the candidates. Refresh to try again.</p>}
       {!stats && !failed && (
@@ -309,27 +322,46 @@ function SupportCandidates() {
       )}
       {stats && stats.saved === 0 && (
         <p className="td-note">
-          Nothing saved yet. Candidates are saved each time Generate makes a new Support Pick, and settled the next day.
+          Nothing saved yet. Candidates are saved each time Generate makes a new Support Pick, and
+          settled the next day.
         </p>
       )}
       {stats && stats.saved > 0 && (
         <>
           <p className="td-note">
-            {stats.settledDays} of {stats.days} {stats.days === 1 ? "day" : "days"} settled · {stats.saved.toLocaleString("en-NG")} candidates saved ·{" "}
+            {stats.settledDays} of {stats.days} {stats.days === 1 ? "day" : "days"} settled ·{" "}
+            {stats.saved.toLocaleString("en-NG")} candidates saved ·{" "}
             {stats.waiting.toLocaleString("en-NG")} waiting for results
           </p>
           <div className="pt-body">
             <div className="pt-days">
               <span className="td-label">CHOOSING RULES COMPARED</span>
               {stats.rules.map((r) =>
-                row(r.id, r.name, `${r.name}\n${r.note}${r.fallbacks ? `\nUsed today's rule on ${r.fallbacks} ${r.fallbacks === 1 ? "day" : "days"} with no Under` : ""}${r.waiting ? `\n${r.waiting} waiting for results` : ""}`, r.won, r.lost, r.avgOdds, r.profit),
+                row(
+                  r.id,
+                  r.name,
+                  `${r.name}\n${r.note}${r.fallbacks ? `\nUsed today's rule on ${r.fallbacks} ${r.fallbacks === 1 ? "day" : "days"} with no Under` : ""}${r.waiting ? `\n${r.waiting} waiting for results` : ""}`,
+                  r.won,
+                  r.lost,
+                  r.avgOdds,
+                  r.profit,
+                ),
               )}
             </div>
             <div className="pt-days">
               <span className="td-label">BY BET TYPE · EVERY CANDIDATE</span>
               {stats.markets.length === 0 && <p className="td-note">No results yet.</p>}
               {stats.markets.map((m) =>
-                row(m.market, BET_NAMES[m.market] ?? m.market, `${m.market}${m.blocked ? "\nBlocked: never the real pick, still graded here" : ""}\nAverage price ${m.avgOdds ? m.avgOdds.toFixed(2) : "–"}${m.voided ? ` · ${m.voided} void` : ""}`, m.won, m.lost, m.avgOdds, m.profit, m.blocked),
+                row(
+                  m.market,
+                  BET_NAMES[m.market] ?? m.market,
+                  `${m.market}${m.blocked ? "\nBlocked: never the real pick, still graded here" : ""}\nAverage price ${m.avgOdds ? m.avgOdds.toFixed(2) : "–"}${m.voided ? ` · ${m.voided} void` : ""}`,
+                  m.won,
+                  m.lost,
+                  m.avgOdds,
+                  m.profit,
+                  m.blocked,
+                ),
               )}
             </div>
           </div>
@@ -780,10 +812,10 @@ function FutureCard({
   const moneyTone = (v: number) => (v >= 0 ? "good" : "bad");
   const rateTone = (v: number) => (v >= needs ? "good" : "bad");
 
-  // The Daily file is the old page's, unchanged. Slips add their games, read when you download
+  // The Daily file is the old page's, with confidence added. Slips add their games, read when you download
   const dailyRows = daily
     .filter((p) => SETTLED.has(p.status))
-    .map((p) => `${p.pick_date},${p.status},${p.odds},${p.stake}`);
+    .map((p) => `${p.pick_date},${p.status},${p.odds},${p.stake},${p.confidence ?? ""}`);
   const supportSlips = support.filter((sl) => SETTLED.has(sl.status));
   const comboSlips = combo.filter((sl) => SETTLED.has(sl.status));
   async function downloadSlips(kind: "support" | "combo", slips: SlipRow[]) {
@@ -850,7 +882,7 @@ function FutureCard({
                 note: `${dailyRows.length} picks`,
                 onSelect: () =>
                   download(
-                    `date,outcome,odds,stake\n${dailyRows.join("\n")}`,
+                    `date,outcome,odds,stake,confidence\n${dailyRows.join("\n")}`,
                     "prematchpredicts-historical-data.csv",
                   ),
               },
