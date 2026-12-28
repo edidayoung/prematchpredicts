@@ -488,9 +488,7 @@ function Today({
                     onClick={() => act({ kind: "settled_shot", bet })}
                   >
                     <Upload size={14} aria-hidden="true" />
-                    {new Date(bet.commence_time).getTime() > Date.now()
-                      ? "Upload · after tip-off"
-                      : "Upload"}
+                    Upload
                   </button>
                 ) : (
                   !act && <span className="td-num tf-dim">Not in yet</span>

@@ -7197,6 +7197,7 @@ button.du-col:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  container-type: inline-size;
 }
 .tf-today-head {
   display: flex;
@@ -7204,21 +7205,21 @@ button.du-col:focus-visible {
   align-items: baseline;
   gap: 6px 12px;
 }
+/* Four steps in one row; two by two when the box is narrow, one column on small phones */
 .tf-steps {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow: hidden;
   border: 1px solid #1f2723;
   border-radius: 3px;
 }
 /* Lines between steps; the ones on the outer edge are clipped when the steps wrap */
 .tf-steps > li {
-  flex: 1 1 230px;
   min-width: 0;
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -7229,6 +7230,16 @@ button.du-col:focus-visible {
   flex-direction: row;
   align-items: flex-start;
   gap: 12px;
+}
+@container (max-width: 700px) {
+  .tf-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 380px) {
+  .tf-steps {
+    grid-template-columns: 1fr;
+  }
 }
 .tf-step-shot > div {
   display: flex;
