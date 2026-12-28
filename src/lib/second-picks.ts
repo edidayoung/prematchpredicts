@@ -13,6 +13,8 @@ export type SecondPick = {
   line: number;
   odds: number;
   confidence: number;
+  /** Kick-off, when it's known */
+  commence_time: string | null;
   status: SecondStatus;
   final_total: number | null;
 };

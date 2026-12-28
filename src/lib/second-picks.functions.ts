@@ -5,7 +5,7 @@ import { everyRow } from "./every-row";
 import { resultFor, type SecondPick } from "./second-picks";
 
 const COLUMNS =
-  "pick_date, sport_title, away_team, home_team, selection, line, odds, confidence, status, final_total";
+  "pick_date, sport_title, away_team, home_team, selection, line, odds, confidence, commence_time, status, final_total";
 
 /** Every 2nd game followed so far, oldest first. Any staff member can read it. */
 export const getSecondPicks = createServerFn({ method: "GET" }).handler(

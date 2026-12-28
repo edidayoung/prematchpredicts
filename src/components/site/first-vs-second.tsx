@@ -14,7 +14,7 @@ import {
   type Tally,
 } from "@/lib/second-picks";
 import { getSecondPicks, settleSecondPick } from "@/lib/second-picks.functions";
-import { dayOfDate, todayWAT } from "@/lib/wat-time";
+import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
 
 const RESULT: Record<SecondStatus, { label: string; tone: string }> = {
   pending: { label: "Waiting", tone: "mute" },
@@ -156,7 +156,7 @@ function Game({
   status,
   children,
 }: {
-  game: RankedGame;
+  game: RankedGame & { commence_time: string | null };
   status: SecondStatus;
   children?: ReactNode;
 }) {
@@ -166,6 +166,11 @@ function Game({
       <strong>
         {game.away_team} @ {game.home_team}
       </strong>
+      {game.commence_time && (
+        <span className="du-when td-num">
+          {clockWAT(game.commence_time)} WAT · {dayWAT(game.commence_time)}
+        </span>
+      )}
       <span className="du-pick">
         <span>
           {game.selection} {game.line}

@@ -39,5 +39,5 @@ export const RESULT: Record<string, { label: string; tone: string }> = {
   push: { label: "Push", tone: "mute" },
   // Stake returned: shown as Push, whether it was saved as "push" or "void"
   void: { label: "Push", tone: "mute" },
-  pending: { label: "Waiting to settle", tone: "warn" },
+  pending: { label: "Waiting", tone: "warn" },
 };

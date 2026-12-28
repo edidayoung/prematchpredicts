@@ -15,6 +15,7 @@ export type DailyRow = {
   away_team: string;
   selection: string;
   line: number;
+  commence_time: string;
 };
 
 export type SlipRow = {
@@ -49,7 +50,7 @@ export const getPerformance = createServerFn({ method: "GET" }).handler(async ()
     db
       .from("daily_picks")
       .select(
-        "id, pick_date, status, odds, profit, stake, confidence, sport_title, home_team, away_team, selection, line",
+        "id, pick_date, status, odds, profit, stake, confidence, sport_title, home_team, away_team, selection, line, commence_time",
       )
       .order("pick_date", { ascending: true }),
     db

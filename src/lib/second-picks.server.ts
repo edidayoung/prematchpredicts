@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SECOND_SINCE, secondOf } from "./second-picks";
 
+const ODDS = "https://api.the-odds-api.com/v4/sports";
+const PATIENCE = 6000;
+
 const LOOK_BACK = 14 * 86_400_000;
 
 /**
@@ -9,6 +12,11 @@ const LOOK_BACK = 14 * 86_400_000;
  * still has no result.
  */
 export async function syncSecondPicks(db: SupabaseClient): Promise<void> {
+  await saveNewGames(db);
+  await saveKickoffs(db);
+}
+
+async function saveNewGames(db: SupabaseClient): Promise<void> {
   const recent = new Date(Date.now() - LOOK_BACK).toISOString().slice(0, 10);
   const from = recent > SECOND_SINCE ? recent : SECOND_SINCE;
   const [runs, saved] = await Promise.all([
@@ -46,11 +54,64 @@ export async function syncSecondPicks(db: SupabaseClient): Promise<void> {
     if (game) {
       const { error: saveError } = await db
         .from("second_picks")
-        .upsert({ pick_date: day, run_id: id, ...game }, { onConflict: "pick_date" });
+        .upsert(
+          { pick_date: day, run_id: id, ...game, commence_time: null },
+          { onConflict: "pick_date" },
+        );
       if (saveError) throw new Error(saveError.message);
     } else if (have.has(day)) {
       // The newer search ranked only one game, so that day has no 2nd game any more
       await db.from("second_picks").delete().eq("pick_date", day).eq("status", "pending");
     }
+  }
+}
+
+/**
+ * Kick-off times for games still to be played that don't have one. A search's log doesn't say when
+ * a game starts, but the Odds API lists its games for free: neither call here spends a credit.
+ */
+async function saveKickoffs(db: SupabaseClient): Promise<void> {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const { data: rows, error } = await db
+    .from("second_picks")
+    .select("pick_date, sport_title, away_team, home_team")
+    .eq("status", "pending")
+    .is("commence_time", null)
+    .gte("pick_date", yesterday);
+  if (error) throw new Error(error.message);
+  if (!rows?.length) return;
+
+  const sports = await oddsApi<{ key: string; title: string }[]>("");
+  for (const row of rows) {
+    const key = sports?.find((s) => s.title === row.sport_title)?.key;
+    const games = key
+      ? await oddsApi<{ away_team: string; home_team: string; commence_time: string }[]>(
+          `/${key}/events`,
+        )
+      : null;
+    // The same two teams can meet again soon, so it's the earliest game listed
+    const game = games
+      ?.filter((g) => g.away_team === row.away_team && g.home_team === row.home_team)
+      .sort((a, b) => a.commence_time.localeCompare(b.commence_time))[0];
+    if (!game) continue;
+    const { error: saveError } = await db
+      .from("second_picks")
+      .update({ commence_time: game.commence_time })
+      .eq("pick_date", row.pick_date);
+    if (saveError) throw new Error(saveError.message);
+  }
+}
+
+/** A free Odds API list, or null when it can't be read. */
+async function oddsApi<T>(path: string): Promise<T | null> {
+  const key = process.env["ODDS_API_KEY"];
+  if (!key) return null;
+  try {
+    const answer = await fetch(`${ODDS}${path}?apiKey=${encodeURIComponent(key)}`, {
+      signal: AbortSignal.timeout(PATIENCE),
+    });
+    return answer.ok ? ((await answer.json()) as T) : null;
+  } catch {
+    return null;
   }
 }
