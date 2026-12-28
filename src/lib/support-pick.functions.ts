@@ -225,6 +225,10 @@ async function todaysSupportPick() {
 
     await saveSupportPickCandidates(date, newSlate.id, everyCandidate, combo[0]);
 
+    // Then settle earlier days' saved candidates (one API call a day, never the real pick). Never throws.
+    const { settleEarlierSupportCandidates } = await import("./support-candidates-settle.server");
+    await settleEarlierSupportCandidates(apiKey, date);
+
     const { data: picks } = await supabaseAdmin
       .from("support_picks")
       .select("*")
