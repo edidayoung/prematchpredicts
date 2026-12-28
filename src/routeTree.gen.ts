@@ -21,6 +21,7 @@ import { Route as DashboardPicksRouteImport } from './routes/dashboard/picks'
 import { Route as DashboardSystemRouteImport } from './routes/dashboard/system'
 import { Route as DashboardTrackersRouteImport } from './routes/dashboard/trackers'
 import { Route as DashboardEdidangleTrackerIdRouteImport } from './routes/dashboard/edidangle_.$trackerId'
+import { Route as DashboardEdidangleTeamFundRouteImport } from './routes/dashboard/edidangle_.team-fund'
 import { Route as DashboardTrackersTrackerIdRouteImport } from './routes/dashboard/trackers_.$trackerId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -84,6 +85,12 @@ const DashboardEdidangleTrackerIdRoute =
     path: '/edidangle/$trackerId',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardEdidangleTeamFundRoute =
+  DashboardEdidangleTeamFundRouteImport.update({
+    id: '/edidangle_/team-fund',
+    path: '/edidangle/team-fund',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardTrackersTrackerIdRoute =
   DashboardTrackersTrackerIdRouteImport.update({
     id: '/trackers_/$trackerId',
@@ -104,6 +111,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
+  '/dashboard/edidangle/team-fund': typeof DashboardEdidangleTeamFundRoute
   '/dashboard/trackers/$trackerId': typeof DashboardTrackersTrackerIdRoute
 }
 export interface FileRoutesByTo {
@@ -118,6 +126,7 @@ export interface FileRoutesByTo {
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/edidangle/$trackerId': typeof DashboardEdidangleTrackerIdRoute
+  '/dashboard/edidangle/team-fund': typeof DashboardEdidangleTeamFundRoute
   '/dashboard/trackers/$trackerId': typeof DashboardTrackersTrackerIdRoute
 }
 export interface FileRoutesById {
@@ -134,6 +143,7 @@ export interface FileRoutesById {
   '/dashboard/trackers': typeof DashboardTrackersRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/edidangle_/$trackerId': typeof DashboardEdidangleTrackerIdRoute
+  '/dashboard/edidangle_/team-fund': typeof DashboardEdidangleTeamFundRoute
   '/dashboard/trackers_/$trackerId': typeof DashboardTrackersTrackerIdRoute
 }
 export interface FileRouteTypes {
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/dashboard/trackers'
     | '/dashboard/'
     | '/dashboard/edidangle/$trackerId'
+    | '/dashboard/edidangle/team-fund'
     | '/dashboard/trackers/$trackerId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/dashboard/trackers'
     | '/dashboard'
     | '/dashboard/edidangle/$trackerId'
+    | '/dashboard/edidangle/team-fund'
     | '/dashboard/trackers/$trackerId'
   id:
     | '__root__'
@@ -180,6 +192,7 @@ export interface FileRouteTypes {
     | '/dashboard/trackers'
     | '/dashboard/'
     | '/dashboard/edidangle_/$trackerId'
+    | '/dashboard/edidangle_/team-fund'
     | '/dashboard/trackers_/$trackerId'
   fileRoutesById: FileRoutesById
 }
@@ -277,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardEdidangleTrackerIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/edidangle_/team-fund': {
+      id: '/dashboard/edidangle_/team-fund'
+      path: '/edidangle/team-fund'
+      fullPath: '/dashboard/edidangle/team-fund'
+      preLoaderRoute: typeof DashboardEdidangleTeamFundRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/trackers_/$trackerId': {
       id: '/dashboard/trackers_/$trackerId'
       path: '/trackers/$trackerId'
@@ -295,6 +315,7 @@ interface DashboardRouteChildren {
   DashboardTrackersRoute: typeof DashboardTrackersRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardEdidangleTrackerIdRoute: typeof DashboardEdidangleTrackerIdRoute
+  DashboardEdidangleTeamFundRoute: typeof DashboardEdidangleTeamFundRoute
   DashboardTrackersTrackerIdRoute: typeof DashboardTrackersTrackerIdRoute
 }
 
@@ -306,6 +327,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTrackersRoute: DashboardTrackersRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardEdidangleTrackerIdRoute: DashboardEdidangleTrackerIdRoute,
+  DashboardEdidangleTeamFundRoute: DashboardEdidangleTeamFundRoute,
   DashboardTrackersTrackerIdRoute: DashboardTrackersTrackerIdRoute,
 }
 
