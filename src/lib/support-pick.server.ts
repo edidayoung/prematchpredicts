@@ -20,7 +20,7 @@ const DEFAULT_MIN_BOOKMAKERS = 5;
 // Bet types the Support Pick never chooses. Match Winner picks won 11 of 24 when they needed about
 // 68%, and the half-winner bets are the same kind of risk. They are still fetched (so they can be
 // saved and studied later); they just can't be the pick.
-const BLOCKED_MARKETS = new Set(["Match Winner", "First Half Winner", "Second Half Winner", "To Win Either Half"]);
+export const BLOCKED_MARKETS = new Set(["Match Winner", "First Half Winner", "Second Half Winner", "To Win Either Half"]);
 
 // Top leagues to prioritize
 const TOP_LEAGUES = [

@@ -7,7 +7,59 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { everyRow } from "./every-row";
-import { fetchTodaysSupportPickOdds, buildTwoOddsCombo } from "./support-pick.server";
+import { fetchTodaysSupportPickOdds, buildTwoOddsCombo, BLOCKED_MARKETS, type SupportPickCandidate } from "./support-pick.server";
+
+/**
+ * Save every candidate the model looked at today, the blocked winner-type bets included, and mark
+ * the one it chose, so other ways of choosing can be compared on real results later.
+ * Never throws: a failed save must not stop the day's pick.
+ */
+async function saveSupportPickCandidates(
+  date: string,
+  slateId: string | null,
+  candidates: SupportPickCandidate[],
+  chosen: SupportPickCandidate | undefined,
+) {
+  try {
+    const seen = new Set<string>();
+    const rows = [];
+    for (const c of candidates) {
+      const key = `${c.fixtureId}|${c.market}|${c.selection}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({
+        slate_date: date,
+        slate_id: slateId,
+        fixture_id: c.fixtureId,
+        home_team: c.home,
+        away_team: c.away,
+        league: c.league,
+        league_id: c.leagueId,
+        kickoff: c.kickoff,
+        market: c.market,
+        selection: c.selection,
+        odds: Math.round(c.odds * 100) / 100,
+        bookmaker: c.bookmaker,
+        bookmaker_count: c.bookmakerCount,
+        confidence: c.confidence,
+        implied_probability: Number.isFinite(c.impliedProbability) ? Math.round(c.impliedProbability * 100) / 100 : null,
+        edge: Number.isFinite(c.edge) ? Math.round(c.edge * 100) / 100 : null,
+        blocked: BLOCKED_MARKETS.has(c.market),
+        chosen: !!chosen && chosen.fixtureId === c.fixtureId && chosen.market === c.market && chosen.selection === c.selection,
+      });
+    }
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await supabaseAdmin
+        .from("support_pick_candidates")
+        .upsert(rows.slice(i, i + 500), { onConflict: "slate_date,fixture_id,market,selection" });
+      if (error) throw error;
+    }
+    console.log(`[GET_SUPPORT_PICK] 📝 Saved ${rows.length} candidates (${rows.filter((r) => r.blocked).length} winner-type bets marked as blocked)`);
+  } catch (err) {
+    console.error("[GET_SUPPORT_PICK] ⚠️ Could not save the candidates (the pick itself is fine):", err);
+  }
+}
+
 
 function todayWAT(): string {
   // West Africa Time (Lagos, UTC+1) calendar date, YYYY-MM-DD
@@ -170,6 +222,8 @@ async function todaysSupportPick() {
         })),
       );
     }
+
+    await saveSupportPickCandidates(date, newSlate.id, everyCandidate, combo[0]);
 
     const { data: picks } = await supabaseAdmin
       .from("support_picks")

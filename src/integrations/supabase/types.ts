@@ -63,6 +63,101 @@ export type Database = {
         }
         Relationships: []
       }
+      support_pick_candidates: {
+        Row: {
+          id: string
+          slate_date: string
+          slate_id: string | null
+          fixture_id: number
+          home_team: string
+          away_team: string
+          league: string | null
+          league_id: number | null
+          kickoff: string | null
+          market: string
+          selection: string
+          odds: number
+          bookmaker: string | null
+          bookmaker_count: number | null
+          confidence: number | null
+          implied_probability: number | null
+          edge: number | null
+          blocked: boolean
+          chosen: boolean
+          status: string
+          home_goals: number | null
+          away_goals: number | null
+          ht_home_goals: number | null
+          ht_away_goals: number | null
+          settled_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          slate_date: string
+          slate_id?: string | null
+          fixture_id: number
+          home_team: string
+          away_team: string
+          league?: string | null
+          league_id?: number | null
+          kickoff?: string | null
+          market: string
+          selection: string
+          odds: number
+          bookmaker?: string | null
+          bookmaker_count?: number | null
+          confidence?: number | null
+          implied_probability?: number | null
+          edge?: number | null
+          blocked?: boolean
+          chosen?: boolean
+          status?: string
+          home_goals?: number | null
+          away_goals?: number | null
+          ht_home_goals?: number | null
+          ht_away_goals?: number | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          slate_date?: string
+          slate_id?: string | null
+          fixture_id?: number
+          home_team?: string
+          away_team?: string
+          league?: string | null
+          league_id?: number | null
+          kickoff?: string | null
+          market?: string
+          selection?: string
+          odds?: number
+          bookmaker?: string | null
+          bookmaker_count?: number | null
+          confidence?: number | null
+          implied_probability?: number | null
+          edge?: number | null
+          blocked?: boolean
+          chosen?: boolean
+          status?: string
+          home_goals?: number | null
+          away_goals?: number | null
+          ht_home_goals?: number | null
+          ht_away_goals?: number | null
+          settled_at?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_pick_candidates_slate_id_fkey"
+            columns: ["slate_id"]
+            isOneToOne: false
+            referencedRelation: "support_pick_slates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_picks: {
         Row: {
           id: string
