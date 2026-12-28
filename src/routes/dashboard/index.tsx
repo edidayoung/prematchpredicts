@@ -1,33 +1,28 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Loader2, Play, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getActiveSessions } from "@/lib/session-tracker";
 import {
-  generateComboPick,
   getComboPickHistory,
   getPendingComboPickSlates,
   getTodayComboPick,
 } from "@/lib/combo-pick.functions";
 import { getLatestRun, type GenerationRun } from "@/lib/generation-runs.functions";
 import { returnsOn, type RestDay } from "@/lib/rest-days";
-import { searchSlipAgain } from "@/lib/slip-retry.functions";
 import { getConnections, type Connection } from "@/lib/connections.functions";
 import { getRestDays } from "@/lib/rest-days.functions";
-import { generateTodayPick, getBoard, type Pick } from "@/lib/picks.functions";
-import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
+import { getBoard, type Pick } from "@/lib/picks.functions";
+import { matchName, money, type Slate, type SlateDay } from "@/lib/pick-format";
+import { DailyCard, SlipCard, type Credits } from "@/components/site/today-cards";
 import { DailySettle, KIND_NAME, SlateSettle } from "@/components/site/settle-controls";
 import { staffFetch } from "@/lib/staff-fetch";
 import {
-  generateSupportPick,
   getPendingSupportPickSlates,
   getSupportPickHistory,
   getTodaySupportPick,
 } from "@/lib/support-pick.functions";
-import { clockWAT, countdown, dayOfDate, dayWAT, todayWAT, yesterdayWAT } from "@/lib/wat-time";
-
-type Credits = { remaining: number | null; used: number | null };
-type Outcome = { ok: boolean; message: string; lines: string[]; credits: Credits };
+import { dailyLane, slateLane, type Lane } from "@/lib/today-lanes";
+import { clockWAT, dayOfDate, dayWAT, todayWAT, yesterdayWAT } from "@/lib/wat-time";
 
 const settle = <T,>(work: Promise<T>, fallback: T) => work.catch(() => fallback);
 
@@ -109,6 +104,7 @@ function TodayPage() {
   const yesterday = yesterdayWAT(now);
   const supportYesterday = data.supportSlates.find((s) => s.slate_date === yesterday) ?? null;
   const comboYesterday = data.comboSlates.find((s) => s.slate_date === yesterday) ?? null;
+  const dailyYesterday = data.history.find((p) => p.pick_date === yesterday) ?? null;
   const queue = needsYou(data, now);
   const todayRun = data.latestRun?.run_date === todayWAT(now) ? data.latestRun : null;
   // A planned day off, unless a pick was made anyway
@@ -157,7 +153,8 @@ function TodayPage() {
           slateLane(data.combo, now),
         ]}
       >
-        <SupportCard
+        <SlipCard
+          model="support"
           day={data.support}
           yesterday={supportYesterday}
           now={now}
@@ -170,11 +167,18 @@ function TodayPage() {
           run={todayRun}
           rest={rest}
           returns={returns}
+          yesterday={dailyYesterday}
           onRan={(outcome) => {
             if (outcome.credits.remaining !== null) setCredits(outcome.credits);
           }}
         />
-        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} canSearch={isSuperAdmin} />
+        <SlipCard
+          model="combo"
+          day={data.combo}
+          yesterday={comboYesterday}
+          now={now}
+          canSearch={isSuperAdmin}
+        />
       </Lanes>
 
       <section className="td-row">
@@ -188,7 +192,7 @@ function TodayPage() {
             <span>API-Football</span>
             <span>{[data.support, data.combo].filter(Boolean).length} of 2 downloads today</span>
           </div>
-          <small className="td-note">Support and Combo search only when Generate is pressed.</small>
+          <small className="td-note">Support and Combo search only when you print the slip.</small>
         </div>
       </section>
 
@@ -273,41 +277,9 @@ function ConnectionAlert() {
   );
 }
 
-type Tone = "good" | "warn" | "bad" | "mute" | "rest";
 // Daily sits in the middle, and a phone opens on it
 const LANE_NAMES = ["Support", "Daily", "Combo"] as const;
 const FIRST_LANE = 1;
-
-type Lane = { tone: Tone; state: string };
-const finishedBy = (start: string, now: Date) =>
-  new Date(start).getTime() + 3 * 60 * 60 * 1000 < now.getTime();
-
-/** Green: on track. Gold: needs you. Red: lost. Grey: nothing to show. */
-function pendingLane(first: string, last: string, now: Date): Lane {
-  if (countdown(first, now)) return { tone: "good", state: `Starts ${clockWAT(first)}` };
-  return finishedBy(last, now)
-    ? { tone: "warn", state: "Needs result" }
-    : { tone: "good", state: "Playing" };
-}
-
-function resultLane(status: string): Lane {
-  const result = RESULT[status] ?? RESULT.pending;
-  return { tone: result.tone as Tone, state: result.label };
-}
-
-function dailyLane(pick: Pick | null, now: Date): Lane {
-  if (!pick) return { tone: "warn", state: "Not made" };
-  if (pick.status !== "pending") return resultLane(pick.status);
-  return pendingLane(pick.commence_time, pick.commence_time, now);
-}
-
-function slateLane(day: SlateDay | null, now: Date): Lane {
-  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-  if (!day) return { tone: "warn", state: "Not made" };
-  if (picks.length === 0) return { tone: "mute", state: "None today" };
-  if (day.slate.status !== "pending") return resultLane(day.slate.status);
-  return pendingLane(picks[0].kickoff, picks[picks.length - 1].kickoff, now);
-}
 
 /**
  * The three model cards. On a computer they sit in a row; on a phone they become a strip you
@@ -349,17 +321,29 @@ function Lanes({ lanes, children }: { lanes: Lane[]; children: ReactNode }) {
   return (
     <div className="td-lanes">
       <div className="td-seg" aria-label="Jump to a pick">
-        <span className="td-seg-thumb" style={{ transform: `translateX(${progress * 100}%)` }} />
+        <span
+          className={`td-seg-thumb mc-${LANE_NAMES[active].toLowerCase()}`}
+          style={{ transform: `translateX(${progress * 100}%)` }}
+        />
         {LANE_NAMES.map((name, i) => (
           <button
             key={name}
             type="button"
             aria-pressed={active === i}
-            className={active === i ? "on" : undefined}
+            className={`mc-${name.toLowerCase()}${active === i ? " on" : ""}`}
             onClick={() => go(i)}
           >
             <span className="td-seg-name">{name}</span>
-            <small className={`td-tone ${lanes[i].tone}`}>{lanes[i].state}</small>
+            <small
+              className={
+                // On its way: the model's own colour. A result keeps green, red or gold
+                lanes[i].tone === "good" && lanes[i].state !== "Won"
+                  ? "td-seg-live"
+                  : `td-tone ${lanes[i].tone}`
+              }
+            >
+              {lanes[i].state}
+            </small>
           </button>
         ))}
       </div>
@@ -394,207 +378,6 @@ function summary(
   return `${daily} ${rest}`;
 }
 
-function DailyCard({
-  pick,
-  now,
-  canGenerate,
-  run,
-  rest,
-  returns,
-  onRan,
-}: {
-  pick: Pick | null;
-  now: Date;
-  canGenerate: boolean;
-  run: GenerationRun | null;
-  /** Today's rest day, when it is one, and the day picks return */
-  rest: RestDay | null;
-  returns: string | null;
-  onRan: (outcome: Outcome) => void;
-}) {
-  const router = useRouter();
-  const [running, setRunning] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  // On a rest day, or when a search already found nothing today: ask before spending credits
-  const searchedToday = run?.outcome === "no_pick";
-
-  async function generate() {
-    if (running) return;
-    if ((searchedToday || rest) && !asking) {
-      setAsking(true);
-      return;
-    }
-    setAsking(false);
-    setRunning(true);
-    setProblem(null);
-    try {
-      const outcome = (await generateTodayPick()) as Outcome;
-      onRan(outcome);
-      // Reload either way: the new run (and any new pick) shows straight away
-      await router.invalidate();
-      if (!outcome.ok) setProblem(outcome.message);
-    } catch {
-      setProblem("The search didn't finish. Try again in a minute.");
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  if (!pick) {
-    return (
-      <article className={rest ? "td-model rest" : "td-model warn"}>
-        <div className="td-model-head">
-          <span className="td-label">DAILY PICK</span>
-          <span className={rest ? "td-badge rest" : "td-badge warn"}>
-            {running ? "Searching" : rest ? "Rest day" : "Not made"}
-          </span>
-        </div>
-        <div className="td-model-main">
-          <strong>
-            {running ? "Searching every sport…" : rest ? rest.title : "No pick yet today"}
-          </strong>
-          <span className="td-sub">
-            {running
-              ? "Hockey first, then soccer, basketball, tennis, volleyball and American football."
-              : rest
-                ? `${rest.reason} Picks return on ${returns}.`
-                : searchedToday && run
-                  ? `Searched at ${clockWAT(run.started_at)}: nothing reached 85%.${closest(run)}`
-                  : canGenerate
-                    ? "Press Generate between 7 and 9am WAT, once a day."
-                    : "It shows here as soon as it's made."}
-          </span>
-        </div>
-        {run && !running && run.best_by_sport.length > 0 && (
-          <SportBars sports={run.best_by_sport} />
-        )}
-        {problem && <p className="td-problem">{problem}</p>}
-        {canGenerate && asking && (
-          <div className="td-ask" role="alertdialog" aria-label="Search anyway?">
-            <p>
-              {searchedToday && run
-                ? `Already searched at ${clockWAT(run.started_at)} and nothing reached 85%. Search again anyway? It costs about ${run.credits_used || 120} credits.`
-                : "Today is a rest day. Search anyway? It costs about 18 credits, or up to 117 if nothing qualifies."}
-            </p>
-            <div className="td-ask-row">
-              <button type="button" className="td-choice good armed" onClick={generate}>
-                {searchedToday ? "Search again" : "Search anyway"}
-              </button>
-              <button type="button" className="td-choice" onClick={() => setAsking(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-        {canGenerate && !asking && (
-          <div className="td-model-foot">
-            <button type="button" className="td-go" onClick={generate} disabled={running}>
-              {running ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <Play size={14} fill="currentColor" />
-              )}
-              {running ? "Searching…" : searchedToday ? "Search again" : "Generate today's pick"}
-            </button>
-            <small className="td-note">
-              About 18 credits on a normal day · up to 117 if nothing qualifies
-            </small>
-          </div>
-        )}
-      </article>
-    );
-  }
-
-  const result = RESULT[pick.status] ?? RESULT.pending;
-  const startsIn = countdown(pick.commence_time, now);
-  const lane = dailyLane(pick, now);
-  const badge = pick.status === "pending" && startsIn ? `Starts ${startsIn}` : lane.state;
-  const tone = lane.tone;
-
-  return (
-    <article className={`td-model ${tone}`}>
-      <div className="td-model-head">
-        <span className="td-label">DAILY PICK</span>
-        <span className={`td-badge ${tone}`}>{badge}</span>
-      </div>
-      <div className="td-model-main">
-        <span className="td-league">{pick.sport_title.toUpperCase()}</span>
-        <strong>
-          {pick.away_team} @ {pick.home_team}
-        </strong>
-        <span className="td-time">
-          {clockWAT(pick.commence_time)} WAT · {dayWAT(pick.commence_time)}
-        </span>
-      </div>
-      <div className="td-pick">
-        <div>
-          <small>The pick</small>
-          <span>
-            {pick.selection} {pick.line}
-          </span>
-        </div>
-        <b>{pick.odds.toFixed(2)}</b>
-      </div>
-      <Meter
-        label="Confidence"
-        value={pick.confidence}
-        note={`Needs 85% · best price at ${pick.bookmaker}`}
-      />
-      {pick.reasoning && (
-        <details className="td-why">
-          <summary>Why this pick</summary>
-          <p>{pick.reasoning}</p>
-        </details>
-      )}
-    </article>
-  );
-}
-
-/** " Closest was American Football at 63%." */
-function closest(run: GenerationRun) {
-  const best = [...run.best_by_sport]
-    .filter((s) => s.best !== null)
-    .sort((a, b) => (b.best ?? 0) - (a.best ?? 0))[0];
-  return best ? ` Closest was ${best.sport} at ${best.best}%.` : "";
-}
-
-/** Best confidence the last search saw in each sport, against the 85% line. */
-function SportBars({ sports }: { sports: GenerationRun["best_by_sport"] }) {
-  return (
-    <div className="td-sports">
-      <div className="td-pair">
-        <span>Best confidence by sport</span>
-        <span>needs 85%</span>
-      </div>
-      {sports.map((s) => {
-        const value = s.best ?? 0;
-        const tone = value >= 85 ? "good" : value >= 75 ? "warn" : "mute";
-        const text =
-          s.best !== null
-            ? `${s.best}%`
-            : s.leagues === 0
-              ? "off"
-              : !s.searched
-                ? "not searched"
-                : s.games === 0
-                  ? "no games"
-                  : "–";
-        return (
-          <div key={s.sport} className="td-sport">
-            <span className="td-sport-name">{s.sport}</span>
-            <span className="td-sport-bar">
-              <i className={tone} style={{ width: `${Math.min(100, value)}%` }} />
-              <b aria-hidden="true" />
-            </span>
-            <span className={`td-sport-val td-tone ${value >= 75 ? tone : "mute"}`}>{text}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 const OUTCOME: Record<GenerationRun["outcome"], string> = {
   pick_saved: "Pick saved",
   no_pick: "No pick",
@@ -625,308 +408,6 @@ function LastSearch({ run }: { run: GenerationRun }) {
         {everything ? "Hide the odds calls" : "Show the odds calls too"}
       </button>
     </section>
-  );
-}
-
-/** "70% fair probability | 6 bookmakers | …" → 70 and 6 */
-function readReason(reason?: string | null) {
-  const confidence = Number(reason?.match(/(\d+(?:\.\d+)?)% fair probability/)?.[1]);
-  const books = Number(reason?.match(/(\d+) bookmakers/)?.[1]);
-  return {
-    confidence: Number.isFinite(confidence) ? confidence : null,
-    books: Number.isFinite(books) ? books : null,
-  };
-}
-
-function SupportCard({
-  day,
-  yesterday,
-  now,
-  canSearch,
-}: {
-  day: SlateDay | null;
-  yesterday: Slate | null;
-  now: Date;
-  canSearch: boolean;
-}) {
-  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-  const first = picks[0];
-  if (!first) {
-    return (
-      <EmptyModel
-        label="SUPPORT PICK"
-        title={day ? "No games today" : "No slip yet today"}
-        yesterday={yesterday}
-        waiting={!day}
-        action={
-          canSearch && (!day || isEmptyToday(day, now)) ? (
-            <SlipSearch model="support" again={!!day} />
-          ) : null
-        }
-      >
-        {day
-          ? `No game met the Support rules today.${searchedAt(day)}`
-          : canSearch
-            ? "It's made only when you press Generate, once a day."
-            : "It shows here as soon as it's made."}
-      </EmptyModel>
-    );
-  }
-  const startsIn = countdown(first.kickoff, now);
-  const { confidence, books } = readReason(first.reason);
-  const settled = day?.slate.status !== "pending";
-  const lane = slateLane(day, now);
-
-  return (
-    <article className={`td-model ${lane.tone}`}>
-      <div className="td-model-head">
-        <span className="td-label">SUPPORT PICK</span>
-        <span className={`td-badge ${lane.tone}`}>
-          {!settled && startsIn ? `Starts ${startsIn}` : lane.state}
-        </span>
-      </div>
-      {picks.length === 1 ? (
-        <>
-          <div className="td-model-main">
-            <span className="td-league">{first.league.toUpperCase()}</span>
-            <strong>
-              {first.home_team} v {first.away_team}
-            </strong>
-            <span className="td-time">
-              {clockWAT(first.kickoff)} WAT · {dayWAT(first.kickoff)}
-            </span>
-          </div>
-          <div className="td-pick">
-            <div>
-              <small>The pick</small>
-              <span>{first.selection}</span>
-            </div>
-            <b>{first.odds.toFixed(2)}</b>
-          </div>
-          {confidence !== null && (
-            <Meter
-              label="Market confidence"
-              value={confidence}
-              note={books ? `${books} bookmakers agree` : undefined}
-            />
-          )}
-        </>
-      ) : (
-        <Legs picks={picks} total={day?.slate.total_odds ?? 0} />
-      )}
-      <Yesterday slate={yesterday} />
-    </article>
-  );
-}
-
-function ComboCard({
-  day,
-  yesterday,
-  now,
-  canSearch,
-}: {
-  day: SlateDay | null;
-  yesterday: Slate | null;
-  now: Date;
-  canSearch: boolean;
-}) {
-  const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-  if (picks.length === 0) {
-    return (
-      <EmptyModel
-        label="COMBO PICK"
-        title={day ? "No games today" : "No slip yet today"}
-        yesterday={yesterday}
-        waiting={!day}
-        action={
-          canSearch && (!day || isEmptyToday(day, now)) ? (
-            <SlipSearch model="combo" again={!!day} />
-          ) : null
-        }
-      >
-        {day
-          ? `Not enough safe legs today.${searchedAt(day)}`
-          : canSearch
-            ? "It's made only when you press Generate, once a day."
-            : "It shows here as soon as it's made."}
-      </EmptyModel>
-    );
-  }
-  const settled = day?.slate.status !== "pending";
-  const startsIn = countdown(picks[0].kickoff, now);
-  const lane = slateLane(day, now);
-
-  return (
-    <article className={`td-model ${lane.tone}`}>
-      <div className="td-model-head">
-        <span className="td-label">COMBO PICK</span>
-        <span className={`td-badge ${lane.tone}`}>
-          {settled || !startsIn
-            ? lane.state
-            : `${picks.length} legs · ${(day?.slate.total_odds ?? 0).toFixed(2)} · first at ${clockWAT(picks[0].kickoff)}`}
-        </span>
-      </div>
-      <Legs picks={picks} />
-      <Yesterday slate={yesterday} />
-    </article>
-  );
-}
-
-function Legs({ picks, total }: { picks: SlatePick[]; total?: number }) {
-  return (
-    <div className="td-legs">
-      {total ? (
-        <div className="td-pair">
-          <span>{picks.length} games</span>
-          <span>Total {total.toFixed(2)}</span>
-        </div>
-      ) : null}
-      {picks.map((leg) => (
-        <div key={leg.id} className="td-leg">
-          <span className="td-leg-time">{clockWAT(leg.kickoff)}</span>
-          <span className="td-leg-text">
-            <span>
-              {leg.home_team} v {leg.away_team}
-            </span>
-            <small>{leg.selection}</small>
-          </span>
-          <span className="td-leg-odds">{leg.odds.toFixed(2)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Today's slip was saved empty (the search found nothing) and is still waiting. */
-function isEmptyToday(day: SlateDay | null, now: Date) {
-  return (
-    !!day &&
-    day.picks.length === 0 &&
-    day.slate.status === "pending" &&
-    day.slate.slate_date === todayWAT(now)
-  );
-}
-
-/** " Searched at 08:12 WAT." */
-function searchedAt(day: SlateDay) {
-  return day.slate.created_at ? ` Searched at ${clockWAT(day.slate.created_at)} WAT.` : "";
-}
-
-/**
- * Starts a Support or Combo search, the only way one ever runs. After an empty search it first
- * clears the empty slip, then searches once more. Super admins only.
- */
-function SlipSearch({ model, again }: { model: "support" | "combo"; again: boolean }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  async function search() {
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      if (again) await searchSlipAgain({ data: { model } });
-      const { status } = await (model === "support" ? generateSupportPick() : generateComboPick());
-      if (status === "api_error") setProblem("The search didn't finish. Try again in a minute.");
-      if (status === "needs_api_key") setProblem("The API-Football key is missing on the server.");
-    } catch (err) {
-      const text = err instanceof Error ? err.message : "";
-      setProblem(
-        !text || text.startsWith("auth:") ? "That didn't work. Sign in again and retry." : text,
-      );
-    } finally {
-      // Reload either way: a slip may have been cleared or made
-      await router.invalidate();
-      setBusy(false);
-    }
-  }
-
-  const name = model === "support" ? "Support" : "Combo";
-  return (
-    <div className="td-model-foot">
-      <button
-        type="button"
-        className={again ? "td-choice good" : "td-go"}
-        onClick={search}
-        disabled={busy}
-      >
-        {busy ? (
-          <Loader2 size={15} className="animate-spin" />
-        ) : again ? (
-          <RotateCw size={14} />
-        ) : (
-          <Play size={14} fill="currentColor" />
-        )}
-        {busy ? "Searching…" : again ? "Search again" : `Generate today's ${name}`}
-      </button>
-      {problem ? (
-        <p className="td-problem">{problem}</p>
-      ) : (
-        <small className="td-note">Uses a few of the 100 API-Football requests a day.</small>
-      )}
-    </div>
-  );
-}
-
-function EmptyModel({
-  label,
-  title,
-  yesterday,
-  action,
-  waiting,
-  children,
-}: {
-  label: string;
-  title: string;
-  yesterday: Slate | null;
-  action?: React.ReactNode;
-  /** Not made yet, so it's marked as something to do */
-  waiting: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <article className={waiting ? "td-model warn" : "td-model mute"}>
-      <div className="td-model-head">
-        <span className="td-label">{label}</span>
-        {waiting && <span className="td-badge warn">Not made</span>}
-      </div>
-      <div className="td-model-main">
-        <strong>{title}</strong>
-        <span className="td-sub">{children}</span>
-      </div>
-      {action}
-      <Yesterday slate={yesterday} />
-    </article>
-  );
-}
-
-function Yesterday({ slate }: { slate: Slate | null }) {
-  if (!slate) return null;
-  const result = RESULT[slate.status] ?? RESULT.pending;
-  return (
-    <div className="td-yesterday">
-      <span>Yesterday</span>
-      <span className={`td-tone ${result.tone}`}>
-        {result.label} · {Number(slate.total_odds).toFixed(2)}
-      </span>
-    </div>
-  );
-}
-
-function Meter({ label, value, note }: { label: string; value: number; note?: string }) {
-  const width = Math.max(0, Math.min(100, value));
-  return (
-    <div className="td-meter">
-      <div className="td-pair">
-        <span>{label}</span>
-        <span className="td-num">{Math.round(value)}%</span>
-      </div>
-      <div className="td-bar">
-        <i style={{ width: `${width}%` }} />
-      </div>
-      {note && <small className="td-note">{note}</small>}
-    </div>
   );
 }
 
@@ -977,7 +458,7 @@ function needsYou(
       key: `daily-${p.id}`,
       kind: "daily",
       pick: p,
-      title: `Daily · ${dayOfDate(p.pick_date)} · ${p.away_team} @ ${p.home_team}`,
+      title: `Daily · ${dayOfDate(p.pick_date)} · ${matchName(p.home_team, p.away_team)}`,
       detail: `${p.selection} ${p.line} @ ${p.odds.toFixed(2)} · ${Math.round(p.confidence)}% · finished, waiting for a result`,
     }));
   const slates = (kind: "support" | "combo", list: SlateDay[]) =>
@@ -994,7 +475,7 @@ function needsYou(
         title: `${KIND_NAME[kind]} · ${dayOfDate(slate.slate_date)} · ${picks.length} ${picks.length === 1 ? "game" : "legs"} @ ${Number(slate.total_odds).toFixed(2)}`,
         detail:
           picks.length === 1
-            ? `${picks[0].home_team} v ${picks[0].away_team} · ${picks[0].selection}`
+            ? `${matchName(picks[0].home_team, picks[0].away_team)} · ${picks[0].selection}`
             : "Settle each leg, and the slip settles itself",
       }));
   return [

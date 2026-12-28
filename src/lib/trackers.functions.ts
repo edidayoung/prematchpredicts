@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { matchName } from "./pick-format";
 
 /** One tracker following the Daily Pick: a customer's (user_id set) or one of the admin's tests. */
 export type TrackerRow = {
@@ -200,7 +201,7 @@ export const getDailyResults = createServerFn({ method: "GET" }).handler(
       date: String(p.pick_date),
       status: String(p.status),
       odds: Number(p.odds),
-      label: `${p.away_team} @ ${p.home_team} · ${p.selection} ${p.line}`,
+      label: `${matchName(p.home_team, p.away_team)} · ${p.selection} ${p.line}`,
     }));
   },
 );

@@ -1,11 +1,20 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { CalendarDays, ChevronLeft, ChevronRight, List, Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { SlipSlot } from "@/components/site/bet-slip";
+import { DailySlip, SlateSlip } from "@/components/site/pick-slips";
 import { DailyFix, DailySettle, SlateSettle } from "@/components/site/settle-controls";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { getComboPickHistory } from "@/lib/combo-pick.functions";
-import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/pick-format";
+import {
+  matchName,
+  money,
+  RESULT,
+  type Slate,
+  type SlateDay,
+  type SlatePick,
+} from "@/lib/pick-format";
 import { getBoard, type Pick } from "@/lib/picks.functions";
 import { staffFetch } from "@/lib/staff-fetch";
 import { useSwipeDown } from "@/lib/use-swipe-down";
@@ -23,15 +32,12 @@ type Row = {
   odds: number;
   status: string;
   profit: number | null;
-  confidence: number | null;
   kickoff: string | null;
   legs: SlatePick[];
   haystack: string;
   /** What settling needs: the Daily pick, or the Support/Combo slip */
   dailyPick: Pick | null;
   day: SlateDay | null;
-  /** Why the model chose it */
-  reason: string | null;
 };
 type History = { slates: Slate[]; picks: SlatePick[] };
 
@@ -61,27 +67,6 @@ export const Route = createFileRoute("/dashboard/picks")({
   component: PicksPage,
 });
 
-/** "70% fair probability | 6 bookmakers" → 70 */
-function confidenceOf(leg: SlatePick) {
-  if (typeof leg.confidence === "number") return leg.confidence;
-  const found = Number(leg.reason?.match(/(\d+(?:\.\d+)?)% fair probability/)?.[1]);
-  return Number.isFinite(found) ? found : null;
-}
-
-/** "70% fair probability · 6 bookmakers · −6.8% EV" for Support; confidence, bookmakers and edge for Combo */
-function reasonOf(leg: SlatePick) {
-  if (leg.reason)
-    return leg.reason
-      .split("|")
-      .map((part) => part.trim())
-      .join(" · ");
-  const parts = [
-    typeof leg.confidence === "number" ? `${Math.round(leg.confidence)}% confidence` : null,
-    typeof leg.bookmaker_count === "number" ? `${leg.bookmaker_count} bookmakers agree` : null,
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
-}
-
 /** Every pick from the three models as one list, newest first. */
 function buildRows(daily: Pick[], support: History, combo: History): Row[] {
   const seen = new Set<string>();
@@ -93,19 +78,17 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
       key: `daily-${p.id}`,
       model: "daily",
       date: p.pick_date,
-      match: `${p.away_team} @ ${p.home_team}`,
+      match: matchName(p.home_team, p.away_team),
       league: p.sport_title,
       pick: `${p.selection} ${p.line}`,
       odds: Number(p.odds),
       status: p.status,
       profit: p.profit,
-      confidence: p.confidence,
       kickoff: p.commence_time,
       legs: [],
       haystack: `${p.home_team} ${p.away_team} ${p.sport_title}`.toLowerCase(),
       dailyPick: p,
       day: null,
-      reason: p.reasoning || null,
     });
   }
   const slates = (model: Model, history: History) => {
@@ -121,7 +104,7 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
         date: slate.slate_date,
         // A day the search found nothing is saved as an empty slip, so it isn't searched again
         match: one
-          ? `${one.home_team} v ${one.away_team}`
+          ? matchName(one.home_team, one.away_team)
           : legs.length
             ? `${legs.length} legs`
             : "Nothing found",
@@ -136,7 +119,6 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
         odds: Number(slate.total_odds),
         status: slate.status,
         profit: slate.profit ?? null,
-        confidence: one ? confidenceOf(one) : null,
         kickoff: legs[0]?.kickoff ?? null,
         legs,
         haystack: legs
@@ -145,7 +127,6 @@ function buildRows(daily: Pick[], support: History, combo: History): Row[] {
           .toLowerCase(),
         dailyPick: null,
         day: { slate, picks: legs },
-        reason: one ? reasonOf(one) : null,
       });
     }
   };
@@ -308,7 +289,7 @@ function PicksPage() {
               key={id}
               type="button"
               aria-pressed={model === id}
-              className={model === id ? "on" : undefined}
+              className={`mc-${id}${model === id ? " on" : ""}`}
               onClick={() => setModel(id)}
             >
               {id === "all" ? "All" : MODEL_NAME[id]}
@@ -357,7 +338,14 @@ function PicksPage() {
       </div>
 
       <div className="pk-body">
-        <div className="pk-main">
+        <div
+          className={
+            // One model's calendar is washed in that model's colour
+            view === "calendar" && model !== "all"
+              ? `pk-main pk-tinted pk-wash mc-${model}`
+              : "pk-main pk-tinted"
+          }
+        >
           {shown.length === 0 ? (
             <p className="pk-empty">No picks match. Try another name or filter.</p>
           ) : view === "calendar" ? (
@@ -464,7 +452,7 @@ function PicksPage() {
         </div>
 
         {active && (
-          <aside className="pk-side" aria-label="Selected pick">
+          <aside className="pk-side pk-side-lit" aria-label="Selected pick">
             {view === "calendar" && sheetDay.length > 1 && (
               <DaySwitch
                 rows={sheetDay}
@@ -472,8 +460,14 @@ function PicksPage() {
                 onPick={(row) => setSelected(row.key)}
               />
             )}
-            <div key={active.key} className="pk-sheet-swap">
-              <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+            <div className={`pk-lit mc-${active.model}`}>
+              <span className="bs-light" aria-hidden="true">
+                <i className="soft" />
+                <i />
+              </span>
+              <div key={active.key} className="pk-sheet-swap">
+                <Detail row={active} canSettle={me.role === "super_admin"} onSaved={saved} />
+              </div>
             </div>
           </aside>
         )}
@@ -482,7 +476,12 @@ function PicksPage() {
       {sheet && active && (
         <div className={leaving ? "pk-sheet out" : "pk-sheet"}>
           <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
-          <div className="pk-sheet-body" role="dialog" aria-label={active.match} {...swipe}>
+          <div
+            className={`pk-sheet-body pk-sheet-lit mc-${active.model}`}
+            role="dialog"
+            aria-label={active.match}
+            {...swipe}
+          >
             <span className="pk-grip" />
             {view === "calendar" && sheetDay.length > 1 && (
               <DaySwitch
@@ -861,7 +860,7 @@ function DaySwitch({
           key={row.key}
           type="button"
           aria-pressed={row.key === activeKey}
-          className={row.key === activeKey ? "on" : undefined}
+          className={`mc-${row.model}${row.key === activeKey ? " on" : ""}`}
           onClick={() => onPick(row)}
         >
           <i className={`pk-dot ${resultOf(row.status).tone}`} />
@@ -884,6 +883,7 @@ function Detail({
 }) {
   const res = resultOf(row.status);
   const [fixing, setFixing] = useState(false);
+  const [now] = useState(() => new Date());
   // A different pick was opened: close the change panel
   useEffect(() => setFixing(false), [row.key]);
   const canFixSlip =
@@ -891,72 +891,27 @@ function Detail({
   const canFixDaily =
     canSettle && row.status !== "pending" && row.model === "daily" && row.dailyPick !== null;
   return (
-    <div className={`pk-detail ${res.tone}`}>
+    <div className="pk-detail pk-slip">
       <div className="td-model-head">
         <span className="td-label">
-          {MODEL_LONG[row.model].toUpperCase()} · {dayOfDate(row.date).toUpperCase()}
+          {MODEL_LONG[row.model]} · {dayOfDate(row.date)}
         </span>
         <span className={`td-badge ${res.tone}`}>{res.label}</span>
       </div>
-      <div className="td-model-main">
-        <span className="td-league">{row.league.toUpperCase()}</span>
-        <strong>{row.match}</strong>
-        {row.kickoff && row.legs.length <= 1 && (
-          <span className="td-time">
-            {clockWAT(row.kickoff)} WAT · {dayOfDate(row.date)}
-          </span>
-        )}
-      </div>
-
-      {row.legs.length > 1 ? (
-        <div className="td-legs">
-          <div className="td-pair">
-            <span>{row.legs.length} legs</span>
-            <span className="td-num">Total {row.odds.toFixed(2)}</span>
-          </div>
-          {row.legs.map((leg) => {
-            const legResult = resultOf(leg.status);
-            return (
-              <div key={leg.id} className="td-leg">
-                <span className="td-leg-time">{clockWAT(leg.kickoff)}</span>
-                <span className="td-leg-text">
-                  <span>
-                    {leg.home_team} v {leg.away_team}
-                  </span>
-                  <small>
-                    {leg.selection}
-                    {reasonOf(leg) ? ` · ${reasonOf(leg)?.split(" · ")[0]}` : ""} ·{" "}
-                    <span className={`td-tone ${legResult.tone}`}>
-                      {leg.status === "pending" ? "waiting" : legResult.label.toLowerCase()}
-                    </span>
-                  </small>
-                </span>
-                <span className="td-leg-odds">{Number(leg.odds).toFixed(2)}</span>
-              </div>
-            );
-          })}
+      {row.league && <span className="pk-slip-league">{row.league}</span>}
+      {row.dailyPick ? (
+        <div>
+          <SlipSlot />
+          <DailySlip key={row.key} pick={row.dailyPick} now={now} />
+        </div>
+      ) : row.day && row.legs.length > 0 ? (
+        <div>
+          <SlipSlot />
+          <SlateSlip key={row.key} day={row.day} now={now} />
         </div>
       ) : (
-        <div className="td-pick">
-          <div>
-            <small>The pick</small>
-            <span>{row.pick}</span>
-          </div>
-          <b>{row.odds.toFixed(2)}</b>
-        </div>
-      )}
-
-      {row.confidence !== null && row.legs.length <= 1 && (
-        <div className="td-pair">
-          <span>Confidence</span>
-          <span className="td-num">{Math.round(row.confidence)}%</span>
-        </div>
-      )}
-
-      {row.reason && (
-        <div className="pk-why">
-          <span>Why this pick</span>
-          <p>{row.reason}</p>
+        <div className="td-model-main">
+          <strong>{row.match}</strong>
         </div>
       )}
 

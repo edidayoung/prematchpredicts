@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { DailyRow } from "@/lib/performance.functions";
-import { money } from "@/lib/pick-format";
+import { matchName, money } from "@/lib/pick-format";
 import {
   duel,
   LEAD_NEEDED,
@@ -163,9 +163,7 @@ function Game({
   return (
     <div className="du-game">
       <span className="du-league">{game.sport_title}</span>
-      <strong>
-        {game.away_team} @ {game.home_team}
-      </strong>
+      <strong>{matchName(game.home_team, game.away_team)}</strong>
       {game.commence_time && (
         <span className="du-when td-num">
           {clockWAT(game.commence_time)} WAT · {dayWAT(game.commence_time)}

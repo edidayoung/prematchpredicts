@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { everyRow } from "./every-row";
 import type { SportBest } from "./generation-runs.server";
+import { matchName } from "./pick-format";
 
 export type GenerationRun = {
   id: string;
@@ -73,7 +74,7 @@ export const getRecentRuns = createServerFn({ method: "GET" }).handler(
       for (const p of rows ?? []) {
         picks.set(
           String(p.id),
-          `${p.away_team} @ ${p.home_team} · ${p.selection} ${p.line} @ ${Number(p.odds).toFixed(2)}`,
+          `${matchName(p.home_team, p.away_team)} · ${p.selection} ${p.line} @ ${Number(p.odds).toFixed(2)}`,
         );
       }
     }

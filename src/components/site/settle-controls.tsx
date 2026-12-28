@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { money, type SlateDay } from "@/lib/pick-format";
+import { matchName, money, type SlateDay } from "@/lib/pick-format";
 import type { Pick } from "@/lib/picks.functions";
 import { staffFetch } from "@/lib/staff-fetch";
 import { clockWAT, dayOfDate } from "@/lib/wat-time";
@@ -342,9 +342,7 @@ export function SlateSettle({
       {legs.map((leg) => (
         <div key={leg.id} className="td-leg-settle">
           <span className="td-leg-text">
-            <span>
-              {leg.home_team} v {leg.away_team}
-            </span>
+            <span>{matchName(leg.home_team, leg.away_team)}</span>
             <small>
               {clockWAT(leg.kickoff)} · {leg.selection} @ {leg.odds.toFixed(2)}
             </small>
@@ -352,7 +350,7 @@ export function SlateSettle({
           <div
             className="td-leg-choices"
             role="group"
-            aria-label={`Result for ${leg.home_team} v ${leg.away_team}`}
+            aria-label={`Result for ${matchName(leg.home_team, leg.away_team)}`}
           >
             {LEG_CHOICES.map((c) => (
               <button

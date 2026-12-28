@@ -11,7 +11,7 @@ import {
   type DailyRow,
   type SlipRow,
 } from "@/lib/performance.functions";
-import { money } from "@/lib/pick-format";
+import { matchName, money } from "@/lib/pick-format";
 import { RULES, testRule, weekdayOf } from "@/lib/patterns";
 import { slipCsv } from "@/lib/slip-csv";
 import { simulateFuture, type Future } from "@/lib/tracker-sim";
@@ -97,7 +97,7 @@ function PerformancePage() {
         status: p.status,
         odds: p.odds,
         profit: p.profit,
-        title: `${p.away_team} @ ${p.home_team}`,
+        title: matchName(p.home_team, p.away_team),
       }));
     }
     const kind = model === "support" ? "Support" : "Combo";

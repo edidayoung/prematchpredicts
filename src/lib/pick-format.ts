@@ -29,6 +29,9 @@ export type Slate = {
 /** A Support or Combo slip: the day's slate and its legs. */
 export type SlateDay = { slate: Slate; picks: SlatePick[] };
 
+/** "Florida Panthers vs Nashville Predators": the home team first, in every sport. */
+export const matchName = (home: string, away: string) => `${home} vs ${away}`;
+
 /** "+₦1,322" / "−₦100" */
 export const money = (n: number) =>
   `${n < 0 ? "−" : "+"}₦${Math.abs(Math.round(n)).toLocaleString("en-NG")}`;

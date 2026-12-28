@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
 import { PageLoader } from "@/components/ui/page-loader";
-import { money } from "@/lib/pick-format";
+import { matchName, money } from "@/lib/pick-format";
 import {
   growth,
   isTurtle,
@@ -505,7 +505,9 @@ function History({ bets, moves }: { bets: TrackerBet[]; moves: TrackerMove[] }) 
                         <td>
                           <span className="pk-open tkp-pick">
                             <span>
-                              {b.pick ? `${b.pick.away_team} @ ${b.pick.home_team}` : "Daily Pick"}
+                              {b.pick
+                                ? matchName(b.pick.home_team, b.pick.away_team)
+                                : "Daily Pick"}
                             </span>
                             <small>
                               {b.pick
