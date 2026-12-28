@@ -5,7 +5,8 @@
  * 1. Fetch odds from multiple football markets using margin-removal
  * 2. Calculate fair probability (remove bookmaker margin)
  * 3. Find picks with 1.30-1.50 odds
- * 4. Select SINGLE game with highest odds among qualified candidates
+ * 4. Select SINGLE game with highest odds among qualified candidates,
+ *    never a winner-type bet (see BLOCKED_MARKETS)
  * 
  * Based on Combo Picks logic (which is on a 5-game winning streak)
  */
@@ -15,6 +16,11 @@ const MAX_PICK_ODDS = 1.50;
 const DEFAULT_MIN_CONFIDENCE = 70;
 
 const DEFAULT_MIN_BOOKMAKERS = 5;
+
+// Bet types the Support Pick never chooses. Match Winner picks won 11 of 24 when they needed about
+// 68%, and the half-winner bets are the same kind of risk. They are still fetched (so they can be
+// saved and studied later); they just can't be the pick.
+const BLOCKED_MARKETS = new Set(["Match Winner", "First Half Winner", "Second Half Winner", "To Win Either Half"]);
 
 // Top leagues to prioritize
 const TOP_LEAGUES = [
@@ -653,15 +659,17 @@ export async function fetchTodaysSupportPickOdds(
  * Fallback: If no candidates at 70%, try 65%, 60%, 55%, 50%, 45%
  */
 export function buildTwoOddsCombo(candidates: SupportPickCandidate[]): SupportPickCandidate[] {
-  if (candidates.length === 0) {
-    console.log(`[SUPPORT_PICK] ❌ No candidates available`);
+  const allowed = candidates.filter((c) => !BLOCKED_MARKETS.has(c.market));
+  if (allowed.length === 0) {
+    const blocked = candidates.length - allowed.length;
+    console.log(`[SUPPORT_PICK] ❌ No candidates available${blocked ? ` (${blocked} skipped: winner-type bets)` : ""}`);
     return [];
   }
-  
-  console.log(`[SUPPORT_PICK] 🎯 Selecting single highest-odds pick from ${candidates.length} candidates...`);
-  
+
+  console.log(`[SUPPORT_PICK] 🎯 Selecting single highest-odds pick from ${allowed.length} candidates (${candidates.length - allowed.length} winner-type bets skipped)...`);
+
   // Sort by odds (highest first)
-  const sorted = [...candidates].sort((a, b) => b.odds - a.odds);
+  const sorted = [...allowed].sort((a, b) => b.odds - a.odds);
   
   const best = sorted[0]!;
   
