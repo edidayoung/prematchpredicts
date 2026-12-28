@@ -14,6 +14,8 @@ import {
 import { matchName, money } from "@/lib/pick-format";
 import { RULES, testRule, weekdayOf } from "@/lib/patterns";
 import { slipCsv } from "@/lib/slip-csv";
+import { getSupportCandidateStats } from "@/lib/support-candidates.functions";
+import type { CandidateStats } from "@/lib/support-candidates-stats";
 import { simulateFuture, type Future } from "@/lib/tracker-sim";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
 
@@ -226,12 +228,117 @@ function PerformancePage() {
         </div>
       )}
       {model === "daily" && <Patterns daily={daily} />}
+      {model === "support" && <SupportCandidates />}
       {model === "daily" && <FirstVsSecond daily={daily} canSettle={me.role === "super_admin"} />}
     </div>
   );
 }
 
 /** Win rate against what's needed to break even: green when it clears the line. */
+const BET_NAMES: Record<string, string> = {
+  "Goals Under": "Unders",
+  "Goals Over": "Overs",
+  "Both Teams Score": "Both score",
+  "Double Chance": "Double chance",
+  "Clean Sheet": "Clean sheet",
+  "Team Score": "Team scores",
+  "Win To Nil": "Win to nil",
+  "Odd/Even": "Odd / even",
+  "Team To Score First": "Scores first",
+  "Match Winner": "Match winner",
+  "First Half Winner": "1st-half win",
+  "Second Half Winner": "2nd-half win",
+  "To Win Either Half": "Either half",
+};
+
+/**
+ * Every bet the Support Pick model looked at, settled from the real results: which kinds of bet
+ * win, and how other ways of choosing would have done. Read only; the real Support Pick isn't changed.
+ */
+function SupportCandidates() {
+  const [stats, setStats] = useState<CandidateStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getSupportCandidateStats()
+      .then((s) => alive && setStats(s))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const rate = (won: number, lost: number) => (won + lost ? (won / (won + lost)) * 100 : 0);
+  const row = (key: string, name: string, tip: string, won: number, lost: number, avgOdds: number, profit: number, faded = false) => (
+    <div key={key} className="pt-day" style={faded ? { opacity: 0.55 } : undefined}>
+      <span className="pt-day-name" tabIndex={0} data-tip={tip}>
+        {name}
+      </span>
+      <span className="td-num pt-day-record">
+        <span className="td-tone good">{won}</span>
+        <span className="td-dash"> – </span>
+        <span className="td-tone bad">{lost}</span>
+      </span>
+      <span className="pt-day-rate">
+        <RateBar rate={rate(won, lost)} needs={avgOdds ? 100 / avgOdds : 100} />
+      </span>
+      <span className="td-num pt-day-pct">{won + lost ? `${rate(won, lost).toFixed(0)}%` : "–"}</span>
+      <b className={`td-num td-tone ${profit >= 0 ? "good" : "bad"}`}>{money(profit)}</b>
+    </div>
+  );
+  return (
+    <section className="pk-detail pf-card">
+      <div className="pf-card-head">
+        <h2>
+          Support Pick candidates
+          <span
+            className="pf-info"
+            tabIndex={0}
+            aria-label="How to read this"
+            data-tip={`How to read this\nEvery bet the Support Pick model looked at each day, settled from the real results. Each rule is replayed with the model's own steps, at ₦100 a day. The real Support Pick isn't changed.`}
+          >
+            <Info size={13} aria-hidden="true" />
+          </span>
+        </h2>
+        <span className="td-note">Being tested{stats?.since ? ` · since ${dayOfDate(stats.since)}` : ""}</span>
+      </div>
+      {failed && <p className="td-note">Couldn't load the candidates. Refresh to try again.</p>}
+      {!stats && !failed && (
+        <p className="td-note">
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" /> Loading the candidates…
+        </p>
+      )}
+      {stats && stats.saved === 0 && (
+        <p className="td-note">
+          Nothing saved yet. Candidates are saved each time Generate makes a new Support Pick, and settled the next day.
+        </p>
+      )}
+      {stats && stats.saved > 0 && (
+        <>
+          <p className="td-note">
+            {stats.settledDays} of {stats.days} {stats.days === 1 ? "day" : "days"} settled · {stats.saved.toLocaleString("en-NG")} candidates saved ·{" "}
+            {stats.waiting.toLocaleString("en-NG")} waiting for results
+          </p>
+          <div className="pt-body">
+            <div className="pt-days">
+              <span className="td-label">CHOOSING RULES COMPARED</span>
+              {stats.rules.map((r) =>
+                row(r.id, r.name, `${r.name}\n${r.note}${r.fallbacks ? `\nUsed today's rule on ${r.fallbacks} ${r.fallbacks === 1 ? "day" : "days"} with no Under` : ""}${r.waiting ? `\n${r.waiting} waiting for results` : ""}`, r.won, r.lost, r.avgOdds, r.profit),
+              )}
+            </div>
+            <div className="pt-days">
+              <span className="td-label">BY BET TYPE · EVERY CANDIDATE</span>
+              {stats.markets.length === 0 && <p className="td-note">No results yet.</p>}
+              {stats.markets.map((m) =>
+                row(m.market, BET_NAMES[m.market] ?? m.market, `${m.market}${m.blocked ? "\nBlocked: never the real pick, still graded here" : ""}\nAverage price ${m.avgOdds ? m.avgOdds.toFixed(2) : "–"}${m.voided ? ` · ${m.voided} void` : ""}`, m.won, m.lost, m.avgOdds, m.profit, m.blocked),
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function RateBar({ rate, needs }: { rate: number; needs: number }) {
   return (
     <span className="pf-rate" aria-hidden="true">
