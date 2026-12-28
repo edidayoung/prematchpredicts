@@ -4,10 +4,10 @@ import { getRequest } from "@tanstack/react-start/server";
 import { todayWAT } from "./wat-time";
 
 /**
- * When today's Support or Combo search found nothing, it saves an empty slip so pages don't search
- * again all day. This takes that empty slip away, and the page then reloads, which searches once
- * more. Only an empty, waiting slip from today can go: never one with games or a result. Super
- * admins only, signed in with 2-step, and every use goes to the audit log.
+ * When today's Support or Combo search found nothing, it saves an empty slip that marks the day as
+ * searched. This takes that empty slip away, so Generate can search once more. Only an empty,
+ * waiting slip from today can go: never one with games or a result. Super admins only, signed in
+ * with 2-step, and every use goes to the audit log.
  */
 export const searchSlipAgain = createServerFn({ method: "POST" })
   .validator((data: { model: "support" | "combo" }) => data)

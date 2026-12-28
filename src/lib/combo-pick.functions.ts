@@ -14,11 +14,32 @@ function todayWAT(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
 }
 
+/** Today's Combo slip if it's been made. Only reads: a page can never start a search. */
 export const getTodayComboPick = createServerFn({ method: "GET" }).handler(async () => {
   const { verifyAdminStaff } = await import("./admin-staff.server");
   await verifyAdminStaff(getRequest().headers.get("authorization"));
+  const { data: slate, error } = await supabaseAdmin
+    .from("combo_pick_slates")
+    .select("*")
+    .eq("slate_date", todayWAT())
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't read today's Combo slip: ${error.message}`);
+  if (!slate) return { slate: null, picks: [] };
+  const { data: picks } = await supabaseAdmin
+    .from("combo_picks")
+    .select("*")
+    .eq("slate_id", slate.id)
+    .order("kickoff", { ascending: true });
+  return { slate, picks: picks ?? [] };
+});
+
+/** Makes today's Combo slip when Generate is pressed. Super admins only, signed in with 2-step. */
+export const generateComboPick = createServerFn({ method: "POST" }).handler(async () => {
+  const { requireSuperAdmin } = await import("./admin-staff.server");
+  await requireSuperAdmin(getRequest().headers.get("authorization"));
   const { recordSlipSearch } = await import("./slip-runs.server");
-  return recordSlipSearch("combo", todaysComboPick);
+  const { status, picks } = await recordSlipSearch("combo", todaysComboPick);
+  return { status, games: picks.length };
 });
 
 /** Reads today's Combo slip, or makes it if there isn't one yet. */

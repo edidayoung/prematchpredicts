@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { PageLoader } from "@/components/ui/page-loader";
 import { getActiveSessions } from "@/lib/session-tracker";
 import {
+  generateComboPick,
   getComboPickHistory,
   getPendingComboPickSlates,
   getTodayComboPick,
@@ -18,6 +19,7 @@ import { money, RESULT, type Slate, type SlateDay, type SlatePick } from "@/lib/
 import { DailySettle, KIND_NAME, SlateSettle } from "@/components/site/settle-controls";
 import { staffFetch } from "@/lib/staff-fetch";
 import {
+  generateSupportPick,
   getPendingSupportPickSlates,
   getSupportPickHistory,
   getTodaySupportPick,
@@ -31,11 +33,6 @@ const settle = <T,>(work: Promise<T>, fallback: T) => work.catch(() => fallback)
 
 export const Route = createFileRoute("/dashboard/")({
   loader: async () => {
-    // Support and Combo download once a day, the first time a staff page asks for them (as on Picks)
-    await Promise.all([
-      staffFetch("/api/support-pick/generate", { method: "GET" }).catch(() => null),
-      staffFetch("/api/combo-pick/generate", { method: "GET" }).catch(() => null),
-    ]);
     const [
       board,
       support,
@@ -164,7 +161,7 @@ function TodayPage() {
           day={data.support}
           yesterday={supportYesterday}
           now={now}
-          canRetry={isSuperAdmin}
+          canSearch={isSuperAdmin}
         />
         <DailyCard
           pick={data.today}
@@ -177,7 +174,7 @@ function TodayPage() {
             if (outcome.credits.remaining !== null) setCredits(outcome.credits);
           }}
         />
-        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} canRetry={isSuperAdmin} />
+        <ComboCard day={data.combo} yesterday={comboYesterday} now={now} canSearch={isSuperAdmin} />
       </Lanes>
 
       <section className="td-row">
@@ -191,7 +188,7 @@ function TodayPage() {
             <span>API-Football</span>
             <span>{[data.support, data.combo].filter(Boolean).length} of 2 downloads today</span>
           </div>
-          <small className="td-note">Support and Combo each download once a day.</small>
+          <small className="td-note">Support and Combo search only when Generate is pressed.</small>
         </div>
       </section>
 
@@ -306,7 +303,8 @@ function dailyLane(pick: Pick | null, now: Date): Lane {
 
 function slateLane(day: SlateDay | null, now: Date): Lane {
   const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
-  if (!day || picks.length === 0) return { tone: "mute", state: day ? "None today" : "Not ready" };
+  if (!day) return { tone: "warn", state: "Not made" };
+  if (picks.length === 0) return { tone: "mute", state: "None today" };
   if (day.slate.status !== "pending") return resultLane(day.slate.status);
   return pendingLane(picks[0].kickoff, picks[picks.length - 1].kickoff, now);
 }
@@ -644,12 +642,12 @@ function SupportCard({
   day,
   yesterday,
   now,
-  canRetry,
+  canSearch,
 }: {
   day: SlateDay | null;
   yesterday: Slate | null;
   now: Date;
-  canRetry: boolean;
+  canSearch: boolean;
 }) {
   const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   const first = picks[0];
@@ -657,13 +655,20 @@ function SupportCard({
     return (
       <EmptyModel
         label="SUPPORT PICK"
-        title={day ? "No games today" : "Not made yet"}
+        title={day ? "No games today" : "No slip yet today"}
         yesterday={yesterday}
-        action={canRetry && isEmptyToday(day, now) ? <SearchAgain model="support" /> : null}
+        waiting={!day}
+        action={
+          canSearch && (!day || isEmptyToday(day, now)) ? (
+            <SlipSearch model="support" again={!!day} />
+          ) : null
+        }
       >
         {day
           ? `No game met the Support rules today.${searchedAt(day)}`
-          : "It downloads once a day, the first time a staff page asks."}
+          : canSearch
+            ? "It's made only when you press Generate, once a day."
+            : "It shows here as soon as it's made."}
       </EmptyModel>
     );
   }
@@ -718,25 +723,32 @@ function ComboCard({
   day,
   yesterday,
   now,
-  canRetry,
+  canSearch,
 }: {
   day: SlateDay | null;
   yesterday: Slate | null;
   now: Date;
-  canRetry: boolean;
+  canSearch: boolean;
 }) {
   const picks = [...(day?.picks ?? [])].sort((a, b) => a.kickoff.localeCompare(b.kickoff));
   if (picks.length === 0) {
     return (
       <EmptyModel
         label="COMBO PICK"
-        title={day ? "No games today" : "Not made yet"}
+        title={day ? "No games today" : "No slip yet today"}
         yesterday={yesterday}
-        action={canRetry && isEmptyToday(day, now) ? <SearchAgain model="combo" /> : null}
+        waiting={!day}
+        action={
+          canSearch && (!day || isEmptyToday(day, now)) ? (
+            <SlipSearch model="combo" again={!!day} />
+          ) : null
+        }
       >
         {day
           ? `Not enough safe legs today.${searchedAt(day)}`
-          : "It downloads once a day, the first time a staff page asks."}
+          : canSearch
+            ? "It's made only when you press Generate, once a day."
+            : "It shows here as soon as it's made."}
       </EmptyModel>
     );
   }
@@ -801,36 +813,52 @@ function searchedAt(day: SlateDay) {
 }
 
 /**
- * Clears today's empty slip, then reloads, and the reload searches once more: what used to be
- * done by deleting it on Picks. Only when pressed, never by itself.
+ * Starts a Support or Combo search, the only way one ever runs. After an empty search it first
+ * clears the empty slip, then searches once more. Super admins only.
  */
-function SearchAgain({ model }: { model: "support" | "combo" }) {
+function SlipSearch({ model, again }: { model: "support" | "combo"; again: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  async function again() {
+  async function search() {
     if (busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      await searchSlipAgain({ data: { model } });
-      await router.invalidate();
+      if (again) await searchSlipAgain({ data: { model } });
+      const { status } = await (model === "support" ? generateSupportPick() : generateComboPick());
+      if (status === "api_error") setProblem("The search didn't finish. Try again in a minute.");
+      if (status === "needs_api_key") setProblem("The API-Football key is missing on the server.");
     } catch (err) {
       const text = err instanceof Error ? err.message : "";
       setProblem(
         !text || text.startsWith("auth:") ? "That didn't work. Sign in again and retry." : text,
       );
     } finally {
+      // Reload either way: a slip may have been cleared or made
+      await router.invalidate();
       setBusy(false);
     }
   }
 
+  const name = model === "support" ? "Support" : "Combo";
   return (
     <div className="td-model-foot">
-      <button type="button" className="td-choice good" onClick={again} disabled={busy}>
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />}
-        {busy ? "Searching…" : "Search again"}
+      <button
+        type="button"
+        className={again ? "td-choice good" : "td-go"}
+        onClick={search}
+        disabled={busy}
+      >
+        {busy ? (
+          <Loader2 size={15} className="animate-spin" />
+        ) : again ? (
+          <RotateCw size={14} />
+        ) : (
+          <Play size={14} fill="currentColor" />
+        )}
+        {busy ? "Searching…" : again ? "Search again" : `Generate today's ${name}`}
       </button>
       {problem ? (
         <p className="td-problem">{problem}</p>
@@ -846,18 +874,22 @@ function EmptyModel({
   title,
   yesterday,
   action,
+  waiting,
   children,
 }: {
   label: string;
   title: string;
   yesterday: Slate | null;
   action?: React.ReactNode;
+  /** Not made yet, so it's marked as something to do */
+  waiting: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <article className="td-model mute">
+    <article className={waiting ? "td-model warn" : "td-model mute"}>
       <div className="td-model-head">
         <span className="td-label">{label}</span>
+        {waiting && <span className="td-badge warn">Not made</span>}
       </div>
       <div className="td-model-main">
         <strong>{title}</strong>

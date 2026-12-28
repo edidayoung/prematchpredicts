@@ -14,11 +14,32 @@ function todayWAT(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
 }
 
+/** Today's Support slip if it's been made. Only reads: a page can never start a search. */
 export const getTodaySupportPick = createServerFn({ method: "GET" }).handler(async () => {
   const { verifyAdminStaff } = await import("./admin-staff.server");
   await verifyAdminStaff(getRequest().headers.get("authorization"));
+  const { data: slate, error } = await supabaseAdmin
+    .from("support_pick_slates")
+    .select("*")
+    .eq("slate_date", todayWAT())
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't read today's Support slip: ${error.message}`);
+  if (!slate) return { slate: null, picks: [] };
+  const { data: picks } = await supabaseAdmin
+    .from("support_picks")
+    .select("*")
+    .eq("slate_id", slate.id)
+    .order("kickoff", { ascending: true });
+  return { slate, picks: picks ?? [] };
+});
+
+/** Makes today's Support slip when Generate is pressed. Super admins only, signed in with 2-step. */
+export const generateSupportPick = createServerFn({ method: "POST" }).handler(async () => {
+  const { requireSuperAdmin } = await import("./admin-staff.server");
+  await requireSuperAdmin(getRequest().headers.get("authorization"));
   const { recordSlipSearch } = await import("./slip-runs.server");
-  return recordSlipSearch("support", todaysSupportPick);
+  const { status, picks } = await recordSlipSearch("support", todaysSupportPick);
+  return { status, games: picks.length };
 });
 
 /** Reads today's Support slip, or makes it if there isn't one yet. */

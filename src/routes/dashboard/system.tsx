@@ -204,7 +204,7 @@ async function readSearches(kind: SearchKind): Promise<SearchRow[]> {
 
 /**
  * Every search for each model, newest first: when, who, what it found and what it cost. Opening
- * one shows its full log. Daily searches on Generate; Support and Combo when Today is first opened.
+ * one shows its full log.
  */
 function PastSearches() {
   const [kind, setKind] = useState<SearchKind>("daily");
@@ -232,8 +232,8 @@ function PastSearches() {
           <h2>Past searches</h2>
           <span className="td-note">
             {kind === "daily"
-              ? "Every press of Generate"
-              : `${name} searches once a day, when Today is first opened`}
+              ? "Every press of Generate, newest first"
+              : `Every ${name} search, newest first`}
           </span>
         </div>
         <div className="pk-tabs" role="group" aria-label="Whose searches">

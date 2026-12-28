@@ -19,8 +19,8 @@ const LEVELS = ["log", "warn", "error"] as const;
 const ours = new WeakSet<object>();
 
 /**
- * Keeps what a search prints. Today asks for Support and Combo at the same moment, so each line
- * goes to the search that printed it, and everything still reaches the server's own log.
+ * Keeps what a search prints. Support and Combo can run at the same moment, so each line goes to
+ * the search that printed it, and everything still reaches the server's own log.
  */
 function listen() {
   for (const level of LEVELS) {
@@ -63,8 +63,8 @@ function summaryOf(result: SlipSearch): string | null {
 }
 
 /**
- * Runs a Support or Combo search exactly as it is and keeps its log. Only real searches are saved,
- * not the many times a page just reads the slip already made. Saving can never affect the slip.
+ * Runs a Support or Combo search exactly as it is and keeps its log. Nothing is saved when the
+ * day's slip was already made, since no search ran. Saving can never affect the slip.
  */
 export async function recordSlipSearch<T extends SlipSearch>(
   model: SlipKind,
@@ -80,7 +80,6 @@ export async function recordSlipSearch<T extends SlipSearch>(
     const db = supabaseAdmin as unknown as SupabaseClient;
     const failed = result.status === "api_error";
     const day = todayWAT();
-    if (failed && (await failedJustNow(db, model, day))) return result;
 
     const staff = await verifyAdminStaff(getRequest()?.headers.get("authorization") ?? null).catch(
       () => null,
@@ -104,17 +103,4 @@ export async function recordSlipSearch<T extends SlipSearch>(
     console.error("[SLIP_RUNS] Search not recorded:", error);
   }
   return result;
-}
-
-/** A failed download is tried again on every page opened, so one line per half hour is enough. */
-async function failedJustNow(db: SupabaseClient, model: SlipKind, day: string): Promise<boolean> {
-  const { data } = await db
-    .from("slip_runs")
-    .select("outcome, started_at")
-    .eq("model", model)
-    .eq("run_date", day)
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data?.outcome === "failed" && Date.now() - Date.parse(data.started_at) < 30 * 60_000;
 }
