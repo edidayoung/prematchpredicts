@@ -100,6 +100,8 @@ export const generateTodayPick = createServerFn({ method: "GET" }).handler(async
 });
 
 export const getBoard = createServerFn({ method: "GET" }).handler(async (): Promise<BoardData> => {
+  const { verifyAdminStaff } = await import("./admin-staff.server");
+  await verifyAdminStaff(getRequest().headers.get("authorization"));
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const day = todayIso();

@@ -15,6 +15,14 @@ function todayWAT(): string {
 }
 
 export const getTodaySupportPick = createServerFn({ method: "GET" }).handler(async () => {
+  const { verifyAdminStaff } = await import("./admin-staff.server");
+  await verifyAdminStaff(getRequest().headers.get("authorization"));
+  const { recordSlipSearch } = await import("./slip-runs.server");
+  return recordSlipSearch("support", todaysSupportPick);
+});
+
+/** Reads today's Support slip, or makes it if there isn't one yet. */
+async function todaysSupportPick() {
   const date = todayWAT();
 
   console.log(`[GET_SUPPORT_PICK] Checking for Support Pick on ${date}...`);
@@ -160,9 +168,11 @@ export const getTodaySupportPick = createServerFn({ method: "GET" }).handler(asy
     console.error("[GET_SUPPORT_PICK] Error:", err);
     return { status: "api_error" as const, slate: null, picks: [] };
   }
-});
+}
 
 export const getSupportPickHistory = createServerFn({ method: "GET" }).handler(async () => {
+  const { verifyAdminStaff } = await import("./admin-staff.server");
+  await verifyAdminStaff(getRequest().headers.get("authorization"));
   // Every slip and every game: the list used to stop at the latest 60 slips
   try {
     const slates = await everyRow((from, to) =>
@@ -188,6 +198,8 @@ export const getSupportPickHistory = createServerFn({ method: "GET" }).handler(a
 });
 
 export const getPendingSupportPickSlates = createServerFn({ method: "GET" }).handler(async () => {
+  const { verifyAdminStaff } = await import("./admin-staff.server");
+  await verifyAdminStaff(getRequest().headers.get("authorization"));
   console.log(`[GET_PENDING_SUPPORT_PICK] Fetching all pending slates...`);
 
   const { data: slates } = await supabaseAdmin

@@ -5841,3 +5841,28 @@ button.du-col:focus-visible {
 .du-change {
   white-space: nowrap;
 }
+/* System: past searches, the title over its note, beside the model tabs */
+.sy-runs .pf-card-head {
+  align-items: center;
+}
+.sy-runs-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sy-run-list {
+  animation: pk-cal-in 0.25s ease both;
+}
+@media (max-width: 760px) {
+  .sy-runs .pk-tabs {
+    width: 100%;
+  }
+  .sy-runs .pk-tabs button {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-run-list {
+    animation: none;
+  }
+}

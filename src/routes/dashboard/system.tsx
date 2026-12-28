@@ -10,7 +10,12 @@ import {
   type TeamMember,
 } from "@/lib/admin-access.functions";
 import { getConnections, type Connections } from "@/lib/connections.functions";
-import { getRecentRuns, getRunLog, type PastRun } from "@/lib/generation-runs.functions";
+import {
+  getRecentRuns,
+  getRunLog,
+  getSlipRuns,
+  type PastRun,
+} from "@/lib/generation-runs.functions";
 import {
   addDays,
   breaksOf,
@@ -21,7 +26,7 @@ import {
   type RestDay,
 } from "@/lib/rest-days";
 import { addRestDays, getRestDays, removeRestDays } from "@/lib/rest-days.functions";
-import { clockWAT, dayOfDate, todayWAT } from "@/lib/wat-time";
+import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
 
 export const Route = createFileRoute("/dashboard/system")({
   loader: async () => ({ rest: await getRestDays().catch(() => null) }),
@@ -151,7 +156,7 @@ const RESULT_NAME: Record<PastRun["outcome"], { label: string; tone: string }> =
 };
 const SHOWN = 10;
 
-/** " · closest was Ice Hockey at 80%" */
+/** "Closest was Ice Hockey at 80%" */
 function closestOf(run: PastRun) {
   const best = [...(run.best_by_sport ?? [])]
     .filter((s) => s.best !== null)
@@ -159,34 +164,109 @@ function closestOf(run: PastRun) {
   return best ? `Closest was ${best.sport} at ${best.best}%` : null;
 }
 
+type SearchKind = "support" | "daily" | "combo";
+const SEARCH_KINDS: readonly (readonly [SearchKind, string])[] = [
+  ["support", "Support"],
+  ["daily", "Daily"],
+  ["combo", "Combo"],
+];
+/** A search as its row shows it, whichever model it was for. */
+type SearchRow = {
+  id: string;
+  slip: boolean;
+  startedAt: string;
+  result: { label: string; tone: string };
+  detail: string;
+  meta: string;
+};
+const nameOf = (email: string | null) => (email ? email.split("@")[0] : "—");
+
+async function readSearches(kind: SearchKind): Promise<SearchRow[]> {
+  if (kind === "daily") {
+    return (await getRecentRuns()).map((run) => ({
+      id: run.id,
+      slip: false,
+      startedAt: run.started_at,
+      result: RESULT_NAME[run.outcome] ?? RESULT_NAME.failed,
+      detail: run.pick ?? (run.outcome === "no_pick" ? closestOf(run) : null) ?? run.message ?? "",
+      meta: `${nameOf(run.actor_email)}${run.credits_used !== null ? ` · ${run.credits_used} credits` : ""}`,
+    }));
+  }
+  return (await getSlipRuns({ data: { model: kind } })).map((run) => ({
+    id: run.id,
+    slip: true,
+    startedAt: run.started_at,
+    result: RESULT_NAME[run.outcome] ?? RESULT_NAME.failed,
+    detail: run.summary ?? "No game was good enough",
+    meta: `${nameOf(run.actor_email)}${run.candidates !== null ? ` · ${run.candidates} to choose from` : ""}`,
+  }));
+}
+
 /**
- * Every press of Generate, newest first: when, who, what it found and what it cost. Opening one
- * shows its full log. Today shows only the latest, so this is where older ones live.
+ * Every search for each model, newest first: when, who, what it found and what it cost. Opening
+ * one shows its full log. Daily searches on Generate; Support and Combo when Today is first opened.
  */
 function PastSearches() {
-  const [runs, setRuns] = useState<PastRun[] | null>(null);
-  const [problem, setProblem] = useState(false);
+  const [kind, setKind] = useState<SearchKind>("daily");
+  const [found, setFound] = useState<Partial<Record<SearchKind, SearchRow[]>>>({});
+  const [failed, setFailed] = useState<SearchKind | null>(null);
   const [all, setAll] = useState(false);
 
   useEffect(() => {
-    getRecentRuns()
-      .then(setRuns)
-      .catch(() => setProblem(true));
-  }, []);
+    let live = true;
+    setFailed(null);
+    readSearches(kind)
+      .then((rows) => live && setFound((now) => ({ ...now, [kind]: rows })))
+      .catch(() => live && setFailed(kind));
+    return () => {
+      live = false;
+    };
+  }, [kind]);
 
-  const shown = runs ? (all ? runs : runs.slice(0, SHOWN)) : [];
+  const runs = found[kind];
+  const name = kind === "support" ? "Support" : "Combo";
   return (
     <section className="pk-detail sy-runs">
       <div className="pf-card-head">
-        <h2>Past searches</h2>
-        <span className="td-note">Every press of Generate, newest first</span>
+        <div className="sy-runs-title">
+          <h2>Past searches</h2>
+          <span className="td-note">
+            {kind === "daily"
+              ? "Every press of Generate"
+              : `${name} searches once a day, when Today is first opened`}
+          </span>
+        </div>
+        <div className="pk-tabs" role="group" aria-label="Whose searches">
+          {SEARCH_KINDS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={kind === id}
+              className={kind === id ? "on" : undefined}
+              onClick={() => {
+                setKind(id);
+                setAll(false);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      {problem && <p className="td-problem">The searches couldn't be read. Reload to try again.</p>}
-      {!runs && !problem && <p className="td-note">Loading…</p>}
-      {runs && runs.length === 0 && <p className="td-empty">No searches saved yet.</p>}
-      {shown.length > 0 && (
-        <div className="sy-run-list">
-          {shown.map((run) => (
+      {failed === kind && !runs && (
+        <p className="td-problem">The searches couldn't be read. Reload to try again.</p>
+      )}
+      {!runs && failed !== kind && <p className="td-note">Loading…</p>}
+      {runs?.length === 0 && (
+        <p className="td-empty">
+          {kind === "daily"
+            ? "No searches saved yet."
+            : `Nothing saved yet. The next ${name} search will show here with its log.`}
+        </p>
+      )}
+      {runs && runs.length > 0 && (
+        <div key={kind} className="sy-run-list">
+          {(all ? runs : runs.slice(0, SHOWN)).map((run) => (
             <RunRow key={run.id} run={run} />
           ))}
         </div>
@@ -200,42 +280,38 @@ function PastSearches() {
   );
 }
 
-function RunRow({ run }: { run: PastRun }) {
+function RunRow({ run }: { run: SearchRow }) {
   const [open, setOpen] = useState(false);
   const [log, setLog] = useState<string[] | null>(null);
   const [everything, setEverything] = useState(false);
   const [problem, setProblem] = useState(false);
-  const result = RESULT_NAME[run.outcome] ?? RESULT_NAME.failed;
-  const detail =
-    run.pick ?? (run.outcome === "no_pick" ? closestOf(run) : null) ?? run.message ?? "";
 
   async function toggle() {
     const next = !open;
     setOpen(next);
     if (next && !log) {
+      setProblem(false);
       try {
-        setLog(await getRunLog({ data: { id: run.id } }));
+        setLog(await getRunLog({ data: { id: run.id, slip: run.slip } }));
       } catch {
         setProblem(true);
       }
     }
   }
 
+  const hasCalls = (log ?? []).some((line) => line.includes("[API_FETCH]"));
   const lines = (log ?? []).filter((line) => everything || !line.includes("[API_FETCH]"));
   return (
     <div className={open ? "sy-run open" : "sy-run"}>
       <button type="button" className="sy-run-head" onClick={toggle} aria-expanded={open}>
         <span className="sy-run-when td-num">
-          {dayOfDate(run.run_date)} · {clockWAT(run.started_at)}
+          {dayWAT(run.startedAt)} · {clockWAT(run.startedAt)}
         </span>
-        <span className={`sy-run-result ${result.tone}`}>{result.label}</span>
-        <span className="sy-run-detail" data-tip={detail || undefined}>
-          {detail}
+        <span className={`sy-run-result ${run.result.tone}`}>{run.result.label}</span>
+        <span className="sy-run-detail" data-tip={run.detail || undefined}>
+          {run.detail}
         </span>
-        <span className="sy-run-meta td-num">
-          {run.actor_email ? run.actor_email.split("@")[0] : "—"}
-          {run.credits_used !== null ? ` · ${run.credits_used} credits` : ""}
-        </span>
+        <span className="sy-run-meta td-num">{run.meta}</span>
         <ChevronRight size={15} className="sy-run-arrow" aria-hidden="true" />
       </button>
       {open && (
@@ -247,9 +323,11 @@ function RunRow({ run }: { run: PastRun }) {
               <pre className="td-log">
                 {lines.join("\n").replace(/\n{3,}/g, "\n\n") || "This search saved no log."}
               </pre>
-              <button type="button" className="td-link" onClick={() => setEverything((v) => !v)}>
-                {everything ? "Hide the odds calls" : "Show the odds calls too"}
-              </button>
+              {hasCalls && (
+                <button type="button" className="td-link" onClick={() => setEverything((v) => !v)}>
+                  {everything ? "Hide the odds calls" : "Show the odds calls too"}
+                </button>
+              )}
             </>
           )}
         </div>

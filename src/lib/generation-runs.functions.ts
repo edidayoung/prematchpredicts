@@ -84,18 +84,48 @@ export const getRecentRuns = createServerFn({ method: "GET" }).handler(
   },
 );
 
-/** One run's full log, when it's opened. */
+/** One run's full log, when it's opened: a Daily search, or with `slip` a Support or Combo one. */
 export const getRunLog = createServerFn({ method: "GET" })
-  .validator((data: { id: string }) => data)
+  .validator((data: { id: string; slip?: boolean }) => data)
   .handler(async ({ data }): Promise<string[]> => {
     const { verifyAdminStaff } = await import("./admin-staff.server");
     await verifyAdminStaff(getRequest().headers.get("authorization"));
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await (supabaseAdmin as unknown as SupabaseClient)
-      .from("generation_runs")
+      .from(data.slip ? "slip_runs" : "generation_runs")
       .select("log")
       .eq("id", data.id)
       .maybeSingle();
     if (error) throw new Error(`Couldn't read the log: ${error.message}`);
     return ((row?.log as string[] | null) ?? []).flatMap((entry) => String(entry).split("\n"));
+  });
+
+export type SlipRun = {
+  id: string;
+  run_date: string;
+  started_at: string;
+  actor_email: string | null;
+  outcome: "pick_saved" | "no_pick" | "failed";
+  /** The slip it made, or what went wrong */
+  summary: string | null;
+  /** How many bets were good enough to choose from */
+  candidates: number | null;
+};
+
+/** Every Support or Combo search, newest first, without their logs. */
+export const getSlipRuns = createServerFn({ method: "GET" })
+  .validator((data: { model: "support" | "combo" }) => data)
+  .handler(async ({ data }): Promise<SlipRun[]> => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+    return everyRow<SlipRun>((from, to) =>
+      db
+        .from("slip_runs")
+        .select("id, run_date, started_at, actor_email, outcome, summary, candidates")
+        .eq("model", data.model === "combo" ? "combo" : "support")
+        .order("started_at", { ascending: false })
+        .range(from, to),
+    );
   });
