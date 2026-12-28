@@ -1,21 +1,23 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 /**
  * The site's own dropdown, in place of the browser's. A button shows the choice; the list fades in
  * under it with the chosen option ticked in green. Arrow keys move, Enter picks, Escape or a click
- * outside closes it.
+ * outside closes it. Given an icon, phones show just the icon.
  */
 export function SelectMenu<T extends string>({
   value,
   options,
   onChange,
   label,
+  icon,
 }: {
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (next: T) => void;
   label: string;
+  icon?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const chosen = Math.max(
@@ -82,7 +84,7 @@ export function SelectMenu<T extends string>({
   }
 
   return (
-    <div className="sm" ref={root} onKeyDown={onKeyDown}>
+    <div className={icon ? "sm with-icon" : "sm"} ref={root} onKeyDown={onKeyDown}>
       <button
         ref={button}
         type="button"
@@ -93,7 +95,12 @@ export function SelectMenu<T extends string>({
         aria-label={`${label}: ${options[chosen]?.[1] ?? ""}`}
         onClick={() => (open ? setOpen(false) : show())}
       >
-        <span>{options[chosen]?.[1]}</span>
+        {icon && (
+          <span className="sm-icon" aria-hidden="true">
+            {icon}
+          </span>
+        )}
+        <span className="sm-text">{options[chosen]?.[1]}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (

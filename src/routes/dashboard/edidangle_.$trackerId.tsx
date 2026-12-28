@@ -1,13 +1,16 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { staffFetch } from "@/lib/staff-fetch";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { Owner, Record, Steps } from "@/components/site/tracker-bits";
 import { PageLoader } from "@/components/ui/page-loader";
 import { matchName, money } from "@/lib/pick-format";
+import { replayCompounding, type Replay } from "@/lib/compounding-check";
 import {
   growth,
+  heatColor,
+  heatOf,
   isTurtle,
   multipliersOf,
   naira,
@@ -16,12 +19,14 @@ import {
   putIn,
   stepCount,
 } from "@/lib/tracker-math";
+import { forgetLast, neighboursOf, rememberLast, type Neighbour } from "@/lib/tracker-order";
 import {
   getTrackerDetail,
   type TrackerBet,
   type TrackerMove,
   type TrackerRow,
 } from "@/lib/trackers.functions";
+import { noteBeside, useChartTouch } from "@/lib/use-chart-touch";
 import { dayOfDate, dayWAT } from "@/lib/wat-time";
 import { projectTracker, type PastPick } from "@/lib/tracker-sim";
 import { deleteTestTracker, setTrackerPaused } from "@/lib/tracker-actions.functions";
@@ -30,6 +35,8 @@ export const Route = createFileRoute("/dashboard/edidangle_/$trackerId")({
   loader: ({ params }) => getTrackerDetail({ data: { trackerId: params.trackerId } }),
   pendingComponent: () => <PageLoader fullScreen={false} />,
   component: TrackerPage,
+  // Moving to the next tracker starts its page afresh: no half-typed amounts carried over
+  remountDeps: ({ params }) => params,
 });
 
 /** One point on the balance line: the start, each bet, or a deposit/withdrawal. */
@@ -96,6 +103,14 @@ function TrackerPage() {
     () => pointsOf({ at: t.created_at, amount: startAmount }, bets, moves),
     [t.created_at, startAmount, bets, moves],
   );
+  // The same picks with compounding on, and off, from the start
+  const replays = useMemo(
+    () => ({
+      on: replayCompounding(t, startAmount, bets, moves, true),
+      off: replayCompounding(t, startAmount, bets, moves, false),
+    }),
+    [t, startAmount, bets, moves],
+  );
   const decided = t.wins + t.losses;
   const router = useRouter();
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
@@ -107,24 +122,48 @@ function TrackerPage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // The page opens at its top. Going back to Edidangle lands on this tracker's card.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    top.current?.closest(".cr-scroll")?.scrollTo(0, 0);
+    rememberLast(t.id);
+    return () => {
+      if (!window.location.pathname.startsWith("/dashboard/edidangle")) forgetLast();
+    };
+  }, [t.id]);
+  const [around] = useState(() => neighboursOf(t.id));
+
   async function changed(text: string) {
     setNotice({ text, id: Date.now() });
     await router.invalidate();
   }
 
   return (
-    <div className="pk tkp">
+    <div className="pk tkp" ref={top}>
       {notice && (
         <p key={notice.id} className="td-saved tkp-notice" role="status">
           {notice.text}
         </p>
       )}
-      <Link to="/dashboard/edidangle" className="tkp-back">
-        <span className="tkp-back-icon" aria-hidden="true">
-          <ArrowLeft size={15} />
-        </span>
-        Back to Edidangle
-      </Link>
+      <div className="tkp-nav">
+        <Link to="/dashboard/edidangle" className="tkp-back" aria-label="Back to Edidangle">
+          <span className="tkp-back-icon" aria-hidden="true">
+            <ArrowLeft size={15} />
+          </span>
+          <span>
+            Back<span className="tkp-back-to"> to Edidangle</span>
+          </span>
+        </Link>
+        {around && (
+          <nav className="tkp-around" aria-label="Other trackers">
+            <Arrow to={around.previous} label="Previous" icon={<ChevronLeft size={17} />} />
+            <span className="td-num">
+              {around.place} of {around.total}
+            </span>
+            <Arrow to={around.next} label="Next" icon={<ChevronRight size={17} />} />
+          </nav>
+        )}
+      </div>
 
       <header className="tkp-head">
         <div className="pk-title">
@@ -166,15 +205,16 @@ function TrackerPage() {
             <div className="tkp-phone-only">
               <SwipeRow className="tkp-swipe" label="Money and compounding">
                 <MoneyCard t={t} onChanged={changed} />
-                <CompoundingCard t={t} onChanged={changed} />
+                <CompoundingCard t={t} replays={replays} onChanged={changed} />
               </SwipeRow>
             </div>
           )}
           {!t.user_id && (
             <div className="tkp-not-phone">
-              <CompoundingCard t={t} onChanged={changed} />
+              <CompoundingCard t={t} replays={replays} onChanged={changed} />
             </div>
           )}
+          {t.user_id && <CompoundingCard t={t} replays={replays} />}
           {t.is_active && <ProjectionCard t={t} history={history} />}
         </div>
 
@@ -237,24 +277,36 @@ function TrackerPage() {
   );
 }
 
+/** An arrow to the tracker before or after this one, in the list's order. */
+function Arrow({ to, label, icon }: { to: Neighbour | null; label: string; icon: ReactNode }) {
+  if (!to) {
+    return (
+      <span className="tkp-step end" aria-hidden="true">
+        {icon}
+      </span>
+    );
+  }
+  return (
+    <Link
+      to="/dashboard/edidangle/$trackerId"
+      params={{ trackerId: to.id }}
+      className="tkp-step"
+      aria-label={`${label}: ${to.name}`}
+      data-tip={to.name}
+    >
+      {icon}
+    </Link>
+  );
+}
+
 /**
  * The balance over time: one point per bet or deposit/withdrawal, in order. Hover (or tap) for
  * what happened; deposits and withdrawals show as pale blue markers. The line draws itself in once.
  */
 function BalanceLine({ points }: { points: Point[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
   const height = 190;
   const pad = { top: 14, right: 12, bottom: 22, left: 12 };
-
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const { box, width, hover, touch } = useChartTouch(points.length, pad.left);
 
   if (points.length < 2) {
     return <p className="td-empty tkp-chart-empty">The line starts after its first Daily Pick.</p>;
@@ -274,22 +326,8 @@ function BalanceLine({ points }: { points: Point[] }) {
   const startY = y(points[0].balance);
   const shown = hover === null ? null : points[hover];
 
-  function onMove(e: React.PointerEvent) {
-    const rect = box.current?.getBoundingClientRect();
-    if (!rect) return;
-    const ratio =
-      (e.clientX - rect.left - pad.left) / Math.max(1, rect.width - pad.left - pad.right);
-    setHover(Math.max(0, Math.min(points.length - 1, Math.round(ratio * (points.length - 1)))));
-  }
-
   return (
-    <div
-      ref={box}
-      className="tkp-chart"
-      onPointerMove={onMove}
-      onPointerDown={onMove}
-      onPointerLeave={() => setHover(null)}
-    >
+    <div ref={box} className="tkp-chart" {...touch}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label="Balance over time">
           <defs>
@@ -362,11 +400,7 @@ function BalanceLine({ points }: { points: Point[] }) {
         </svg>
       )}
       {shown && hover !== null && (
-        <div
-          className="tkp-tip"
-          style={{ left: Math.min(Math.max(x(hover), 80), Math.max(80, width - 80)) }}
-          role="status"
-        >
+        <div className="tkp-tip" style={noteBeside(x(hover), width)} role="status">
           <span className="tkp-tip-day">{dayWAT(shown.at)}</span>
           <span>{shown.label}</span>
           {shown.kind !== "start" && (
@@ -399,6 +433,7 @@ function Ladder({ t }: { t: TrackerRow }) {
     );
   }
   const multipliers = multipliersOf(t);
+  const heat = heatOf(t);
   let total = 0;
   return (
     <div className="pk-detail">
@@ -407,15 +442,23 @@ function Ladder({ t }: { t: TrackerRow }) {
         {multipliers.map((m, i) => {
           const stake = Math.round(t.base_stake * m);
           total += stake;
-          const on = i + 1 === t.current_level;
+          const on = i === heat.at;
+          const short = t.is_active && i >= heat.reach;
           return (
             <div
               key={i}
-              className={`tkp-rung${on ? " on" : ""}${i + 1 < t.current_level ? " past" : ""}`}
+              className={`tkp-rung${on ? " on" : ""}${i < heat.at ? " past" : ""}${short ? " short" : ""}${t.is_active ? "" : " off"}`}
+              style={
+                {
+                  "--from": heatColor(heat.steps[i - 1] ?? 0),
+                  "--to": heatColor(heat.steps[i]),
+                  "--i": i,
+                } as CSSProperties
+              }
             >
               <span>Step {i + 1}</span>
               <b className="td-num">{naira(stake)}</b>
-              <small className="td-num">{naira(total)} total</small>
+              <small className="td-num">{short ? "can't cover" : `${naira(total)} total`}</small>
             </div>
           );
         })}
@@ -724,16 +767,22 @@ function MoneyCard({
   );
 }
 
+type Replays = { on: Replay | null; off: Replay | null };
+
 /**
- * Compounding: stakes grow with the balance after wins on step 1. Turning it on asks to confirm,
- * because the server keeps it on for 7 days before it can be turned off again.
+ * Compounding: stakes grow with the balance after each win. Turning it on asks to confirm, because
+ * the server keeps it on for 7 days before it can be turned off again. Beside the switch: what this
+ * tracker would have now with the other setting. Without onChanged (a customer's tracker) there is
+ * no switch.
  */
 function CompoundingCard({
   t,
+  replays,
   onChanged,
 }: {
   t: TrackerRow;
-  onChanged: (text: string) => Promise<void>;
+  replays: Replays;
+  onChanged?: (text: string) => Promise<void>;
 }) {
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -752,7 +801,7 @@ function CompoundingCard({
   const locked = t.compounding_enabled && daysLeft > 0;
 
   async function toggle() {
-    if (busy || locked) return;
+    if (busy || locked || !onChanged) return;
     if (!armed) {
       setArmed(true);
       setProblem(null);
@@ -782,43 +831,131 @@ function CompoundingCard({
   }
 
   return (
-    <div className="pk-detail">
-      <div className="td-pair">
-        <span className="td-label">COMPOUNDING</span>
-        <span className={`tkp-state${t.compounding_enabled ? " on" : ""}`}>
-          {t.compounding_enabled ? "On" : "Off"}
-        </span>
+    <div className="pk-detail tkp-comp">
+      <div className="tkp-comp-in">
+        <div className="tkp-comp-set">
+          <div className="td-pair">
+            <span className="td-label">COMPOUNDING</span>
+            <span className={`tkp-state${t.compounding_enabled ? " on" : ""}`}>
+              {t.compounding_enabled ? "On" : "Off"}
+            </span>
+          </div>
+          <p className="td-sub">
+            {t.compounding_enabled
+              ? isTurtle(t)
+                ? "The 5% stake is worked out again from the balance after each win."
+                : "After each win, the base stake grows with the balance. It never goes down."
+              : onChanged
+                ? "Stakes stay as they are. Turning it on lets them grow with the balance after each win."
+                : "Stakes stay as they are, whatever the balance does."}
+          </p>
+          {!onChanged ? null : locked ? (
+            <small className="td-note">
+              It can be turned off in {daysLeft} {daysLeft === 1 ? "day" : "days"} (it stays on for
+              7 days once turned on).
+            </small>
+          ) : (
+            <button
+              type="button"
+              className={`td-choice${t.compounding_enabled ? "" : " good"}${armed ? " armed" : ""}`}
+              onClick={toggle}
+              disabled={busy}
+            >
+              {busy ? <Loader2 size={13} className="animate-spin" /> : null}
+              {armed
+                ? t.compounding_enabled
+                  ? "Confirm: turn off"
+                  : "Confirm: on for at least 7 days"
+                : t.compounding_enabled
+                  ? "Turn off"
+                  : "Turn on"}
+            </button>
+          )}
+          {problem && <small className="td-problem">{problem}</small>}
+        </div>
+        <WhatIf t={t} replays={replays} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The same picks, deposits and withdrawals with the other compounding setting, beside the balance it
+ * really has: how much more or less that would have made by now, and what it would have cost.
+ */
+function WhatIf({ t, replays }: { t: TrackerRow; replays: Replays }) {
+  const on = t.compounding_enabled;
+  const other = on ? replays.off : replays.on;
+  const put = putIn(t);
+  if (!other || put <= 0) {
+    return (
+      <div className="tkp-if">
+        <span className="td-label">{on ? "WITHOUT IT" : "IF IT WAS ON"}</span>
+        <p className="td-sub">
+          {t.wins > 0 && t.total_withdrawals > 0
+            ? "It can't be compared: money was taken out that it would not have had."
+            : "Nothing to compare yet. Compounding only changes stakes after a win."}
+        </p>
+      </div>
+    );
+  }
+
+  const now = Number(t.current_bankroll);
+  const growthOf = (balance: number) => ((balance - put) / put) * 100;
+  const gap = Math.round(on ? now - other.balance : other.balance - now);
+  const full = Math.max(now, other.balance, put);
+  const rows = [
+    { name: on ? "On, as it is" : "Off, as it is", balance: now, real: true },
+    { name: on ? "Never turned on" : "On from the start", balance: other.balance, real: false },
+  ];
+  // Turned on part-way: what the whole run would have made with it
+  const whole = on && replays.on && !replays.on.stopped ? growthOf(replays.on.balance) : null;
+  const wholeDiffers = whole !== null && Math.abs(whole - growthOf(now)) >= 0.1;
+
+  return (
+    <div className="tkp-if">
+      <span className="td-label">{on ? "WITHOUT IT" : "IF IT WAS ON"}</span>
+      {rows.map((row) => (
+        <div key={row.name} className={`tkp-if-row${row.real ? "" : " other"}`}>
+          <span>{row.name}</span>
+          <b className="td-num">{naira(row.balance)}</b>
+          <i className={`td-tone ${row.balance >= put ? "good" : "bad"}`}>
+            {pct(growthOf(row.balance))}
+          </i>
+          <span className="tkp-if-bar" aria-hidden="true">
+            <span style={{ width: `${(Math.min(row.balance, put) / full) * 100}%` }} />
+            <span
+              className={row.balance >= put ? "up" : "down"}
+              style={{ width: `${(Math.abs(row.balance - put) / full) * 100}%` }}
+            />
+          </span>
+        </div>
+      ))}
       <p className="td-sub">
-        {t.compounding_enabled
-          ? isTurtle(t)
-            ? "The 5% stake is worked out again from the balance after each win."
-            : "After a win on step 1, the base stake grows with the balance. It never goes down."
-          : "Stakes stay as they are. Turning it on lets them grow with the balance after wins."}
+        {other.stopped ? (
+          <>
+            {on ? "Without it" : "With it on"}, this tracker would have <b>stopped</b> on{" "}
+            {dayWAT(other.stopped)}: its next stake was more than its balance.
+          </>
+        ) : gap === 0 ? (
+          "No difference so far."
+        ) : on ? (
+          <>
+            Compounding has {gap > 0 ? "added" : "cost"} <b>{naira(Math.abs(gap))}</b> so far.
+          </>
+        ) : (
+          <>
+            Compounding would have made <b>{naira(Math.abs(gap))}</b> {gap > 0 ? "more" : "less"} by
+            now.
+          </>
+        )}
+        {wholeDiffers && ` On from the first pick, it would be at ${pct(whole)}.`}
+        {!on &&
+          !other.stopped &&
+          t.is_active &&
+          other.nextStake !== nextStake(t) &&
+          ` Its next stake would be ${naira(other.nextStake)}, not ${naira(nextStake(t))}.`}
       </p>
-      {locked ? (
-        <small className="td-note">
-          It can be turned off in {daysLeft} {daysLeft === 1 ? "day" : "days"} (it stays on for 7
-          days once turned on).
-        </small>
-      ) : (
-        <button
-          type="button"
-          className={`td-choice${t.compounding_enabled ? "" : " good"}${armed ? " armed" : ""}`}
-          onClick={toggle}
-          disabled={busy}
-        >
-          {busy ? <Loader2 size={13} className="animate-spin" /> : null}
-          {armed
-            ? t.compounding_enabled
-              ? "Confirm: turn off"
-              : "Confirm: on for at least 7 days"
-            : t.compounding_enabled
-              ? "Turn off"
-              : "Turn on"}
-        </button>
-      )}
-      {problem && <small className="td-problem">{problem}</small>}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, FlaskConical, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { money } from "@/lib/pick-format";
 import { naira, pct } from "@/lib/tracker-math";
-import { minimumBankroll, simulateTracker, type SimResult } from "@/lib/tracker-run";
+import { minimumBankroll, simulateTracker, type SimBet, type SimResult } from "@/lib/tracker-run";
 import { getDailyResults, type DailyResult } from "@/lib/trackers.functions";
+import { noteBeside, useChartTouch } from "@/lib/use-chart-touch";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
 
 /*
@@ -83,6 +84,10 @@ export function Simulator({ onClose }: { onClose: () => void }) {
 
   return (
     <section className="tk-new sim">
+      {/* The frame says where practice starts and ends, so it isn't read as real trackers' money */}
+      <span className="sim-mark top">
+        <FlaskConical size={13} aria-hidden="true" /> Simulation
+      </span>
       <div className="sim-head">
         <div className="tk-new-head">
           <h2>Simulate a tracker</h2>
@@ -179,6 +184,7 @@ export function Simulator({ onClose }: { onClose: () => void }) {
           redraw={`${mode}${levels}${compounding}${range.from}${range.to}`}
         />
       )}
+      <span className="sim-mark end">End of simulation</span>
     </section>
   );
 }
@@ -260,7 +266,7 @@ function Results({ result, redraw }: { result: SimResult; redraw: string }) {
           <small>from a high of {naira(result.peak)}</small>
         </div>
       </div>
-      <SimLine key={redraw} start={result.start} balances={result.bets.map((b) => b.balance)} />
+      <SimLine key={redraw} start={result.start} bets={result.bets} />
       <div className="pk-scroll sim-scroll">
         <table className="pk-table">
           <thead>
@@ -311,21 +317,15 @@ function Results({ result, redraw }: { result: SimResult; redraw: string }) {
   );
 }
 
-/** The balance after each pick, drawn in once: green above the start, red below it. */
-function SimLine({ start, balances }: { start: number; balances: number[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-
-  const values = [start, ...balances];
-  const height = 170;
-  const pad = { top: 12, bottom: 12, side: 6 };
+/**
+ * The balance after each pick, drawn in once: green above the start, red below it. Touching it (or
+ * the mouse) reads one pick: its day, match, step, stake and what it did to the balance.
+ */
+function SimLine({ start, bets }: { start: number; bets: SimBet[] }) {
+  const values = [start, ...bets.map((b) => b.balance)];
+  const height = 190;
+  const pad = { top: 12, bottom: 24, side: 6 };
+  const { box, width, hover, touch } = useChartTouch(values.length, pad.side);
   const low = Math.min(...values);
   const high = Math.max(...values);
   const span = high - low || 1;
@@ -335,9 +335,13 @@ function SimLine({ start, balances }: { start: number; balances: number[] }) {
     .map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`)
     .join("");
   const zero = Math.min(1, Math.max(0, (y(start) - pad.top) / (height - pad.top - pad.bottom)));
+  // Point 0 is the starting balance; every other point is a pick
+  const bet = hover ? bets[hover - 1] : null;
+  const res = bet ? (RESULT_TEXT[bet.status] ?? RESULT_TEXT.push) : null;
+  const [match, pick] = bet ? bet.label.split(" · ") : [];
 
   return (
-    <div ref={box} className="tkp-chart sim-chart">
+    <div ref={box} className="tkp-chart" {...touch}>
       {width > 0 && values.length > 1 && (
         <svg width={width} height={height} role="img" aria-label="Balance after each pick">
           <defs>
@@ -366,7 +370,52 @@ function SimLine({ start, balances }: { start: number; balances: number[] }) {
             style={{ stroke: "url(#sim-stroke)" }}
             pathLength={1}
           />
+          {hover !== null && (
+            <>
+              <line
+                x1={x(hover)}
+                x2={x(hover)}
+                y1={pad.top}
+                y2={height - pad.bottom}
+                className="tkp-cross"
+              />
+              <circle
+                cx={x(hover)}
+                cy={y(values[hover])}
+                r={5}
+                className={`tkp-dot ${res ? res.label.toLowerCase() : "start"}`}
+              />
+            </>
+          )}
+          <text x={pad.side} y={height - 6} className="tkp-axis">
+            {dayOfDate(bets[0].date)}
+          </text>
+          <text x={width - pad.side} y={height - 6} textAnchor="end" className="tkp-axis">
+            {dayOfDate(bets[bets.length - 1].date)}
+          </text>
         </svg>
+      )}
+      {hover !== null && (
+        <div className="tkp-tip" style={noteBeside(x(hover), width)} role="status">
+          {bet && res ? (
+            <>
+              <span className="tkp-tip-day">{dayOfDate(bet.date)}</span>
+              <span>{match}</span>
+              <span>
+                {pick} <span className="td-num">@ {bet.odds.toFixed(2)}</span>
+              </span>
+              <span className="tkp-tip-stake">
+                Step {bet.step} · {naira(bet.stake)}
+              </span>
+              <span className={`td-tone ${res.tone}`}>
+                {res.label} {bet.change ? money(bet.change) : "₦0"}
+              </span>
+            </>
+          ) : (
+            <span className="tkp-tip-day">Start</span>
+          )}
+          <b className="td-num">{naira(values[hover])}</b>
+        </div>
       )}
     </div>
   );

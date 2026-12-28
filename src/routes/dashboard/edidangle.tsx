@@ -1,19 +1,21 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowRight, FlaskConical, Loader2, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { FlaskConical, ListFilter, Loader2, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { SelectMenu } from "@/components/site/select-menu";
 import { Simulator } from "@/components/site/simulator";
 import { SwipeRow } from "@/components/site/swipe-row";
 import { PageLoader } from "@/components/ui/page-loader";
 import { money } from "@/lib/pick-format";
 import { staffFetch } from "@/lib/staff-fetch";
-import { useSwipeDown } from "@/lib/use-swipe-down";
 import { getTrackersOverview, type TrackerRow } from "@/lib/trackers.functions";
 import { minimumBankroll } from "@/lib/tracker-run";
 import { dayOfDate } from "@/lib/wat-time";
-import { Owner, Record, Steps } from "@/components/site/tracker-bits";
+import { HeatLine, Owner } from "@/components/site/tracker-bits";
+import { forgetLast, lastOpened, saveOrder } from "@/lib/tracker-order";
 import {
   growth,
+  heatColor,
+  heatOf,
   isTurtle,
   lossesLeft,
   naira,
@@ -28,30 +30,30 @@ import {
 type Whose = "all" | "users" | "yours";
 
 const SORTS = [
+  ["name", "A to Z"],
+  ["closest", "Closest to stopping"],
+  ["growth", "Best growth"],
   ["newest", "Newest"],
-  ["oldest", "Oldest"],
-  ["balance", "Biggest balance"],
-  ["profit", "Most profit"],
-  ["growth", "Best growth %"],
-  ["name", "Name A–Z"],
 ] as const;
 type SortId = (typeof SORTS)[number][0];
 const SORT_KEY = "pp-admin:edidangle-sort";
+const TAB_KEY = "pp-admin:edidangle-tab";
+
+const standing = (t: TrackerRow) => (t.is_active ? 0 : t.paused_at ? 1 : 2);
 
 function compareBy(sort: SortId, a: TrackerRow, b: TrackerRow) {
   switch (sort) {
+    case "name":
+      return (
+        a.name.trim().localeCompare(b.name.trim(), "en", { numeric: true, sensitivity: "base" }) ||
+        b.created_at.localeCompare(a.created_at)
+      );
     case "newest":
       return b.created_at.localeCompare(a.created_at);
-    case "oldest":
-      return a.created_at.localeCompare(b.created_at);
-    case "profit":
-      return b.current_bankroll - putIn(b) - (a.current_bankroll - putIn(a));
     case "growth":
       return growth(b) - growth(a);
-    case "name":
-      return a.name.localeCompare(b.name);
     default:
-      return b.current_bankroll - a.current_bankroll;
+      return lossesLeft(a) - lossesLeft(b) || b.current_bankroll - a.current_bankroll;
   }
 }
 
@@ -70,11 +72,12 @@ function TrackersPage() {
       : t.created_by === me.userId
         ? "you"
         : (makers[t.created_by] ?? null);
-  const [whose, setWhose] = useState<Whose>("all");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [sheet, setSheet] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const swipe = useSwipeDown(closeSheet);
+  // The tab is kept while the browser tab is open, so coming back from a tracker finds it as it was
+  const [whose, setWhose] = useState<Whose>(() => {
+    const saved = window.sessionStorage.getItem(TAB_KEY);
+    return saved === "users" || saved === "yours" ? saved : "all";
+  });
+  useEffect(() => window.sessionStorage.setItem(TAB_KEY, whose), [whose]);
   const [creating, setCreating] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
@@ -96,48 +99,34 @@ function TrackersPage() {
 
   const users = trackers.filter((t) => t.user_id);
   const yours = trackers.filter((t) => !t.user_id);
-  // Running trackers first, then the biggest balances
   // The sort choice is remembered on this browser for the next visit
   const [sort, setSort] = useState<SortId>(() => {
-    if (typeof window === "undefined") return "balance";
     const saved = window.localStorage.getItem(SORT_KEY);
-    return SORTS.some(([id]) => id === saved) ? (saved as SortId) : "balance";
+    return SORTS.some(([id]) => id === saved) ? (saved as SortId) : "closest";
   });
   useEffect(() => {
     window.localStorage.setItem(SORT_KEY, sort);
   }, [sort]);
 
-  // Running trackers first, then by the chosen order
+  // Running trackers first, then paused, then stopped; within each, by the chosen order. A to Z is
+  // for finding a name, so it runs straight through
   const shown = useMemo(
     () =>
       (whose === "users" ? users : whose === "yours" ? yours : trackers)
         .slice()
-        .sort((a, b) => Number(b.is_active) - Number(a.is_active) || compareBy(sort, a, b)),
+        .sort((a, b) => (sort === "name" ? 0 : standing(a) - standing(b)) || compareBy(sort, a, b)),
     [whose, trackers, users, yours, sort],
   );
-  const active = shown.find((t) => t.id === selected) ?? shown[0] ?? null;
+  // The tracker pages' previous and next arrows follow this order
+  useEffect(() => saveOrder(shown), [shown]);
 
-  function open(t: TrackerRow) {
-    setSelected(t.id);
-    if (window.matchMedia("(max-width: 1023px)").matches) setSheet(true);
-  }
-  function closeSheet() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setSheet(false);
-      return;
-    }
-    setLeaving(true);
-    setTimeout(() => {
-      setSheet(false);
-      setLeaving(false);
-    }, 220);
-  }
+  // Back from a tracker: its card is brought into view and lights up for a moment
+  const [was] = useState(lastOpened);
   useEffect(() => {
-    if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeSheet();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sheet]);
+    if (!was) return;
+    document.getElementById(`tracker-${was}`)?.scrollIntoView({ block: "center" });
+    forgetLast();
+  }, [was]);
 
   const ownerOf = (t: TrackerRow) => (t.user_id ? (owners[t.user_id] ?? "A customer") : null);
 
@@ -186,7 +175,7 @@ function TrackersPage() {
 
       <Totals users={users} nextOdds={nextOdds} usualOdds={usualOdds} />
 
-      <div className="pk-filters">
+      <div className="pk-filters tk-filters">
         <div className="pk-tabs" role="group" aria-label="Whose trackers">
           {(
             [
@@ -209,140 +198,29 @@ function TrackersPage() {
         </div>
         <div className="tk-sort">
           <span>Sort</span>
-          <SelectMenu value={sort} options={SORTS} onChange={setSort} label="Sort trackers" />
+          <SelectMenu
+            value={sort}
+            options={SORTS}
+            onChange={setSort}
+            label="Sort trackers"
+            icon={<ListFilter size={17} />}
+          />
         </div>
       </div>
 
-      <div className="pk-body">
-        <div className="pk-main">
-          {shown.length === 0 ? (
-            <p className="pk-empty">No trackers here yet.</p>
-          ) : (
-            <>
-              <div className="pk-scroll">
-                <table className="pk-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Tracker</th>
-                      <th scope="col">Step</th>
-                      <th scope="col" className="pk-num">
-                        Next stake
-                      </th>
-                      <th scope="col" className="pk-num">
-                        Balance
-                      </th>
-                      <th scope="col" className="pk-num">
-                        Profit
-                      </th>
-                      <th scope="col" className="pk-num">
-                        W – L – P
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((t) => (
-                      <tr
-                        key={t.id}
-                        onClick={() => open(t)}
-                        className={[
-                          "tk-row",
-                          active?.id === t.id ? "on" : "",
-                          t.is_active ? "" : "tk-off",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                      >
-                        <td>
-                          <button type="button" className="pk-open" onClick={() => open(t)}>
-                            <span className="tk-name">
-                              {t.name}
-                              <Owner t={t} name={ownerOf(t)} />
-                            </span>
-                            <small>
-                              {isTurtle(t) ? "Turtle · flat 5%" : `Normal · ${steps(t)} steps`} ·
-                              since {dayOfDate(t.created_at.slice(0, 10))}
-                            </small>
-                          </button>
-                        </td>
-                        <td>
-                          <Steps t={t} />
-                        </td>
-                        <td className="pk-num">
-                          {t.is_active ? (
-                            naira(nextStake(t))
-                          ) : (
-                            <span className={`td-tone ${t.paused_at ? "tk-paused" : "mute"}`}>
-                              {t.paused_at ? "Paused" : "Stopped"}
-                            </span>
-                          )}
-                        </td>
-                        <td className="pk-num">{naira(t.current_bankroll)}</td>
-                        <td className="pk-num">
-                          <span
-                            className={`td-tone ${t.current_bankroll >= putIn(t) ? "good" : "bad"}`}
-                          >
-                            {money(t.current_bankroll - putIn(t))}
-                          </span>
-                          <small className="tk-growth">{pct(growth(t))}</small>
-                        </td>
-                        <td className="pk-num">
-                          <Record t={t} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="pk-days">
-                {shown.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`pk-card${active?.id === t.id ? " on" : ""}${t.is_active ? "" : " tk-off"}`}
-                    onClick={() => open(t)}
-                  >
-                    <span className="pk-card-main">
-                      <span className="tk-name">
-                        <span className="pk-card-match">{t.name}</span>
-                        <Owner t={t} name={ownerOf(t)} />
-                      </span>
-                      <Steps t={t} />
-                    </span>
-                    <span className="pk-card-side">
-                      <span className="td-num">{naira(t.current_bankroll)}</span>
-                      <span
-                        className={`td-num td-tone ${t.current_bankroll >= putIn(t) ? "good" : "bad"}`}
-                      >
-                        {money(t.current_bankroll - putIn(t))}
-                      </span>
-                      <small
-                        className={`tk-card-pct td-tone ${t.current_bankroll >= putIn(t) ? "good" : "bad"}`}
-                      >
-                        {pct(growth(t))}
-                      </small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-
-        {active && (
-          <aside className="pk-side" aria-label="Selected tracker">
-            <Detail t={active} owner={ownerOf(active)} maker={makerOf(active)} />
-          </aside>
-        )}
-      </div>
-
-      {sheet && active && (
-        <div className={leaving ? "pk-sheet out" : "pk-sheet"}>
-          <button type="button" className="pk-shade" aria-label="Close" onClick={closeSheet} />
-          <div className="pk-sheet-body" role="dialog" aria-label={active.name} {...swipe}>
-            <span className="pk-grip" />
-            <Detail t={active} owner={ownerOf(active)} maker={makerOf(active)} />
-          </div>
+      {shown.length === 0 ? (
+        <p className="pk-empty">No trackers here yet.</p>
+      ) : (
+        <div className="tc-grid">
+          {shown.map((t) => (
+            <TrackerCard
+              key={t.id}
+              t={t}
+              owner={ownerOf(t)}
+              maker={makerOf(t)}
+              was={t.id === was}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -413,8 +291,10 @@ function Totals({
               {atRisk.length} near {atRisk.length === 1 ? "its" : "their"} limit
             </b>
             <small className="td-note">
-              <b className="tk-risk-name">{atRisk[0].t.name}</b> could stop after {atRisk[0].left}{" "}
-              more {atRisk[0].left === 1 ? "loss" : "losses"}
+              <b className="tk-risk-name">{atRisk[0].t.name}</b>{" "}
+              {atRisk[0].left === 0
+                ? "can't cover its next stake"
+                : `could stop after ${atRisk[0].left} more ${atRisk[0].left === 1 ? "loss" : "losses"}`}
               {atRisk.length > 1 ? ` (and ${atRisk.length - 1} more)` : ""}
             </small>
           </>
@@ -446,97 +326,99 @@ function Totals({
   );
 }
 
-function Detail({
+/**
+ * One tracker as a tiny card: its balance, its next stake and how many losses in a row it can still
+ * take. The heat line along its bottom goes from green to deep red as it gets closer to stopping,
+ * and its light rises into the card. With two losses or fewer left the border takes that colour too.
+ * The rest is in the hover tip and on its page.
+ */
+function TrackerCard({
   t,
   owner,
   maker,
+  was,
 }: {
   t: TrackerRow;
   owner: string | null;
   maker: string | null;
+  was: boolean;
 }) {
   const change = t.current_bankroll - putIn(t);
-  const stake = nextStake(t);
+  const left = lossesLeft(t);
+  const near = t.is_active && left <= 2;
+  const total = steps(t);
+  const heat = heatOf(t);
+  const tip = [
+    `${isTurtle(t) ? "Turtle, flat 5%" : `Normal, step ${t.current_level} of ${total}`} · since ${dayOfDate(t.created_at.slice(0, 10))}`,
+    `${t.wins}W – ${t.losses}L – ${t.voids}P`,
+    `${money(change)} on ${naira(putIn(t))} put in`,
+    maker && maker !== "you" ? `Made by ${maker}` : "",
+  ];
   return (
-    <div className={`pk-detail ${t.is_active ? (change >= 0 ? "good" : "bad") : "mute"}`}>
-      <div className="td-model-head">
-        <span className="td-label">
-          {isTurtle(t) ? "TURTLE · FLAT 5%" : `NORMAL · ${steps(t)} STEPS`}
-        </span>
-        <span className={`td-badge ${t.user_id ? "" : "good"}`}>
-          {t.user_id ? `${owner ?? "A user"}'s tracker` : "Test tracker"}
-        </span>
-      </div>
-      <div className="td-model-main">
-        <strong>
-          <Link
-            to="/dashboard/edidangle/$trackerId"
-            params={{ trackerId: t.id }}
-            className="tk-name-link"
-            data-tip="Open tracker"
-          >
-            {t.name}
-          </Link>
-        </strong>
-        <span className="td-sub">
-          Started {dayOfDate(t.created_at.slice(0, 10))} with {naira(t.starting_bankroll)}
-          {maker ? ` · made by ${maker}` : ""}
-          {t.paused_at ? " · paused" : t.is_active ? "" : " · stopped"}
-        </span>
-      </div>
-      <div className="tk-balance">
-        <div className="tk-balance-top">
-          <small>Balance now</small>
-          <Link
-            to="/dashboard/edidangle/$trackerId"
-            params={{ trackerId: t.id }}
-            className="td-choice tk-open"
-          >
-            Open tracker
-            <ArrowRight size={13} />
-          </Link>
-        </div>
-        <b>{naira(t.current_bankroll)}</b>
-        <span className={`td-tone ${change >= 0 ? "good" : "bad"}`}>
-          {money(change)}
-          <em>{pct(growth(t))}</em>
-        </span>
-      </div>
-      <div className="tk-facts">
-        <div className="td-pair">
-          <span>Step</span>
-          <Steps t={t} />
-        </div>
-        <div className="td-pair">
-          <span>Next stake</span>
-          <span className="td-num">
-            {t.is_active ? naira(stake) : t.paused_at ? "Paused" : "–"}
-            {t.is_active && stake > t.current_bankroll ? " · more than the balance" : ""}
+    <Link
+      id={`tracker-${t.id}`}
+      to="/dashboard/edidangle/$trackerId"
+      params={{ trackerId: t.id }}
+      className={["tc", near ? "near" : "", t.is_active ? "" : "off", was ? "was" : ""]
+        .filter(Boolean)
+        .join(" ")}
+      data-tip={tip.filter(Boolean).join("\n")}
+      style={
+        t.is_active
+          ? ({
+              "--heat": heatColor(heat.now),
+              "--hot": heat.now,
+              "--at": `${((heat.at + 1) / heat.steps.length) * 100}%`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
+      <span className="tc-in">
+        <span className="tc-line">
+          <b>{t.name}</b>
+          <span className="tc-wide">
+            <Owner t={t} name={owner} />
           </span>
-        </div>
-        <div className="td-pair">
-          <span>Record</span>
-          <span>
-            {t.total_bets} bets · <Record t={t} />
+        </span>
+        <span className="tc-line tc-money">
+          <span>{naira(t.current_bankroll)}</span>
+          <small className={`td-tone ${change >= 0 ? "good" : "bad"}`}>{pct(growth(t))}</small>
+        </span>
+        <span className="tc-line tc-foot">
+          {t.is_active && (
+            <span className="tc-wide">
+              Next <span className="tc-stake">{naira(nextStake(t))}</span>
+            </span>
+          )}
+          <span className="tc-left">
+            {!t.is_active ? (
+              t.paused_at ? (
+                "Paused"
+              ) : (
+                "Stopped"
+              )
+            ) : left === 0 ? (
+              <>
+                <span className="tc-wide">Can't cover the next</span>
+                <span className="tc-small">Stops next</span>
+              </>
+            ) : (
+              `${left} more ${left === 1 ? "loss" : "losses"}`
+            )}
           </span>
-        </div>
-        <div className="td-pair">
-          <span>Put in</span>
-          <span className="td-num">
-            {naira(putIn(t))}
-            {t.total_deposits > 0 || t.total_withdrawals > 0
-              ? ` (${naira(t.total_deposits)} in, ${naira(t.total_withdrawals)} out)`
-              : ""}
+          <span className="tc-small">
+            <Owner t={t} name={owner} />
           </span>
-        </div>
-        <div className="td-pair">
-          <span>Compounding</span>
-          <span className={t.compounding_enabled ? "td-tone good" : undefined}>
-            {t.compounding_enabled ? "On" : "Off"}
-          </span>
-        </div>
-      </div>
-    </div>
+        </span>
+      </span>
+      <span
+        className="tc-steps"
+        role="img"
+        aria-label={isTurtle(t) ? "Turtle, flat 5%" : `Step ${t.current_level} of ${total}`}
+      >
+        <HeatLine t={t} />
+      </span>
+    </Link>
   );
 }
 
