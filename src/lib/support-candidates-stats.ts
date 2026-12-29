@@ -34,6 +34,8 @@ export type RuleResult = {
 export type MarketResult = {
   market: string;
   blocked: boolean;
+  /** Combo only: the rules take this kind of leg first. */
+  favoured?: boolean;
   won: number;
   lost: number;
   voided: number;

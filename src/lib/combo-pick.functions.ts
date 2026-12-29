@@ -7,7 +7,62 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { everyRow } from "./every-row";
-import { fetchTodaysComboPickGames, buildComboPick } from "./combo-pick.server";
+import { fetchTodaysComboPickGames, buildComboPick, type ComboPickCandidate } from "./combo-pick.server";
+import { cutReason, isFavouredLeg } from "./combo-pick-rules";
+
+/**
+ * Saves every leg the Combo could have used today (fetched once, at the loosest step), marking the
+ * ones the rules cut, the favoured ones and the ones on the real slip, so the Performance page can
+ * track the rules on real results. Never throws: a failed save must not stop the day's slip.
+ */
+async function saveComboPickCandidates(
+  date: string,
+  slateId: string | null,
+  candidates: ComboPickCandidate[],
+  slip: ComboPickCandidate[],
+) {
+  try {
+    const onSlip = new Set(slip.map((c) => `${c.fixtureId}|${c.market}|${c.selection}`));
+    const seen = new Set<string>();
+    const rows = [];
+    for (const c of candidates) {
+      if (c.sportType !== "football") continue;
+      const key = `${c.fixtureId}|${c.market}|${c.selection}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cut = cutReason(c);
+      rows.push({
+        slate_date: date,
+        slate_id: slateId,
+        fixture_id: c.fixtureId,
+        home_team: c.home,
+        away_team: c.away,
+        league: c.league,
+        league_id: c.leagueId,
+        kickoff: c.kickoff,
+        market: c.market,
+        selection: c.selection,
+        odds: Math.round(c.odds * 100) / 100,
+        bookmaker_count: c.bookmakerCount,
+        confidence: c.confidence,
+        implied_probability: Number.isFinite(c.impliedProbability) ? Math.round(c.impliedProbability * 100) / 100 : null,
+        edge: Number.isFinite(c.edge) ? Math.round(c.edge * 100) / 100 : null,
+        cut,
+        favoured: !cut && isFavouredLeg(c),
+        chosen: onSlip.has(key),
+      });
+    }
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await supabaseAdmin
+        .from("combo_pick_candidates")
+        .upsert(rows.slice(i, i + 500), { onConflict: "slate_date,fixture_id,market,selection" });
+      if (error) throw error;
+    }
+    console.log(`[GET_COMBO_PICK] 📝 Saved ${rows.length} candidates (${rows.filter((r) => r.cut).length} cut, ${rows.filter((r) => r.favoured).length} favoured)`);
+  } catch (err) {
+    console.error("[GET_COMBO_PICK] ⚠️ Could not save the candidates (the slip itself is fine):", err);
+  }
+}
 
 function todayWAT(): string {
   // West Africa Time (Lagos, UTC+1) calendar date, YYYY-MM-DD
@@ -175,6 +230,12 @@ async function todaysComboPick() {
         })),
       );
     }
+
+    // Save every candidate leg, then grade earlier days' candidates (shared with the Support Pick:
+    // one API call per day for both, never the real slips). Neither throws.
+    await saveComboPickCandidates(date, newSlate.id, allCandidatesData, combo);
+    const { settleEarlierCandidates } = await import("./support-candidates-settle.server");
+    await settleEarlierCandidates(apiKey, date);
 
     const { data: picks } = await supabaseAdmin
       .from("combo_picks")

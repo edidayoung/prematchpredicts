@@ -1,9 +1,12 @@
 /**
- * Settles the saved Support Pick candidates (won / lost / void), so other ways of choosing can be
- * compared on real results. It never touches the real Support Pick, which an admin still settles by hand.
+ * Settles the saved Support Pick and Combo Pick candidates (won / lost / void), so other ways of
+ * choosing can be compared on real results. It never touches the real slips, which an admin still
+ * settles by hand.
  *
- * Runs only when Generate makes a new day's slip, after that slip is saved. One API-Football call per
- * earlier day (at most MAX_DAYS_PER_RUN), and it never throws: a failed settle can't cost the day's pick.
+ * Runs only when Generate makes a new day's Support or Combo slip, after that slip is saved. One
+ * API-Football call per earlier day grades both tables (at most MAX_DAYS_PER_RUN days), so whichever
+ * Generate runs second finds nothing left to call for. It never throws: a failed settle can't cost
+ * the day's pick.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { everyRow } from "./every-row";
@@ -12,6 +15,8 @@ const MAX_DAYS_PER_RUN = 3;
 const HOURS_AFTER_KICKOFF = 3; // a game takes about 2 hours; the third covers stoppages and delays
 const FINISHED = new Set(["FT", "AET", "PEN"]);
 const VOIDED = new Set(["PST", "CAN", "ABD", "AWD", "WO"]);
+const TABLES = ["support_pick_candidates", "combo_pick_candidates"] as const;
+type CandidateTable = (typeof TABLES)[number];
 
 export type CandidateToGrade = {
   id: string;
@@ -113,19 +118,24 @@ export function gradeCandidate(c: CandidateToGrade, fx: FixtureResult | undefine
 }
 
 /** Settles earlier days' waiting candidates. Called after a new day's slip is saved; never throws. */
-export async function settleEarlierSupportCandidates(apiKey: string, today: string): Promise<void> {
+export async function settleEarlierCandidates(apiKey: string, today: string): Promise<void> {
   try {
     const cutoff = new Date(Date.now() - HOURS_AFTER_KICKOFF * 60 * 60 * 1000).toISOString();
-    const waiting = await everyRow((from, to) =>
-      supabaseAdmin
-        .from("support_pick_candidates")
-        .select("id, slate_date, fixture_id, market, selection, home_team, away_team")
-        .eq("status", "pending")
-        .lt("slate_date", today)
-        .lt("kickoff", cutoff)
-        .order("slate_date", { ascending: false })
-        .range(from, to),
-    );
+    const waiting: (CandidateToGrade & { table: CandidateTable })[] = [];
+    for (const table of TABLES) {
+      const rows = await everyRow((from, to) =>
+        supabaseAdmin
+          .from(table)
+          .select("id, slate_date, fixture_id, market, selection, home_team, away_team")
+          .eq("status", "pending")
+          .lt("slate_date", today)
+          .lt("kickoff", cutoff)
+          .order("slate_date", { ascending: false })
+          .range(from, to),
+      );
+      waiting.push(...rows.map((r) => ({ ...(r as CandidateToGrade), table })));
+    }
+    waiting.sort((a, b) => b.slate_date.localeCompare(a.slate_date));
     if (!waiting.length) {
       console.log("[SETTLE_CANDIDATES] Nothing waiting to settle");
       return;
@@ -146,17 +156,18 @@ export async function settleEarlierSupportCandidates(apiKey: string, today: stri
       const byId = new Map(json.response.map((fx) => [fx.fixture.id, fx]));
 
       // One update per game and result, all with the same score
-      const groups = new Map<string, { ids: string[]; values: CandidateUpdate }>();
+      const groups = new Map<string, { table: CandidateTable; ids: string[]; values: CandidateUpdate }>();
       const now = new Date().toISOString();
       let graded = 0;
       for (const c of waiting.filter((w) => w.slate_date === day)) {
         const fx = byId.get(Number(c.fixture_id));
-        const grade = gradeCandidate(c as CandidateToGrade, fx);
+        const grade = gradeCandidate(c, fx);
         if (!grade || !fx) continue;
         graded++;
-        const key = `${c.fixture_id}|${grade}`;
+        const key = `${c.table}|${c.fixture_id}|${grade}`;
         if (!groups.has(key)) {
           groups.set(key, {
+            table: c.table,
             ids: [],
             values: {
               status: grade,
@@ -173,7 +184,7 @@ export async function settleEarlierSupportCandidates(apiKey: string, today: stri
       const jobs = [...groups.values()];
       for (let i = 0; i < jobs.length; i += 8) {
         const results = await Promise.all(
-          jobs.slice(i, i + 8).map((g) => supabaseAdmin.from("support_pick_candidates").update(g.values).in("id", g.ids)),
+          jobs.slice(i, i + 8).map((g) => supabaseAdmin.from(g.table).update(g.values).in("id", g.ids)),
         );
         const failed = results.find((r) => r.error);
         if (failed?.error) throw failed.error;
@@ -184,3 +195,6 @@ export async function settleEarlierSupportCandidates(apiKey: string, today: stri
     console.error("[SETTLE_CANDIDATES] ⚠️ Could not settle the candidates (today's pick is fine):", err);
   }
 }
+
+/** The Support Pick's name for it, kept so its caller doesn't change. */
+export const settleEarlierSupportCandidates = settleEarlierCandidates;

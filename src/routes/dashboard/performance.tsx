@@ -15,6 +15,7 @@ import { matchName, money } from "@/lib/pick-format";
 import { RULES, testRule, weekdayOf } from "@/lib/patterns";
 import { slipCsv } from "@/lib/slip-csv";
 import { getSupportCandidateStats } from "@/lib/support-candidates.functions";
+import { getComboCandidateStats } from "@/lib/combo-candidates.functions";
 import type { CandidateStats } from "@/lib/support-candidates-stats";
 import { simulateFuture, type Future } from "@/lib/tracker-sim";
 import { dayOfDate, todayWAT } from "@/lib/wat-time";
@@ -228,7 +229,7 @@ function PerformancePage() {
         </div>
       )}
       {model === "daily" && <Patterns daily={daily} />}
-      {model === "support" && <SupportCandidates />}
+      {(model === "support" || model === "combo") && <Candidates key={model} kind={model} />}
       {model === "daily" && <FirstVsSecond daily={daily} canSettle={me.role === "super_admin"} />}
     </div>
   );
@@ -251,16 +252,39 @@ const BET_NAMES: Record<string, string> = {
   "To Win Either Half": "Either half",
 };
 
+/** What differs between the Support and Combo candidates cards. */
+const CANDIDATE_CARDS = {
+  support: {
+    title: "Support Pick candidates",
+    load: () => getSupportCandidateStats(),
+    how: "Every bet the Support Pick model looked at each day, settled from the real results. Each rule is replayed with the model's own steps, at ₦100 a day. The real Support Pick isn't changed.",
+    made: "Support Pick",
+    types: "BY BET TYPE · EVERY CANDIDATE",
+    cutNote: "Blocked: never the real pick, still graded here",
+  },
+  combo: {
+    title: "Combo Pick candidates",
+    load: () => getComboCandidateStats(),
+    how: "Every leg the Combo Pick could have used each day, settled from the real results. Each rule rebuilds the day's slip with the Combo's own steps, at ₦100 a slip. The real Combo slips aren't changed.",
+    made: "Combo slip",
+    types: "BY LEG TYPE · EVERY CANDIDATE",
+    cutNote: "Cut: never used on the slip, still graded here",
+  },
+} as const;
+
 /**
- * Every bet the Support Pick model looked at, settled from the real results: which kinds of bet
- * win, and how other ways of choosing would have done. Read only; the real Support Pick isn't changed.
+ * Every bet (or leg) the Support or Combo Pick model looked at, settled from the real results:
+ * which kinds win, and how other ways of choosing would have done. Read only; the real picks
+ * aren't changed.
  */
-function SupportCandidates() {
+function Candidates({ kind }: { kind: keyof typeof CANDIDATE_CARDS }) {
+  const card = CANDIDATE_CARDS[kind];
   const [stats, setStats] = useState<CandidateStats | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    getSupportCandidateStats()
+    card
+      .load()
       .then((s) => alive && setStats(s))
       .catch(() => alive && setFailed(true));
     return () => {
@@ -277,9 +301,10 @@ function SupportCandidates() {
     avgOdds: number,
     profit: number,
     faded = false,
+    first = false,
   ) => (
     <div key={key} className="pt-day" style={faded ? { opacity: 0.55 } : undefined}>
-      <span className="pt-day-name" tabIndex={0} data-tip={tip}>
+      <span className={`pt-day-name${first ? " td-tone good" : ""}`} tabIndex={0} data-tip={tip}>
         {name}
       </span>
       <span className="td-num pt-day-record">
@@ -300,12 +325,12 @@ function SupportCandidates() {
     <section className="pk-detail pf-card">
       <div className="pf-card-head">
         <h2>
-          Support Pick candidates
+          {card.title}
           <span
             className="pf-info"
             tabIndex={0}
             aria-label="How to read this"
-            data-tip={`How to read this\nEvery bet the Support Pick model looked at each day, settled from the real results. Each rule is replayed with the model's own steps, at ₦100 a day. The real Support Pick isn't changed.`}
+            data-tip={`How to read this\n${card.how}`}
           >
             <Info size={13} aria-hidden="true" />
           </span>
@@ -322,7 +347,7 @@ function SupportCandidates() {
       )}
       {stats && stats.saved === 0 && (
         <p className="td-note">
-          Nothing saved yet. Candidates are saved each time Generate makes a new Support Pick, and
+          Nothing saved yet. Candidates are saved each time Generate makes a new {card.made}, and
           settled the next day.
         </p>
       )}
@@ -349,18 +374,19 @@ function SupportCandidates() {
               )}
             </div>
             <div className="pt-days">
-              <span className="td-label">BY BET TYPE · EVERY CANDIDATE</span>
+              <span className="td-label">{card.types}</span>
               {stats.markets.length === 0 && <p className="td-note">No results yet.</p>}
               {stats.markets.map((m) =>
                 row(
                   m.market,
                   BET_NAMES[m.market] ?? m.market,
-                  `${m.market}${m.blocked ? "\nBlocked: never the real pick, still graded here" : ""}\nAverage price ${m.avgOdds ? m.avgOdds.toFixed(2) : "–"}${m.voided ? ` · ${m.voided} void` : ""}`,
+                  `${m.market}${m.blocked ? `\n${card.cutNote}` : ""}${m.favoured ? "\nFavoured: taken first when building the slip" : ""}\nAverage price ${m.avgOdds ? m.avgOdds.toFixed(2) : "–"}${m.voided ? ` · ${m.voided} void` : ""}`,
                   m.won,
                   m.lost,
                   m.avgOdds,
                   m.profit,
                   m.blocked,
+                  !!m.favoured,
                 ),
               )}
             </div>

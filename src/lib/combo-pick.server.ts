@@ -10,6 +10,8 @@
  * 6. Target total odds: 1.25 - 1.60 (realistic for safe accumulator)
  */
 
+import { isCutLeg, isFavouredLeg } from "./combo-pick-rules";
+
 const DEFAULT_MIN_CONFIDENCE_FOOTBALL = 50;
 const TARGET_ODDS_MIN = 1.40;
 const TARGET_ODDS_MAX = 1.80; 
@@ -720,12 +722,15 @@ export function buildComboPick(candidates: ComboPickCandidate[]): ComboPickCandi
     return [];
   }
   
-  const footballPicks = candidates.filter(c => c.sportType === "football");
+  // Cut legs are never used (see combo-pick-rules.ts); there's no going back to them
+  const footballPicks = candidates.filter(c => c.sportType === "football" && !isCutLeg(c));
   
-  console.log(`[COMBO_PICK] Building from ${footballPicks.length} candidates`);
+  console.log(`[COMBO_PICK] Building from ${footballPicks.length} candidates (${candidates.length - footballPicks.length} cut)`);
   
-  // Sort by confidence (highest first)
-  const sorted = [...footballPicks].sort((a, b) => b.confidence - a.confidence);
+  // Favoured legs first (Under 3.5 up to 1.30, home team to win at 1.10–1.35), then by confidence
+  const sorted = [...footballPicks].sort(
+    (a, b) => Number(isFavouredLeg(b)) - Number(isFavouredLeg(a)) || b.confidence - a.confidence,
+  );
   
   let bestCombo: ComboPickCandidate[] = [];
   let bestTotalOdds = 0;
