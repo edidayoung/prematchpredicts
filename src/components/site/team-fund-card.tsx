@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { MAX_LEVEL, STATUS_LABEL } from "@/lib/team-fund-rules";
 import type { TeamFundCard as Card, TeamFundToday } from "@/lib/team-fund.functions";
 import { heatColor, naira } from "@/lib/tracker-math";
-import { dayOfDate, todayWAT } from "@/lib/wat-time";
+import { dayOfDate } from "@/lib/wat-time";
 
 /*
  * The team fund on the Edidangle list: pinned above the paper trackers, never sorted
@@ -12,9 +12,6 @@ import { dayOfDate, todayWAT } from "@/lib/wat-time";
  */
 
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${naira(Math.abs(n))}`;
-
-const daysBetween = (a: string, b: string) =>
-  Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
 function todayText(t: TeamFundToday): { text: string; tone?: string } {
   switch (t.kind) {
@@ -48,8 +45,6 @@ export function TeamFundCard({ card }: { card: Card }) {
   if (!t) return null;
   const over = t.status !== "active";
   const change = t.current_bankroll - t.starting_bankroll;
-  const days = daysBetween(t.start_date, t.end_date) + 1;
-  const day = Math.min(days, Math.max(0, daysBetween(t.start_date, todayWAT()) + 1));
   const heat = heatColor((t.current_level - 1) / (MAX_LEVEL - 1));
   const today = todayText(card.today);
 
@@ -75,7 +70,9 @@ export function TeamFundCard({ card }: { card: Card }) {
           ) : (
             <>
               Normal · {MAX_LEVEL} levels · Compounding on ·{" "}
-              {day > 0 ? `Day ${day} of ${days}` : `${days} days`}
+              {card.days.done > 0
+                ? `Day ${card.days.done} of ${card.days.planned}`
+                : `${card.days.planned} days`}
             </>
           )}
         </small>

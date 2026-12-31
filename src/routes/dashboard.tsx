@@ -1,4 +1,11 @@
-import { createFileRoute, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TipLayer } from "@/components/site/tip-layer";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -93,6 +100,37 @@ function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const path = location.pathname;
+  const router = useRouter();
+
+  // Where a click is taking us, set the moment a link is clicked. The router keeps the old page on
+  // screen until the new page's data has loaded, so without this nothing seemed to happen at first.
+  // A click is an urgent update, so the lit tab, the running light and the faded page show at once.
+  const [going, setGoing] = useState<string | null>(null);
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname + url.search === window.location.pathname + window.location.search) return;
+      setGoing(url.pathname);
+    };
+    document.addEventListener("click", onClick, true);
+    const stop = router.subscribe("onResolved", () => setGoing(null));
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      stop();
+    };
+  }, [router]);
+  // Never stuck: if a page change is cancelled, it clears by itself
+  useEffect(() => {
+    if (!going) return;
+    const timer = setTimeout(() => setGoing(null), 15000);
+    return () => clearTimeout(timer);
+  }, [going]);
+  // The page we're on, or the one we're on the way to
+  const shown = going ?? path;
   const { me, queryClient } = Route.useRouteContext();
   const [moreOpen, setMoreOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -133,7 +171,7 @@ function DashboardLayout() {
   useEffect(() => {
     if (moreOpen) closeMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [shown]);
 
   useEffect(() => {
     const wide = window.matchMedia("(min-width: 1024px)");
@@ -154,8 +192,8 @@ function DashboardLayout() {
     }
   };
 
-  const moreActive = moreOpen || MORE.some((s) => isOn(s, path));
-  const tabIndex = moreActive ? PHONE_TABS.length : PHONE_TABS.findIndex((s) => isOn(s, path));
+  const moreActive = moreOpen || MORE.some((s) => isOn(s, shown));
+  const tabIndex = moreActive ? PHONE_TABS.length : PHONE_TABS.findIndex((s) => isOn(s, shown));
   const roleBadge = <span className={`cr-role ${me.role}`}>{ROLE_LABEL[me.role]}</span>;
 
   const accountCard = (
@@ -182,7 +220,7 @@ function DashboardLayout() {
         </Link>
         <nav aria-label="Admin" className="cr-nav">
           {SECTIONS.map((s) => {
-            const on = isOn(s, path);
+            const on = isOn(s, shown);
             return (
               <div key={s.to}>
                 <Link
@@ -201,6 +239,10 @@ function DashboardLayout() {
       </aside>
 
       <main className="cr-main">
+        {going && <span className="cr-going" aria-hidden="true" />}
+        <span className="sr-only" role="status">
+          {going ? "Loading the page" : ""}
+        </span>
         <header className="cr-top">
           <Link to="/dashboard" className="cr-logo" aria-label="PrematchPredicts, Today">
             <img src="/Logo.png" alt="PrematchPredicts" />
@@ -209,7 +251,7 @@ function DashboardLayout() {
         </header>
 
         {/* Page content - Scrollable with smooth transitions */}
-        <div className="cr-scroll">
+        <div className={going ? "cr-scroll leaving" : "cr-scroll"}>
           <div className="animate-in fade-in duration-300">
             <Outlet />
           </div>
@@ -226,7 +268,7 @@ function DashboardLayout() {
             }}
           />
           {PHONE_TABS.map((s) => {
-            const on = isOn(s, path);
+            const on = isOn(s, shown);
             return (
               <Link
                 key={s.to}
@@ -264,7 +306,7 @@ function DashboardLayout() {
           <div className="cr-sheet-body" role="dialog" aria-label="More" {...moreSwipe}>
             <span className="cr-sheet-grip" />
             {MORE.map((s) => {
-              const on = isOn(s, path);
+              const on = isOn(s, shown);
               return (
                 <Link
                   key={s.to}

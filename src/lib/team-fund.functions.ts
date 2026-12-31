@@ -123,18 +123,25 @@ const EMPTY_STATS: TeamFundStats = {
 };
 
 /** Everything the tracker page and the Trackers card show. Settles a finished bet first. */
-export const getTeamFund = createServerFn({ method: "GET" }).handler(
-  async (): Promise<TeamFundView> => {
+export const getTeamFund = createServerFn({ method: "GET" })
+  .validator((data: { fundId?: string } | undefined) => data ?? {})
+  .handler(async ({ data }): Promise<TeamFundView> => {
     const { verifyAdminStaff } = await import("./admin-staff.server");
     const staff = await verifyAdminStaff(auth());
-    const canEdit = staff.role === "super_admin" && staff.aal === "aal2";
+    const isOwner = staff.role === "super_admin" && staff.aal === "aal2";
     const s = await import("./team-fund.server");
 
-    const found = await s.loadTracker();
+    // The newest fund is the one that can change; any older one opens read only
+    const newest = await s.loadTracker();
+    let found = newest;
+    if (data.fundId && data.fundId !== newest?.id) {
+      found = await s.loadTrackerById(data.fundId);
+      if (!found) throw new Error("That team fund wasn't found.");
+    }
     if (!found) {
       return {
         tracker: null,
-        canEdit,
+        canEdit: isOwner,
         ladder: [],
         bets: [],
         changes: [],
@@ -142,11 +149,15 @@ export const getTeamFund = createServerFn({ method: "GET" }).handler(
         next: null,
         missing: [],
         stats: EMPTY_STATS,
+        funds: [],
+        past: false,
       };
     }
-    const tracker = await s.settleOpenBets(found);
+    const past = found.id !== newest?.id;
+    const canEdit = isOwner && !past;
+    const tracker = past ? found : await s.settleOpenBets(found);
     const db = s.db();
-    const [betsRes, changesRes, checksRes, picks] = await Promise.all([
+    const [betsRes, changesRes, checksRes, picks, allFunds] = await Promise.all([
       db
         .from("team_fund_bets")
         .select("*")
@@ -164,6 +175,7 @@ export const getTeamFund = createServerFn({ method: "GET" }).handler(
         .eq("tracker_id", tracker.id)
         .order("check_date", { ascending: false }),
       s.picksInRange(tracker),
+      s.listFunds(),
     ]);
     for (const r of [betsRes, changesRes, checksRes]) {
       if (r.error) throw new Error(`Couldn't read the team fund: ${r.error.message}`);
@@ -227,9 +239,20 @@ export const getTeamFund = createServerFn({ method: "GET" }).handler(
         bets,
         Math.round((tracker.current_bankroll - tracker.starting_bankroll) * 100) / 100,
       ),
+      funds: allFunds.map((f) => ({
+        id: f.id,
+        name: f.name,
+        status: f.status,
+        start_date: f.start_date,
+        end_date: f.end_date,
+        starting_bankroll: f.starting_bankroll,
+        current_bankroll: f.current_bankroll,
+        created_at: f.created_at,
+        current: f.id === newest?.id,
+      })),
+      past,
     };
-  },
-);
+  });
 
 /** Start the test. Rules are locked: Normal, 6 levels, compounding on. One running at a time. */
 export const createTeamFundTracker = createServerFn({ method: "POST" })
@@ -658,6 +681,8 @@ export type TeamFundCard = {
   canCreate: boolean;
   today: TeamFundToday;
   proof: { complete: number; settled: number };
+  /** Days that had a Daily Pick so far, out of the days planned at the start. */
+  days: { done: number; planned: number };
 };
 
 /** The small version for the Edidangle list. Settles a finished bet first, like the page does. */
@@ -674,10 +699,11 @@ export const getTeamFundCard = createServerFn({ method: "GET" }).handler(
         canCreate: isOwner,
         today: { kind: "none" },
         proof: { complete: 0, settled: 0 },
+        days: { done: 0, planned: 0 },
       };
 
     const t = await s.settleOpenBets(found);
-    const [betsRes, picks] = await Promise.all([
+    const [betsRes, picks, planned] = await Promise.all([
       s
         .db()
         .from("team_fund_bets")
@@ -685,6 +711,7 @@ export const getTeamFundCard = createServerFn({ method: "GET" }).handler(
         .eq("tracker_id", t.id)
         .order("pick_date", { ascending: false }),
       s.picksInRange(t),
+      s.plannedEnd(t),
     ]);
     if (betsRes.error)
       throw new Error(`Couldn't read the team fund's bets: ${betsRes.error.message}`);
@@ -723,6 +750,14 @@ export const getTeamFundCard = createServerFn({ method: "GET" }).handler(
       canCreate: isOwner && t.status !== "active",
       today,
       proof: { complete: settled.filter((r) => r.settled_shot).length, settled: settled.length },
+      days: {
+        done: picks.length,
+        planned:
+          Math.round(
+            (Date.parse(`${planned}T12:00:00Z`) - Date.parse(`${t.start_date}T12:00:00Z`)) /
+              86_400_000,
+          ) + 1,
+      },
     };
   },
 );

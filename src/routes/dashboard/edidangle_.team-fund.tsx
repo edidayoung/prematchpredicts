@@ -2,6 +2,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BadgeCheck,
+  Download,
   Ban,
   Banknote,
   History,
@@ -25,9 +26,11 @@ import {
   type TeamFundChange,
   type TeamFundCheck,
   type TeamFundPick,
+  type TeamFundSummary,
   type TeamFundView,
 } from "@/lib/team-fund-rules";
 import { getTeamFund } from "@/lib/team-fund.functions";
+import { teamFundReport, teamFundReportName } from "@/lib/team-fund-report";
 import { heatColor, naira } from "@/lib/tracker-math";
 import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
 
@@ -37,19 +40,47 @@ import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
  * mistaken for a paper tracker.
  */
 
-type Search = { sample?: "1" };
+/** sample: made-up numbers on localhost. fund: an older fund to open read only. */
+type Search = { sample?: "1"; fund?: string };
 
 export const Route = createFileRoute("/dashboard/edidangle_/team-fund")({
-  validateSearch: (search: Record<string, unknown>): Search =>
-    search.sample === "1" || search.sample === 1 ? { sample: "1" } : {},
-  loaderDeps: ({ search }) => ({ sample: search.sample }),
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    ...(search.sample === "1" || search.sample === 1 ? { sample: "1" as const } : {}),
+    ...(typeof search.fund === "string" && /^[0-9a-f-]{36}$/.test(search.fund)
+      ? { fund: search.fund }
+      : {}),
+  }),
+  loaderDeps: ({ search }) => ({ sample: search.sample, fund: search.fund }),
   loader: async ({ deps }): Promise<TeamFundView & { sample?: boolean }> => {
     // Local check only: the preview's made-up numbers. Left out of the live build.
     if (import.meta.env.DEV && deps.sample) {
       const { SAMPLE_VIEW } = await import("@/lib/team-fund-sample");
-      return { ...SAMPLE_VIEW, sample: true };
+      // A past fund opened in sample mode shows the same numbers, read only
+      if (!deps.fund) return { ...SAMPLE_VIEW, sample: true };
+      // A past fund in sample mode: the same numbers, read only, as finished (or failed for "First go")
+      const failed = deps.fund.endsWith("1");
+      return {
+        ...SAMPLE_VIEW,
+        sample: true,
+        past: true,
+        canEdit: false,
+        tracker: { ...SAMPLE_VIEW.tracker!, status: failed ? "stopped" : "finished" },
+        changes: [
+          {
+            id: "end",
+            bet_id: null,
+            action: failed ? "failed" : "finished",
+            old_value: null,
+            new_value: null,
+            reason: failed ? "Money ran out" : null,
+            by_email: null,
+            created_at: "2027-03-31T23:00:00Z",
+          },
+          ...SAMPLE_VIEW.changes,
+        ],
+      };
     }
-    return getTeamFund();
+    return getTeamFund({ data: { fundId: deps.fund } });
   },
   pendingComponent: () => <PageLoader fullScreen={false} />,
   component: TeamFundPage,
@@ -87,19 +118,31 @@ function TeamFundPage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  /** The whole fund as a CSV file (summary, every bet, change log, balance checks), made here in the browser. */
+  function downloadReport() {
+    const blob = new Blob([`\uFEFF${teamFundReport(view)}`], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = teamFundReportName(view);
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function saved(text: string) {
     setAsked(null);
     setNotice({ text, id: Date.now() });
     await router.invalidate();
   }
 
+  const t = view.tracker;
+  // Opening another fund starts at the top of the page
   useEffect(() => {
     top.current?.closest(".cr-scroll")?.scrollTo(0, 0);
-  }, []);
-
-  const t = view.tracker;
+  }, [t?.id]);
   const owner = view.canEdit && !view.sample;
-  const act = owner || view.sample ? setAsked : undefined;
+  // Past funds are read only; in sample mode the buttons open the sheets but save nothing
+  const act = !view.past && (owner || view.sample) ? setAsked : undefined;
 
   if (!t) {
     return (
@@ -116,12 +159,23 @@ function TeamFundPage() {
   }
 
   const over = t.status !== "active";
+  // Each day with no Daily Pick moved the end date back one day (logged in the change log)
+  const moved = view.changes.filter((c) => c.action === "end_moved").length;
   const latest = view.bets[0];
   const s = view.stats;
 
   return (
     <div className="pk tf" ref={top}>
       <BackLink />
+      {view.past && (
+        <p className="tf-past-note" role="note">
+          <History size={14} aria-hidden="true" />
+          Past team fund · read only ·{" "}
+          <Link to="/dashboard/edidangle/team-fund" search={(prev) => ({ sample: prev.sample })}>
+            Back to the current one
+          </Link>
+        </p>
+      )}
       {view.sample && (
         <p className="tf-sample td-label" role="note">
           SAMPLE NUMBERS · LOCAL CHECK ONLY · NOTHING IS SAVED HERE
@@ -159,6 +213,8 @@ function TeamFundPage() {
             <p>
               Normal · {MAX_LEVEL} levels · Compounding on · Every Daily Pick ·{" "}
               {dayOfDate(t.start_date)} – {dayOfDate(t.end_date)}
+              {moved > 0 &&
+                ` (moved ${moved} ${moved === 1 ? "day" : "days"} for days with no Daily Pick)`}
             </p>
             {over && (
               <span className={`tf-status ${t.status}`}>
@@ -246,14 +302,18 @@ function TeamFundPage() {
           })}
         </ol>
 
-        <Today view={view} latest={latest} act={act} open={setViewing} />
+        {over ? (
+          <FinalResult view={view} />
+        ) : (
+          <Today view={view} latest={latest} act={act} open={setViewing} />
+        )}
 
         {view.missing.length > 0 && (
           <Missing picks={view.missing} level={t.current_level} act={act} />
         )}
 
         <div className="tf-cols">
-          <BetLog bets={view.bets} act={act} open={setViewing} />
+          <BetLog bets={view.bets} act={act} open={setViewing} onDownload={downloadReport} />
           <aside className="tf-side">
             <ChangeLog changes={view.changes} meEmail={me.email} />
             <Checks
@@ -264,6 +324,8 @@ function TeamFundPage() {
           </aside>
         </div>
       </section>
+
+      <PastFunds funds={view.funds} viewing={t.id} />
     </div>
   );
 }
@@ -540,10 +602,26 @@ function ResultChip({ b }: { b: TeamFundBet }) {
 }
 
 /** Every day of the test, newest first. Nothing in it can be deleted. */
-function BetLog({ bets, act, open }: { bets: TeamFundBet[]; act: Act; open: Open }) {
+function BetLog({
+  bets,
+  act,
+  open,
+  onDownload,
+}: {
+  bets: TeamFundBet[];
+  act: Act;
+  open: Open;
+  onDownload: () => void;
+}) {
   return (
     <div className="tf-log">
-      <h2 className="tf-h2">Every bet</h2>
+      <div className="tf-log-head">
+        <h2 className="tf-h2">Every bet</h2>
+        <button type="button" className="tf-btn" onClick={onDownload}>
+          <Download size={14} aria-hidden="true" />
+          Download report
+        </button>
+      </div>
       {bets.length === 0 ? (
         <p className="td-sub">The first bet shows here once it's placed.</p>
       ) : (
@@ -669,6 +747,12 @@ const CHANGE_TEXT: Record<string, (c: TeamFundChange) => ReactNode> = {
   settled_shot_replaced: () => <>Settled ticket screenshot replaced</>,
   failed: (c) => <>FAILED · Money ran out{c.new_value ? ` (${c.new_value})` : ""}</>,
   finished: () => <>The test finished</>,
+  end_moved: (c) => (
+    <>
+      End date moved to {c.new_value ? dayOfDate(c.new_value) : "a later day"}
+      {c.reason ? ` · ${c.reason.charAt(0).toLowerCase()}${c.reason.slice(1)}` : ""}
+    </>
+  ),
 };
 
 /** Every edit after the fact, with its reason. Kept forever. */
@@ -696,7 +780,9 @@ function ChangeLog({ changes, meEmail }: { changes: TeamFundChange[]; meEmail: s
               <span className={c.action === "failed" ? "td-tone bad" : undefined}>
                 {(CHANGE_TEXT[c.action] ?? (() => c.action))(c)}
               </span>
-              {c.reason && c.action !== "failed" && <span className="tf-dim">“{c.reason}”</span>}
+              {c.reason && c.action !== "failed" && c.action !== "end_moved" && (
+                <span className="tf-dim">“{c.reason}”</span>
+              )}
             </li>
           ))}
         </ol>
@@ -753,4 +839,142 @@ function dayAfter(day: string) {
   const d = new Date(`${day}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
+}
+
+/** Every finished or failed team fund; one click opens it here, read only. */
+function PastFunds({ funds, viewing }: { funds: TeamFundSummary[]; viewing: string }) {
+  const past = funds.filter((f) => !f.current);
+  if (!past.length) return null;
+  return (
+    <section className="tf-past" aria-label="Past team funds">
+      <h2 className="tf-h2">Past team funds</h2>
+      <ul>
+        {past.map((f) => {
+          const change = f.current_bankroll - f.starting_bankroll;
+          const pct = (change / f.starting_bankroll) * 100;
+          const on = f.id === viewing;
+          return (
+            <li key={f.id}>
+              <Link
+                to="/dashboard/edidangle/team-fund"
+                search={(prev) => ({ ...prev, fund: f.id })}
+                className={`tf-past-row${on ? " on" : ""}`}
+                aria-current={on ? "page" : undefined}
+              >
+                <span className="tf-past-name">
+                  <b>{f.name}</b>
+                  <small>
+                    {dayOfDate(f.start_date)} – {dayOfDate(f.end_date)}
+                  </small>
+                </span>
+                <span className={`tf-past-status ${f.status}`}>
+                  {f.status === "stopped"
+                    ? "FAILED"
+                    : f.status === "finished"
+                      ? "FINISHED"
+                      : "RUNNING"}
+                </span>
+                <span className="td-num tf-past-money">
+                  {naira(f.starting_bankroll)} → {naira(f.current_bankroll)}
+                </span>
+                <span className={`td-num td-tone ${change >= 0 ? "good" : "bad"}`}>
+                  {change >= 0 ? "+" : "−"}
+                  {Math.abs(pct).toFixed(1)}%
+                </span>
+                {on && <span className="tf-past-viewing">VIEWING</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * When a fund has ended: its final result in one place. Shown in place of "Today" on a finished or
+ * failed fund, so the team sees how it ended without adding up the bet log.
+ */
+function FinalResult({ view }: { view: TeamFundView }) {
+  const t = view.tracker!;
+  const s = view.stats;
+  const failed = t.status === "stopped";
+  const change = t.current_bankroll - t.starting_bankroll;
+  const ended = view.changes.find((c) => c.action === (failed ? "failed" : "finished"))?.created_at;
+  // The end date set at the start, before days with no Daily Pick moved it
+  const moves = view.changes.filter((c) => c.action === "end_moved");
+  const plannedEnd = moves.length ? (moves[moves.length - 1]!.old_value ?? t.end_date) : t.end_date;
+  const planned =
+    Math.round(
+      (Date.parse(`${plannedEnd}T12:00:00Z`) - Date.parse(`${t.start_date}T12:00:00Z`)) /
+        86_400_000,
+    ) + 1;
+  const pickDays = view.bets.length + view.missing.length;
+  const highest = Math.max(0, ...view.bets.map((b) => b.level ?? 0));
+  // Losses in a row; a day not placed or a void doesn't break the run (the level stays the same)
+  let run = 0;
+  let longest = 0;
+  for (const b of [...view.bets].sort((a, c) => a.pick_date.localeCompare(c.pick_date))) {
+    if (b.state !== "settled" || b.result === "void") continue;
+    run = b.result === "lost" ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  return (
+    <div className={`tf-final${failed ? " failed" : ""}`}>
+      <span className="tf-final-head">
+        {failed ? (
+          <TriangleAlert size={14} aria-hidden="true" />
+        ) : (
+          <BadgeCheck size={14} aria-hidden="true" />
+        )}
+        {failed ? "FAILED · MONEY RAN OUT" : "FINAL RESULT · FINISHED"}
+        {ended ? ` · ${dayWAT(ended).toUpperCase()}` : ""}
+      </span>
+      <div className="tf-final-money">
+        <b className="td-num">{naira(t.current_bankroll)}</b>
+        <span className={`td-num td-tone ${change >= 0 ? "good" : "bad"}`}>
+          {signed(change)} · {change >= 0 ? "+" : "−"}
+          {Math.abs((change / t.starting_bankroll) * 100).toFixed(1)}%
+        </span>
+        <span className="tf-dim">
+          from {naira(t.starting_bankroll)} · {dayOfDate(t.start_date)} – {dayOfDate(t.end_date)}
+        </span>
+      </div>
+      <dl className="tf-final-facts">
+        <div>
+          <dt className="td-label">RECORD</dt>
+          <dd className="td-num">
+            <span className="td-tone good">{s.wins}W</span> ·{" "}
+            <span className="td-tone bad">{s.losses}L</span>
+            <small>
+              {s.voids ? ` · ${s.voids} void` : ""}
+              {s.skipped ? ` · ${s.skipped} skipped` : ""}
+            </small>
+          </dd>
+        </div>
+        <div>
+          <dt className="td-label">DAYS WITH A PICK</dt>
+          <dd className="td-num">
+            {pickDays} <small>of {planned} planned</small>
+          </dd>
+        </div>
+        <div>
+          <dt className="td-label">PROOF</dt>
+          <dd className="td-num">
+            {s.proofComplete} <small>of {s.settled} settled</small>
+          </dd>
+        </div>
+        <div>
+          <dt className="td-label">HIGHEST LEVEL</dt>
+          <dd className="td-num">
+            {highest || "–"} <small>of {MAX_LEVEL}</small>
+          </dd>
+        </div>
+        <div>
+          <dt className="td-label">LONGEST LOSING RUN</dt>
+          <dd className="td-num">{longest}</dd>
+        </div>
+      </dl>
+    </div>
+  );
 }

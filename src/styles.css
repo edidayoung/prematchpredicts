@@ -254,6 +254,53 @@
 .cr-scroll {
   flex: 1;
   overflow-y: auto;
+  transition: opacity 0.2s ease;
+}
+/* The moment a link is clicked: a thin light runs along the top and the old page steps back */
+.cr-main {
+  position: relative;
+}
+.cr-scroll.leaving {
+  opacity: 0.55;
+}
+.cr-going {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(0, 199, 52, 0.15);
+}
+.cr-going::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, #1bd44b, transparent);
+  box-shadow: 0 0 8px rgba(27, 212, 75, 0.6);
+  animation: cr-going 1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes cr-going {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-scroll {
+    transition: none;
+  }
+  .cr-going::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.8;
+  }
 }
 .cr-top,
 .cr-tabs {
@@ -8060,4 +8107,170 @@ button.tf-shot:hover {
   .tf-reason {
     transition: none;
   }
+}
+
+/* Team fund: past funds, and the note when one is open read only */
+.tf-past-note {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #6f6a5c;
+  border-radius: 3px;
+  color: #d9cfb4;
+  font-size: 13px;
+}
+.tf-past-note a {
+  color: #efe4c8;
+}
+.tf-past {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.tf-past ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tf-past-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 12px 14px;
+  border: 1px solid #1f2723;
+  border-radius: 3px;
+  background: #0c100e;
+  color: #eef2ef;
+  text-decoration: none;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tf-past-row:hover {
+  border-color: #d9cfb4;
+  transform: translateY(-1px);
+}
+.tf-past-row.on {
+  border-color: #d9cfb4;
+}
+.tf-past-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tf-past-name b {
+  font-size: 14px;
+}
+.tf-past-name small {
+  font-size: 12px;
+  color: #a1aaa4;
+}
+.tf-past-status {
+  padding: 3px 7px;
+  border: 1px solid #6f6a5c;
+  border-radius: 2px;
+  color: #d9cfb4;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.tf-past-status.stopped {
+  color: #ff7c69;
+  border-color: rgba(255, 124, 105, 0.45);
+  background: rgba(255, 124, 105, 0.08);
+}
+.tf-past-money {
+  font-size: 13px;
+  color: #c9d0cb;
+}
+.tf-past-viewing {
+  color: #efe4c8;
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-past-row {
+    transition: none;
+  }
+}
+
+/* Team fund: the final result, in place of "Today" once a fund has ended */
+.tf-final {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid #d9cfb4;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(239, 228, 200, 0.05), transparent 60%);
+}
+.tf-final.failed {
+  border-color: rgba(255, 124, 105, 0.5);
+  background: linear-gradient(180deg, rgba(255, 124, 105, 0.07), transparent 60%);
+}
+.tf-final-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #efe4c8;
+  font: 600 11.5px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+.tf-final.failed .tf-final-head {
+  color: #ff7c69;
+}
+.tf-final-money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+.tf-final-money b {
+  font-size: 36px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.tf-final-money .td-tone {
+  font-size: 15px;
+}
+.tf-final-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid #1f2723;
+}
+.tf-final-facts dt {
+  margin: 0 0 6px;
+}
+.tf-final-facts dd {
+  margin: 0;
+  font-size: 18px;
+}
+.tf-final-facts small {
+  font-size: 12px;
+  color: #a1aaa4;
+}
+@media (max-width: 900px) {
+  .tf-final-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tf-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }

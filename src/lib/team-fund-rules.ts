@@ -71,6 +71,34 @@ export function settle(bet: {
   return { profit, bankrollAfter, nextLevel, nextBase, failed };
 }
 
+export const addDays = (day: string, n: number) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Where the end date lands once days with no Daily Pick are left out: walking each finished day
+ * from the start, every day without a pick moves the end back one day (and newly reached days
+ * count too). Returns the end and the days that moved it, oldest first.
+ */
+export function shiftedEnd(
+  start: string,
+  plannedEnd: string,
+  lastFinishedDay: string,
+  pickDays: Set<string>,
+) {
+  let end = plannedEnd;
+  const missed: string[] = [];
+  for (let day = start; day <= lastFinishedDay && day <= end; day = addDays(day, 1)) {
+    if (!pickDays.has(day)) {
+      missed.push(day);
+      end = addDays(end, 1);
+    }
+  }
+  return { end, missed };
+}
+
 export type TrackerStatus = "active" | "stopped" | "finished";
 
 /** "stopped" only ever means the money ran out: there is no manual stop. */
@@ -195,4 +223,24 @@ export type TeamFundView = {
   /** Earlier Daily Picks with no record at all: these need a "not placed" reason. */
   missing: TeamFundPick[];
   stats: TeamFundStats;
+  /** Every team fund ever made, newest first, for the "Past team funds" list. */
+  funds: TeamFundSummary[];
+  /** Showing an older fund: read only. */
+  past: boolean;
+};
+
+/** One fund in the list of all team funds. */
+export type TeamFundSummary = Pick<
+  TeamFundTracker,
+  | "id"
+  | "name"
+  | "status"
+  | "start_date"
+  | "end_date"
+  | "starting_bankroll"
+  | "current_bankroll"
+  | "created_at"
+> & {
+  /** The newest fund: the only one that can still change. */
+  current: boolean;
 };

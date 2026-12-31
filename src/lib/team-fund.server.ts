@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { todayWAT } from "./wat-time";
+import { dayOfDate, todayWAT } from "./wat-time";
 import {
+  addDays,
+  shiftedEnd,
   TEAM_FUND_BUCKET,
   resultOf,
   settle,
@@ -41,6 +43,28 @@ export function toTracker(r: Row): TeamFundTracker {
 
 const TRACKER_COLUMNS =
   "id, name, bookmaker, starting_bankroll, current_bankroll, base_stake, current_level, start_date, end_date, status, created_at";
+
+/** One fund by its id, or null when there's no such fund. */
+export async function loadTrackerById(id: string): Promise<TeamFundTracker | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const { data, error } = await db()
+    .from("team_fund_trackers")
+    .select(TRACKER_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't read the team fund: ${error.message}`);
+  return data ? toTracker(data as Row) : null;
+}
+
+/** Every team fund, newest first. */
+export async function listFunds(): Promise<TeamFundTracker[]> {
+  const { data, error } = await db()
+    .from("team_fund_trackers")
+    .select(TRACKER_COLUMNS)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Couldn't read the team funds: ${error.message}`);
+  return (data ?? []).map((r) => toTracker(r as Row));
+}
 
 /** The running tracker, or else the newest one (so a failed or finished test still shows). */
 export async function loadTracker(): Promise<TeamFundTracker | null> {
@@ -132,6 +156,72 @@ export async function audit(
  * at once can't settle it twice. Then closes the test once its last day has passed.
  * Returns the tracker as it now stands.
  */
+/** The end date set when the fund was made, before any day without a Daily Pick moved it. */
+export async function plannedEnd(tracker: TeamFundTracker): Promise<string> {
+  const { data } = await db()
+    .from("team_fund_changes")
+    .select("old_value")
+    .eq("tracker_id", tracker.id)
+    .eq("action", "end_moved")
+    .order("created_at", { ascending: true })
+    .limit(1);
+  return (data?.[0] as Row | undefined)?.old_value
+    ? String((data![0] as Row).old_value)
+    : tracker.end_date;
+}
+
+/**
+ * Days with no Daily Pick don't count: each one moves the end date back a day, and each move is
+ * written to the change log for the team. Worked out again from the planned end every time, so it
+ * never counts a day twice. Only finished days count (today may still get its pick), and a day the
+ * owner chose not to place doesn't move it.
+ */
+export async function shiftEndDate(tracker: TeamFundTracker): Promise<TeamFundTracker> {
+  if (tracker.status !== "active") return tracker;
+  const yesterday = addDays(todayWAT(), -1);
+  if (yesterday < tracker.start_date) return tracker;
+
+  const { count: moved } = await db()
+    .from("team_fund_changes")
+    .select("id", { count: "exact", head: true })
+    .eq("tracker_id", tracker.id)
+    .eq("action", "end_moved");
+  const planned = await plannedEnd(tracker);
+  const { data: picks, error } = await db()
+    .from("daily_picks")
+    .select("pick_date")
+    .gte("pick_date", tracker.start_date)
+    .lte("pick_date", yesterday);
+  if (error) throw new Error(`Couldn't read the Daily Picks: ${error.message}`);
+  const pickDays = new Set((picks ?? []).map((p) => String((p as Row).pick_date)));
+
+  const { end, missed } = shiftedEnd(tracker.start_date, planned, yesterday, pickDays);
+  if (end <= tracker.end_date) return tracker; // nothing new, and it never moves earlier
+
+  // Only one of two people opening the page at once gets to move it
+  const { data: updated } = await db()
+    .from("team_fund_trackers")
+    .update({ end_date: end })
+    .eq("id", tracker.id)
+    .eq("end_date", tracker.end_date)
+    .select(TRACKER_COLUMNS);
+  if (!updated?.length) return (await loadTracker()) ?? tracker;
+
+  let from = tracker.end_date;
+  for (const day of missed.slice(moved ?? 0)) {
+    const to = addDays(from, 1);
+    await logChange({
+      tracker_id: tracker.id,
+      action: "end_moved",
+      old_value: from,
+      new_value: to,
+      reason: `No Daily Pick on ${dayOfDate(day)}`,
+    });
+    from = to;
+  }
+  return toTracker(updated[0] as Row);
+}
+
 export async function settleOpenBets(tracker: TeamFundTracker): Promise<TeamFundTracker> {
   let current = tracker;
   if (current.status !== "active") return current;
@@ -203,6 +293,7 @@ export async function settleOpenBets(tracker: TeamFundTracker): Promise<TeamFund
     }
   }
 
+  current = await shiftEndDate(current);
   if (todayWAT() > current.end_date) {
     const { count } = await db()
       .from("team_fund_bets")
