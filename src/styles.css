@@ -254,14 +254,10 @@
 .cr-scroll {
   flex: 1;
   overflow-y: auto;
-  transition: opacity 0.2s ease;
 }
-/* The moment a link is clicked: a thin light runs along the top and the old page steps back */
+/* The moment a link is clicked: a thin light runs along the top */
 .cr-main {
   position: relative;
-}
-.cr-scroll.leaving {
-  opacity: 0.55;
 }
 .cr-going {
   position: absolute;
@@ -293,9 +289,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cr-scroll {
-    transition: none;
-  }
   .cr-going::after {
     width: 100%;
     animation: none;

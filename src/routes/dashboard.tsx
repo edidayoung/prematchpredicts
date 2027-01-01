@@ -104,7 +104,7 @@ function DashboardLayout() {
 
   // Where a click is taking us, set the moment a link is clicked. The router keeps the old page on
   // screen until the new page's data has loaded, so without this nothing seemed to happen at first.
-  // A click is an urgent update, so the lit tab, the running light and the faded page show at once.
+  // A click is an urgent update, so the lit tab and the running light show at once.
   const [going, setGoing] = useState<string | null>(null);
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -251,7 +251,7 @@ function DashboardLayout() {
         </header>
 
         {/* Page content - Scrollable with smooth transitions */}
-        <div className={going ? "cr-scroll leaving" : "cr-scroll"}>
+        <div className="cr-scroll">
           <div className="animate-in fade-in duration-300">
             <Outlet />
           </div>
