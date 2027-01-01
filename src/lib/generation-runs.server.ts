@@ -4,6 +4,9 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSuperAdmin } from "./admin-staff.server";
 import { creditsLeft, generateTodayPickNow, type GenerateResult } from "./generate-pick.server";
 import { syncSecondPicks } from "./second-picks.server";
+import { withOddsCopy } from "./run-odds";
+
+export const RUN_ODDS_BUCKET = "generation-odds";
 
 /** One sport in a search: how many leagues and games it had, and its best confidence. */
 export type SportBest = {
@@ -76,14 +79,15 @@ export async function generateAndRecord(day: string): Promise<GenerateResult> {
 
   const startedAt = new Date().toISOString();
   const before = await creditsLeft();
-  const result = await generateTodayPickNow(day);
+  // The search runs exactly as before; a copy of the odds it downloads is kept alongside
+  const { result, odds } = await withOddsCopy(() => generateTodayPickNow(day));
 
   try {
     const used =
       before.remaining !== null && result.credits.remaining !== null
         ? Math.max(0, before.remaining - result.credits.remaining)
         : null;
-    const { error } = await (supabaseAdmin as unknown as SupabaseClient)
+    const { data: run, error } = await (supabaseAdmin as unknown as SupabaseClient)
       .from("generation_runs")
       .insert({
         run_date: day,
@@ -98,8 +102,21 @@ export async function generateAndRecord(day: string): Promise<GenerateResult> {
         credits_used: used,
         best_by_sport: bestBySport(result.lines),
         log: result.lines,
-      });
+      })
+      .select("id")
+      .single();
     if (error) console.error("[GENERATION_RUNS] Run not recorded:", error.message);
+    // Then its odds, one file per search, for the viewer (only when the search downloaded any)
+    const runId = (run as { id?: string } | null)?.id;
+    if (runId && odds.leagues.length) {
+      const { error: oddsError } = await supabaseAdmin.storage
+        .from(RUN_ODDS_BUCKET)
+        .upload(`${day}/${runId}.json`, JSON.stringify(odds), {
+          contentType: "application/json",
+          upsert: true,
+        });
+      if (oddsError) console.error("[GENERATION_RUNS] Odds not kept:", oddsError.message);
+    }
   } catch (error) {
     console.error("[GENERATION_RUNS] Run not recorded:", error);
   }

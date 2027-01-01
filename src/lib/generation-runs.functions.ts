@@ -130,3 +130,64 @@ export const getSlipRuns = createServerFn({ method: "GET" })
         .range(from, to),
     );
   });
+
+/** The pick a search made, to mark it among the odds. */
+export type RunPick = {
+  eventId: string;
+  bookmaker: string;
+  selection: string;
+  line: number;
+  odds: number;
+} | null;
+
+/**
+ * Every odds list a Daily search downloaded (kept since 1 Jan 2027), with the pick it made. Null
+ * when the search kept none (it was made before, or nothing was downloaded). Admins only.
+ */
+export const getRunOdds = createServerFn({ method: "GET" })
+  .validator((data: { id: string }) => data)
+  .handler(async ({ data }) => {
+    const { verifyAdminStaff } = await import("./admin-staff.server");
+    await verifyAdminStaff(getRequest().headers.get("authorization"));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { RUN_ODDS_BUCKET } = await import("./generation-runs.server");
+    const db = supabaseAdmin as unknown as SupabaseClient;
+    const { data: run, error } = await db
+      .from("generation_runs")
+      .select("run_date, pick_id")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (error) throw new Error(`Couldn't read the search: ${error.message}`);
+    if (!run) return null;
+    const { data: file, error: fileError } = await db.storage
+      .from(RUN_ODDS_BUCKET)
+      .download(`${(run as { run_date: string }).run_date}/${data.id}.json`);
+    if (fileError || !file) return null;
+    const odds = JSON.parse(await file.text()) as import("./run-odds").RunOdds;
+    let pick: RunPick = null;
+    const pickId = (run as { pick_id: string | null }).pick_id;
+    if (pickId) {
+      const { data: p } = await db
+        .from("daily_picks")
+        .select("event_id, bookmaker, selection, line, odds")
+        .eq("id", pickId)
+        .maybeSingle();
+      if (p) {
+        const r = p as {
+          event_id: string;
+          bookmaker: string;
+          selection: string;
+          line: number;
+          odds: number;
+        };
+        pick = {
+          eventId: r.event_id,
+          bookmaker: r.bookmaker,
+          selection: r.selection,
+          line: Number(r.line),
+          odds: Number(r.odds),
+        };
+      }
+    }
+    return { odds, pick };
+  });

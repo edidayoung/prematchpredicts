@@ -13,6 +13,8 @@ import { getConnections, type Connections } from "@/lib/connections.functions";
 import {
   getRecentRuns,
   getRunLog,
+  getRunOdds,
+  type RunPick,
   getSlipRuns,
   type PastRun,
 } from "@/lib/generation-runs.functions";
@@ -27,6 +29,8 @@ import {
 } from "@/lib/rest-days";
 import { addRestDays, getRestDays, removeRestDays } from "@/lib/rest-days.functions";
 import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
+import { consensusOf, type RunOdds } from "@/lib/run-odds";
+import { matchName } from "@/lib/pick-format";
 
 export const Route = createFileRoute("/dashboard/system")({
   loader: async () => ({ rest: await getRestDays().catch(() => null) }),
@@ -285,6 +289,23 @@ function RunRow({ run }: { run: SearchRow }) {
   const [log, setLog] = useState<string[] | null>(null);
   const [everything, setEverything] = useState(false);
   const [problem, setProblem] = useState(false);
+  // Daily searches keep every odds list they downloaded (from 1 Jan 2027); opened on request
+  const [odds, setOdds] = useState<{ odds: RunOdds; pick: RunPick } | null | "none" | "loading">(
+    null,
+  );
+
+  async function showOdds() {
+    if (odds && odds !== "loading") {
+      setOdds(null);
+      return;
+    }
+    setOdds("loading");
+    try {
+      setOdds((await getRunOdds({ data: { id: run.id } })) ?? "none");
+    } catch {
+      setOdds("none");
+    }
+  }
 
   async function toggle() {
     const next = !open;
@@ -323,15 +344,137 @@ function RunRow({ run }: { run: SearchRow }) {
               <pre className="td-log">
                 {lines.join("\n").replace(/\n{3,}/g, "\n\n") || "This search saved no log."}
               </pre>
-              {hasCalls && (
-                <button type="button" className="td-link" onClick={() => setEverything((v) => !v)}>
-                  {everything ? "Hide the odds calls" : "Show the odds calls too"}
-                </button>
+              <div className="sy-run-links">
+                {hasCalls && (
+                  <button
+                    type="button"
+                    className="td-link"
+                    onClick={() => setEverything((v) => !v)}
+                  >
+                    {everything ? "Hide the odds calls" : "Show the odds calls too"}
+                  </button>
+                )}
+                {!run.slip && (
+                  <button
+                    type="button"
+                    className="td-link"
+                    onClick={showOdds}
+                    aria-expanded={!!odds && odds !== "loading"}
+                  >
+                    {odds && odds !== "loading" ? "Hide the odds" : "See all the odds"}
+                  </button>
+                )}
+              </div>
+              {odds === "loading" && <p className="td-note">Loading the odds…</p>}
+              {odds === "none" && (
+                <p className="td-note">
+                  This search kept no odds. Searches keep them from 1 Jan 2027, and only when they
+                  downloaded any.
+                </p>
               )}
+              {odds && odds !== "loading" && odds !== "none" && <OddsViewer data={odds} />}
             </>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Every game a Daily search downloaded: each bookmaker's Over/Under line and prices, the middle
+ * line and the fair chance of Over (worked out the same way the search does), with the pick
+ * marked. One game open at a time; the picked one opens first.
+ */
+function OddsViewer({ data }: { data: { odds: RunOdds; pick: RunPick } }) {
+  const games = data.odds.leagues
+    .flatMap((l) => l.games)
+    .sort((a, b) => a.commenceTime.localeCompare(b.commenceTime));
+  const [openId, setOpenId] = useState<string | null>(data.pick?.eventId ?? null);
+  const pick = data.pick;
+  return (
+    <div className="sy-odds">
+      <p className="td-note">
+        {games.length} games from {data.odds.leagues.length} leagues, downloaded at{" "}
+        {clockWAT(data.odds.savedAt)}. Tap a game to see every bookmaker.
+      </p>
+      {games.map((g) => {
+        const c = consensusOf(g);
+        const isPick = pick?.eventId === g.id;
+        const open = openId === g.id;
+        return (
+          <div key={g.id} className={`sy-odds-game${isPick ? " pick" : ""}`}>
+            <button
+              type="button"
+              className="sy-odds-head"
+              onClick={() => setOpenId(open ? null : g.id)}
+              aria-expanded={open}
+            >
+              <span className="sy-odds-match">
+                {matchName(g.homeTeam, g.awayTeam)}
+                {isPick && <span className="sy-odds-tag">THE PICK</span>}
+              </span>
+              <span className="sy-odds-meta td-num">
+                {g.sportTitle} · {dayWAT(g.commenceTime)} {clockWAT(g.commenceTime)} ·{" "}
+                {c.lines.length} bookmakers
+                {c.middle != null && ` · middle line ${c.middle}`}
+                {c.fairOver != null && ` · fair Over ${(c.fairOver * 100).toFixed(1)}%`}
+                {c.spread != null && ` · lines ${c.spread} apart`}
+              </span>
+              <ChevronRight size={15} className="sy-run-arrow" aria-hidden="true" />
+            </button>
+            {open &&
+              (c.lines.length < 2 ? (
+                <p className="td-note">
+                  Fewer than 2 bookmakers quote both sides, so the search skipped this game.
+                </p>
+              ) : (
+                <div className="sy-odds-box">
+                  <table className="sy-odds-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Bookmaker</th>
+                        <th scope="col">Line</th>
+                        <th scope="col">Over</th>
+                        <th scope="col">Under</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...c.lines]
+                        .sort((a, b) => a.line - b.line || a.title.localeCompare(b.title))
+                        .map((l) => {
+                          const chosen =
+                            isPick && pick && l.title === pick.bookmaker && l.line === pick.line;
+                          return (
+                            <tr
+                              key={`${l.title}-${l.line}`}
+                              className={chosen ? "chosen" : undefined}
+                            >
+                              <th scope="row">
+                                {l.title}
+                                {chosen && <span className="sy-odds-tag">CHOSEN</span>}
+                              </th>
+                              <td className="td-num">{l.line}</td>
+                              <td
+                                className={`td-num${chosen && pick?.selection === "Over" ? " on" : ""}`}
+                              >
+                                {l.over.toFixed(2)}
+                              </td>
+                              <td
+                                className={`td-num${chosen && pick?.selection === "Under" ? " on" : ""}`}
+                              >
+                                {l.under.toFixed(2)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
