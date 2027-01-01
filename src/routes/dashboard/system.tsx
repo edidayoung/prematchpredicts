@@ -1,5 +1,13 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Loader2, Moon, RotateCw, Snowflake } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Loader2,
+  Moon,
+  RotateCw,
+  Snowflake,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { SelectMenu } from "@/components/site/select-menu";
 import { PageLoader } from "@/components/ui/page-loader";
@@ -29,7 +37,7 @@ import {
 } from "@/lib/rest-days";
 import { addRestDays, getRestDays, removeRestDays } from "@/lib/rest-days.functions";
 import { clockWAT, dayOfDate, dayWAT, todayWAT } from "@/lib/wat-time";
-import { consensusOf, type RunOdds } from "@/lib/run-odds";
+import { consensusOf, oddsCsv, type RunOdds } from "@/lib/run-odds";
 import { matchName } from "@/lib/pick-format";
 
 export const Route = createFileRoute("/dashboard/system")({
@@ -294,6 +302,35 @@ function RunRow({ run }: { run: SearchRow }) {
     null,
   );
 
+  const [saving, setSaving] = useState(false);
+
+  /** The search's odds as a CSV file, fetched first if they aren't open yet. */
+  async function downloadOdds() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const data =
+        odds && odds !== "loading" && odds !== "none"
+          ? odds
+          : await getRunOdds({ data: { id: run.id } });
+      if (!data) {
+        setOdds("none");
+        return;
+      }
+      const blob = new Blob([`\uFEFF${oddsCsv(data.odds, data.pick)}`], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `prematchpredicts-odds-${run.startedAt.slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setOdds("none");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function showOdds() {
     if (odds && odds !== "loading") {
       setOdds(null);
@@ -362,6 +399,21 @@ function RunRow({ run }: { run: SearchRow }) {
                     aria-expanded={!!odds && odds !== "loading"}
                   >
                     {odds && odds !== "loading" ? "Hide the odds" : "See all the odds"}
+                  </button>
+                )}
+                {!run.slip && odds !== "none" && (
+                  <button
+                    type="button"
+                    className="sy-run-dl"
+                    onClick={downloadOdds}
+                    disabled={saving}
+                  >
+                    {saving ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download size={13} aria-hidden="true" />
+                    )}
+                    Download CSV
                   </button>
                 )}
               </div>

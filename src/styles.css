@@ -8476,7 +8476,39 @@ button.tp-auto-toggle:hover .tp-chev {
 .sy-run-links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 18px;
+}
+.sy-run-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid #2f3934;
+  border-radius: 3px;
+  background: #0f1412;
+  color: #dfe5e0;
+  font: 500 12.5px var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+.sy-run-dl:hover:not(:disabled) {
+  border-color: rgba(27, 212, 75, 0.55);
+  background: rgba(27, 212, 75, 0.06);
+  color: #1bd44b;
+}
+.sy-run-dl:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-run-dl {
+    transition: none;
+  }
 }
 .sy-odds {
   display: flex;

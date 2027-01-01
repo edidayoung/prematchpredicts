@@ -140,3 +140,80 @@ export async function withOddsCopy<T>(
     globalThis.fetch = realFetch;
   }
 }
+
+/** A CSV cell: quoted when the text holds a comma, a quote or a line break. */
+function cell(value: string | number | null | undefined): string {
+  if (value == null) return "";
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+const WAT = "Africa/Lagos";
+const when = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const day = d.toLocaleDateString("en-CA", { timeZone: WAT });
+  const time = d.toLocaleTimeString("en-GB", { timeZone: WAT, hour: "2-digit", minute: "2-digit" });
+  return `${day} ${time}`;
+};
+
+/**
+ * One search's odds as a CSV (opens in Excel): a row per bookmaker per game, with the game's
+ * middle line, fair Over chance and how far apart the lines are, and the pick marked.
+ */
+export function oddsCsv(
+  odds: RunOdds,
+  pick: { eventId: string; bookmaker: string; selection: string; line: number } | null,
+): string {
+  const rows = [
+    [
+      "Kick-off (WAT)",
+      "League",
+      "Game",
+      "Bookmaker",
+      "Line",
+      "Over",
+      "Under",
+      "This bookmaker's fair Over %",
+      "Middle line",
+      "Fair Over % (all bookmakers)",
+      "Lines apart",
+      "The pick's game",
+      "Chosen bet",
+    ].join(","),
+  ];
+  const games = odds.leagues
+    .flatMap((l) => l.games)
+    .sort((a, b) => a.commenceTime.localeCompare(b.commenceTime));
+  for (const g of games) {
+    const c = consensusOf(g);
+    const isPick = pick?.eventId === g.id;
+    for (const l of [...c.lines].sort(
+      (a, b) => a.line - b.line || a.title.localeCompare(b.title),
+    )) {
+      const io = 1 / l.over;
+      const iu = 1 / l.under;
+      const chosen = isPick && pick && l.title === pick.bookmaker && l.line === pick.line;
+      rows.push(
+        [
+          when(g.commenceTime),
+          g.sportTitle,
+          `${g.homeTeam} vs ${g.awayTeam}`,
+          l.title,
+          l.line,
+          l.over.toFixed(2),
+          l.under.toFixed(2),
+          ((io / (io + iu)) * 100).toFixed(1),
+          c.middle,
+          c.fairOver == null ? "" : (c.fairOver * 100).toFixed(1),
+          c.spread,
+          isPick ? "yes" : "",
+          chosen ? `${pick!.selection} ${pick!.line}` : "",
+        ]
+          .map(cell)
+          .join(","),
+      );
+    }
+  }
+  return rows.join("\n");
+}
