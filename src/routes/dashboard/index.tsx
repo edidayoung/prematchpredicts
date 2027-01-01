@@ -16,6 +16,7 @@ import { matchName, money, type Slate, type SlateDay } from "@/lib/pick-format";
 import { DailyCard, SlipCard, type Credits } from "@/components/site/today-cards";
 import { DailySettle, KIND_NAME, SlateSettle } from "@/components/site/settle-controls";
 import { staffFetch } from "@/lib/staff-fetch";
+import { runProfitRules } from "@/lib/take-profit.functions";
 import {
   getPendingSupportPickSlates,
   getSupportPickHistory,
@@ -28,6 +29,9 @@ const settle = <T,>(work: Promise<T>, fallback: T) => work.catch(() => fallback)
 
 export const Route = createFileRoute("/dashboard/")({
   loader: async () => {
+    // Automatic take-profit rules run when Today opens (and after a settle refreshes it): tracker
+    // balances only change when a Daily Pick is settled here. It never throws or holds the page up long.
+    await runProfitRules().catch(() => undefined);
     const [
       board,
       support,

@@ -27,14 +27,19 @@ export function nextStake(t: TrackerRow) {
   return Math.round(t.base_stake * (multipliersOf(t)[t.current_level - 1] ?? 1));
 }
 
-/** Money put in: the start plus deposits, less withdrawals. */
-export const putIn = (t: TrackerRow) =>
-  Number(t.starting_bankroll) + Number(t.total_deposits || 0) - Number(t.total_withdrawals || 0);
+/** Money put in: the start plus every deposit. */
+export const putIn = (t: TrackerRow) => Number(t.starting_bankroll) + Number(t.total_deposits || 0);
+
+/** Money already taken out (withdrawals and take profit). */
+export const takenOut = (t: TrackerRow) => Number(t.total_withdrawals || 0);
+
+/** Everything it has made: what's in it now plus what's been taken out, less what was put in. */
+export const profitMade = (t: TrackerRow) => Number(t.current_bankroll) + takenOut(t) - putIn(t);
 
 /** Change against the money put in, as a percentage. */
 export const growth = (t: TrackerRow) => {
   const base = putIn(t);
-  return base > 0 ? ((t.current_bankroll - base) / base) * 100 : 0;
+  return base > 0 ? (profitMade(t) / base) * 100 : 0;
 };
 
 /** How many losses in a row it can take before a stake is more than its balance. */

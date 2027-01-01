@@ -1,5 +1,13 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { staffFetch } from "@/lib/staff-fetch";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SwipeRow } from "@/components/site/swipe-row";
@@ -16,7 +24,9 @@ import {
   naira,
   nextStake,
   pct,
+  profitMade,
   putIn,
+  takenOut,
   stepCount,
 } from "@/lib/tracker-math";
 import { forgetLast, neighboursOf, rememberLast, type Neighbour } from "@/lib/tracker-order";
@@ -30,9 +40,35 @@ import { noteBeside, useChartTouch } from "@/lib/use-chart-touch";
 import { dayOfDate, dayWAT } from "@/lib/wat-time";
 import { projectTracker, type PastPick } from "@/lib/tracker-sim";
 import { deleteTestTracker, setTrackerPaused } from "@/lib/tracker-actions.functions";
+import {
+  deleteProfitRule,
+  getProfitRules,
+  runProfitRules,
+  saveProfitRule,
+  takeProfitNow,
+  withdrawMoney,
+} from "@/lib/take-profit.functions";
+import {
+  amountToTake,
+  profitInside,
+  ruleInWords,
+  stakeAfterWithdrawal,
+  WEEKDAYS,
+  type ProfitRule,
+  type Take,
+  type Trigger,
+} from "@/lib/take-profit-rules";
 
 export const Route = createFileRoute("/dashboard/edidangle_/$trackerId")({
-  loader: ({ params }) => getTrackerDetail({ data: { trackerId: params.trackerId } }),
+  loader: async ({ params }) => {
+    // Any automatic take-profit rule that's due runs first, so the page shows the balance after it
+    await runProfitRules().catch(() => undefined);
+    const [detail, rules] = await Promise.all([
+      getTrackerDetail({ data: { trackerId: params.trackerId } }),
+      getProfitRules({ data: { trackerId: params.trackerId } }).catch(() => [] as ProfitRule[]),
+    ]);
+    return { ...detail, rules };
+  },
   pendingComponent: () => <PageLoader fullScreen={false} />,
   component: TrackerPage,
   // Moving to the next tracker starts its page afresh: no half-typed amounts carried over
@@ -88,12 +124,13 @@ function pointsOf(start: { at: string; amount: number }, bets: TrackerBet[], mov
 }
 
 function TrackerPage() {
-  const { tracker: t, owner, maker, bets, moves, history } = Route.useLoaderData();
+  const { tracker: t, owner, maker, bets, moves, history, rules } = Route.useLoaderData();
   const { me } = Route.useRouteContext();
   // Super admins manage any test tracker; Admins only the ones they made
   const canManage = !t.user_id && (me.role === "super_admin" || t.created_by === me.userId);
   const madeBy = t.user_id ? null : t.created_by === me.userId ? "you" : maker;
-  const change = t.current_bankroll - putIn(t);
+  // Profit includes money already taken out
+  const change = profitMade(t);
   const firstMove = moves[0];
   // The very first balance: before any bet or deposit
   const startAmount = Number(
@@ -196,6 +233,12 @@ function TrackerPage() {
               <div className="tkp-mini">
                 <span>Put in</span>
                 <b className="td-num">{naira(putIn(t))}</b>
+                {takenOut(t) > 0 && (
+                  <>
+                    <span>Taken out</span>
+                    <b className="td-num td-tone good">{naira(takenOut(t))}</b>
+                  </>
+                )}
               </div>
             </div>
             <BalanceLine points={points} />
@@ -204,7 +247,7 @@ function TrackerPage() {
           {!t.user_id && (
             <div className="tkp-phone-only">
               <SwipeRow className="tkp-swipe" label="Money and compounding">
-                <MoneyCard t={t} onChanged={changed} />
+                <MoneyCard t={t} rules={rules} canManage={canManage} onChanged={changed} />
                 <CompoundingCard t={t} replays={replays} onChanged={changed} />
               </SwipeRow>
             </div>
@@ -257,14 +300,14 @@ function TrackerPage() {
             <div className="pk-detail">
               <span className="td-label">MONEY & SETTINGS</span>
               <p className="td-sub">
-                This is a customer's tracker: they deposit, withdraw and switch compounding from
-                their own dashboard.
+                This is a customer's tracker: they switch compounding from their own dashboard.
+                Money can't be added or taken out of customers' trackers.
               </p>
             </div>
           )}
           {!t.user_id && (
             <div className="tkp-not-phone">
-              <MoneyCard t={t} onChanged={changed} />
+              <MoneyCard t={t} rules={rules} canManage={canManage} onChanged={changed} />
             </div>
           )}
           {canManage && <ManageCard t={t} onChanged={changed} />}
@@ -576,13 +619,18 @@ function History({ bets, moves }: { bets: TrackerBet[]; moves: TrackerMove[] }) 
                   })
                 : (rows as TrackerMove[]).map((m) => {
                     const deposit = m.type === "deposit";
+                    const label = deposit
+                      ? "Deposit"
+                      : m.source === "auto"
+                        ? "Auto take profit"
+                        : m.source === "take_profit"
+                          ? "Took profit"
+                          : "Withdrawal";
                     return (
                       <tr key={m.id}>
                         <td className="pk-date">{dayWAT(m.created_at)}</td>
                         <td>
-                          <span className={`tk-owner ${deposit ? "yours" : "user"}`}>
-                            {deposit ? "Deposit" : "Withdrawal"}
-                          </span>
+                          <span className={`tk-owner ${deposit ? "yours" : "user"}`}>{label}</span>
                         </td>
                         <td className={`pk-num td-tone ${deposit ? "good" : "bad"}`}>
                           {money(deposit ? Number(m.amount) : -Number(m.amount))}
@@ -625,66 +673,122 @@ async function trackerAction(body: Record<string, unknown>) {
  */
 function MoneyCard({
   t,
+  rules,
+  canManage,
   onChanged,
 }: {
   t: TrackerRow;
+  rules: ProfitRule[];
+  canManage: boolean;
   onChanged: (text: string) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"deposit" | "withdraw" | null>(null);
+  const [mode, setMode] = useState<"deposit" | "withdraw" | "profit" | null>(null);
   const [amount, setAmount] = useState("");
+  const [take, setTake] = useState<Take>("all_profit");
+  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [rebase, setRebase] = useState<number | null>(null);
+
+  // A second tap confirms taking profit; it resets after a few seconds
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed]);
 
   const value = Number(amount) || 0;
   const onStepOne = isTurtle(t) || t.current_level === 1;
+  const inside = Math.floor(profitInside(t));
+  const profitAmount = amountToTake(t, take);
+  // What's left and the next stake, worked out the same way the server does it
+  const out = mode === "profit" ? profitAmount : mode === "withdraw" ? value : 0;
+  const after = out > 0 ? stakeAfterWithdrawal(t, t.current_bankroll - out) : null;
   const tooMuch = mode === "withdraw" && value > t.current_bankroll;
-  const ready = value >= 100 && !tooMuch && !busy;
+  const ready =
+    !busy &&
+    (mode === "profit"
+      ? onStepOne && profitAmount >= 100 && !after?.tooSmall
+      : value >= 100 && !tooMuch && !(mode === "withdraw" && after?.tooSmall));
 
-  function open(next: "deposit" | "withdraw") {
+  function open(next: "deposit" | "withdraw" | "profit") {
     setMode(mode === next ? null : next);
     setAmount("");
     setProblem(null);
-    setRebase(null);
+    setArmed(false);
   }
 
-  async function submit(e: React.FormEvent, acceptRebase = false) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready || !mode) return;
+    if (mode === "profit" && !armed) {
+      setArmed(true);
+      return;
+    }
     setBusy(true);
     setProblem(null);
     try {
-      await trackerAction({
-        action: mode,
-        trackerId: t.id,
-        amount: value,
-        ...(mode === "withdraw" ? { acceptRebase } : {}),
-      });
-      const done = mode === "deposit" ? `Deposited ${naira(value)}` : `Withdrew ${naira(value)}`;
+      let done: string;
+      if (mode === "deposit") {
+        await trackerAction({ action: "deposit", trackerId: t.id, amount: value });
+        done = `Deposited ${naira(value)}`;
+      } else if (mode === "withdraw") {
+        const w = await withdrawMoney({
+          data: { trackerId: t.id, amount: value, acceptLower: true },
+        });
+        done = `Withdrew ${naira(w.amount)}${w.lowered ? `; the stake is now ${naira(w.stakeAfter)}` : ""}`;
+      } else {
+        const w = await takeProfitNow({ data: { trackerId: t.id, take } });
+        done = `Took ${naira(w.amount)} of profit out${w.lowered ? `; the stake is back to ${naira(w.stakeAfter)}` : ""}`;
+      }
       setMode(null);
       setAmount("");
-      setRebase(null);
+      setArmed(false);
       setBusy(false);
       await onChanged(`${done}. The balance is updated.`);
     } catch (err) {
-      const e2 = err as Error & { rebase?: number };
-      if (e2.rebase) setRebase(e2.rebase);
-      else setProblem(e2.message);
+      setProblem(err instanceof Error ? err.message : "It didn't go through. Try again.");
       setBusy(false);
+      setArmed(false);
     }
   }
+
+  const stakeNote = after
+    ? after.tooSmall
+      ? `That would bring the stake under ₦100, so it can't come out.`
+      : `Leaves ${naira(t.current_bankroll - out)} · next stake ${naira(after.nextStake)}${after.lowered ? " (lowered so every step is still covered)" : ""}`
+    : null;
 
   return (
     <div className="pk-detail">
       <span className="td-label">MONEY</span>
+      <AutoRules t={t} rules={rules} canManage={canManage} onChanged={onChanged} />
+      <div className="tp-facts">
+        <span>
+          Put in <b className="td-num">{naira(putIn(t))}</b>
+        </span>
+        <span>
+          Taken out <b className="td-num">{naira(takenOut(t))}</b>
+        </span>
+        <span>
+          Profit inside <b className="td-num td-tone good">{naira(inside)}</b>
+        </span>
+      </div>
       <div className="td-ask-row">
         <button
           type="button"
-          className={`td-choice good${mode === "deposit" ? " picked" : ""}`}
-          onClick={() => open("deposit")}
-          aria-expanded={mode === "deposit"}
+          className={`td-choice good${mode === "profit" ? " picked" : ""}`}
+          onClick={() => open("profit")}
+          aria-expanded={mode === "profit"}
+          disabled={!onStepOne || inside < 100}
+          data-tip={
+            !onStepOne
+              ? "Profit comes out on step 1"
+              : inside < 100
+                ? "No profit above what was put in yet"
+                : undefined
+          }
         >
-          Deposit
+          Take profit
         </button>
         <button
           type="button"
@@ -696,12 +800,60 @@ function MoneyCard({
         >
           Withdraw
         </button>
+        <button
+          type="button"
+          className={`td-choice${mode === "deposit" ? " picked" : ""}`}
+          onClick={() => open("deposit")}
+          aria-expanded={mode === "deposit"}
+        >
+          Deposit
+        </button>
       </div>
       {!onStepOne && !mode && (
-        <small className="td-note">Withdrawals open again once it's back on step 1.</small>
+        <small className="td-note">Money comes out again once it's back on step 1.</small>
       )}
-      {mode && (
-        <form className="tkp-money" onSubmit={(e) => submit(e)}>
+
+      {mode === "profit" && (
+        <form className="tkp-money" onSubmit={submit}>
+          <div className="pk-tabs" role="group" aria-label="How much profit">
+            {(
+              [
+                ["all_profit", `All · ${naira(amountToTake(t, "all_profit"))}`],
+                ["half_profit", `Half · ${naira(amountToTake(t, "half_profit"))}`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={take === id}
+                className={take === id ? "on" : undefined}
+                onClick={() => {
+                  setTake(id);
+                  setArmed(false);
+                }}
+                disabled={busy}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <small className={`td-note${after?.tooSmall ? " tkp-warn" : ""}`}>
+            Only the profit above the {naira(putIn(t))} put in. {stakeNote}
+          </small>
+          <button type="submit" className="td-save" disabled={!ready}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            {busy
+              ? "Taking it out…"
+              : armed
+                ? `Tap again to take ${naira(profitAmount)}`
+                : `Take ${naira(profitAmount)}`}
+          </button>
+          {problem && <small className="td-problem">{problem}</small>}
+        </form>
+      )}
+
+      {(mode === "deposit" || mode === "withdraw") && (
+        <form className="tkp-money" onSubmit={submit}>
           <label className="tk-field">
             <span>{mode === "deposit" ? "Amount to add" : "Amount to take out"}</span>
             <span className="tk-money">
@@ -709,60 +861,363 @@ function MoneyCard({
               <input
                 inputMode="numeric"
                 value={amount}
-                onChange={(e) => {
-                  setAmount(e.target.value.replace(/\D/g, "").slice(0, 10));
-                  setRebase(null);
-                }}
+                onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))}
                 placeholder="100"
                 autoFocus
                 disabled={busy}
               />
             </span>
           </label>
-          <small className={`td-note${tooMuch ? " tkp-warn" : ""}`}>
+          <small className={`td-note${tooMuch || after?.tooSmall ? " tkp-warn" : ""}`}>
             {tooMuch
               ? `That's more than the balance (${naira(t.current_bankroll)}).`
               : value > 0 && value < 100
                 ? "At least ₦100."
                 : mode === "deposit"
                   ? `New balance ${naira(t.current_bankroll + value)}.`
-                  : `Leaves ${naira(Math.max(0, t.current_bankroll - value))}.`}
+                  : (stakeNote ?? `Leaves ${naira(t.current_bankroll)}.`)}
           </small>
-          {rebase !== null ? (
-            <div className="pk-delete tkp-rebase">
-              <p>
-                What's left can't cover the whole ladder at the current stakes, so withdrawing
-                lowers the base stake from {naira(t.base_stake)} to {naira(rebase)}.
-              </p>
-              <div className="td-ask-row">
-                <button
-                  type="button"
-                  className="td-choice bad armed"
-                  onClick={(e) => submit(e as unknown as React.FormEvent, true)}
-                  disabled={busy}
-                >
-                  {busy ? <Loader2 size={13} className="animate-spin" /> : null}
-                  Withdraw anyway
-                </button>
-                <button
-                  type="button"
-                  className="td-choice"
-                  onClick={() => setRebase(null)}
-                  disabled={busy}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="submit" className="td-save" disabled={!ready}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-              {busy ? "Saving…" : mode === "deposit" ? "Deposit" : "Withdraw"}
-            </button>
-          )}
+          <button type="submit" className="td-save" disabled={!ready}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            {busy
+              ? "Saving…"
+              : mode === "deposit"
+                ? "Deposit"
+                : after?.lowered
+                  ? "Withdraw · lowers the stake"
+                  : "Withdraw"}
+          </button>
           {problem && <small className="td-problem">{problem}</small>}
         </form>
       )}
+    </div>
+  );
+}
+
+const TRIGGER_LABELS: [Trigger, string][] = [
+  ["every_day", "Every day"],
+  ["every_week", "Every week"],
+  ["profit_pct", "Profit reaches %"],
+  ["profit_amount", "Profit reaches ₦"],
+];
+const TAKE_LABELS: [Take, string][] = [
+  ["all_profit", "All the profit"],
+  ["half_profit", "Half"],
+  ["fixed", "A fixed amount"],
+];
+
+type RuleDraft = {
+  id?: string;
+  enabled: boolean;
+  trigger: Trigger;
+  weekday: number;
+  threshold: string;
+  take: Take;
+  fixed: string;
+};
+
+const draftOf = (r?: ProfitRule): RuleDraft => ({
+  id: r?.id,
+  enabled: r?.enabled ?? true,
+  trigger: r?.trigger ?? "every_week",
+  weekday: r?.weekday ?? 0,
+  threshold: r?.threshold != null ? String(r.threshold) : "",
+  take: r?.take ?? "all_profit",
+  fixed: r?.fixed_amount != null ? String(r.fixed_amount) : "",
+});
+
+/**
+ * Automatic take profit, at the top of the Money card: up to 5 rules, each a "when" and a "how
+ * much". They run when Today or Edidangle opens, only on step 1, never from the money put in, and
+ * at most once a day each. A rule that's due while the tracker is on a higher step waits and runs
+ * once it's back on step 1. Anyone can see them; only whoever manages the tracker can change them.
+ */
+function AutoRules({
+  t,
+  rules,
+  canManage,
+  onChanged,
+}: {
+  t: TrackerRow;
+  rules: ProfitRule[];
+  canManage: boolean;
+  onChanged: (text: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<RuleDraft | null>(null);
+  // Closed by default: one line with how many rules are on. Opens to show them (and stays open
+  // while a rule is being added or edited).
+  const [open, setOpen] = useState(false);
+  const showBody = open || draft !== null;
+  const rulesOn = rules.filter((r) => r.enabled).length;
+  const summary =
+    rules.length === 0
+      ? "No rules yet"
+      : rulesOn === 0
+        ? `${rules.length} ${rules.length === 1 ? "rule" : "rules"}, all off`
+        : `${rulesOn} ${rulesOn === 1 ? "rule" : "rules"} on`;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const needsThreshold =
+    draft && (draft.trigger === "profit_pct" || draft.trigger === "profit_amount");
+  const draftReady =
+    !!draft &&
+    (!needsThreshold || Number(draft.threshold) > 0) &&
+    (draft.take !== "fixed" || Number(draft.fixed) >= 100);
+
+  async function save(next: RuleDraft, text: string) {
+    setBusy(next.id ?? "new");
+    setProblem(null);
+    try {
+      await saveProfitRule({
+        data: {
+          trackerId: t.id,
+          rule: {
+            id: next.id,
+            enabled: next.enabled,
+            trigger: next.trigger,
+            weekday: next.weekday,
+            threshold: Number(next.threshold) || null,
+            take: next.take,
+            fixed_amount: Number(next.fixed) || null,
+          },
+        },
+      });
+      setDraft(null);
+      setBusy(null);
+      await onChanged(text);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "It wasn't saved. Try again.");
+      setBusy(null);
+    }
+  }
+
+  async function remove(rule: ProfitRule) {
+    setBusy(rule.id);
+    setProblem(null);
+    try {
+      await deleteProfitRule({ data: { trackerId: t.id, ruleId: rule.id } });
+      setBusy(null);
+      await onChanged("The rule is removed.");
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "It wasn't removed. Try again.");
+      setBusy(null);
+    }
+  }
+
+  const words = (d: RuleDraft) =>
+    ruleInWords({
+      trigger: d.trigger,
+      weekday: d.weekday,
+      threshold: Number(d.threshold) || 0,
+      take: d.take,
+      fixed_amount: Number(d.fixed) || 0,
+    });
+
+  return (
+    <div className={`tp-auto${showBody ? " open" : ""}`}>
+      <div className="tp-rules-head">
+        {rules.length > 0 ? (
+          <button
+            type="button"
+            className="tp-auto-toggle"
+            aria-expanded={showBody}
+            onClick={() => {
+              if (showBody) setDraft(null);
+              setOpen(!showBody);
+            }}
+          >
+            <span className="tp-auto-title">Auto take profit</span>
+            <span className="tp-auto-sum">· {summary}</span>
+            <ChevronDown size={14} aria-hidden="true" className="tp-chev" />
+          </button>
+        ) : (
+          <span className="tp-auto-toggle">
+            <span className="tp-auto-title">Auto take profit</span>
+            <span className="tp-auto-sum">· {summary}</span>
+          </span>
+        )}
+        {canManage && !draft && rules.length < 5 && (showBody || rules.length === 0) && (
+          <button type="button" className="td-choice good" onClick={() => setDraft(draftOf())}>
+            Add a rule
+          </button>
+        )}
+      </div>
+
+      {showBody && rules.length > 0 && (
+        <ul className="tp-rule-list">
+          {rules.map((r) => (
+            <li key={r.id} className={r.enabled ? undefined : "off"}>
+              {canManage ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={r.enabled}
+                  aria-label={`${r.enabled ? "Turn off" : "Turn on"}: ${ruleInWords(r)}`}
+                  className="tp-switch"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    save(
+                      { ...draftOf(r), enabled: !r.enabled },
+                      r.enabled ? "The rule is off." : "The rule is on.",
+                    )
+                  }
+                >
+                  <i />
+                </button>
+              ) : (
+                <span
+                  className={`tp-dot${r.enabled ? " on" : ""}`}
+                  aria-label={r.enabled ? "On" : "Off"}
+                />
+              )}
+              <span className="tp-rule-words">
+                <b>{ruleInWords(r)}</b>
+                <small>
+                  {r.last_run_on ? `Last checked ${dayOfDate(r.last_run_on)}` : "Hasn't run yet"}
+                </small>
+              </span>
+              {canManage && (
+                <span className="tp-rule-acts">
+                  <button
+                    type="button"
+                    className="tp-icon"
+                    onClick={() => setDraft(draftOf(r))}
+                    disabled={busy !== null}
+                    aria-label={`Edit: ${ruleInWords(r)}`}
+                    data-tip="Edit"
+                  >
+                    <Pencil size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tp-icon bad"
+                    onClick={() => remove(r)}
+                    disabled={busy !== null}
+                    aria-label={`Remove: ${ruleInWords(r)}`}
+                    data-tip="Remove"
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {draft && (
+        <form
+          className="tp-rule-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draftReady) save(draft, draft.id ? "The rule is saved." : "The rule is added.");
+          }}
+        >
+          <span className="td-label">WHEN</span>
+          <div className="pk-tabs tp-wrap" role="group" aria-label="When it runs">
+            {TRIGGER_LABELS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={draft.trigger === id}
+                className={draft.trigger === id ? "on" : undefined}
+                onClick={() => setDraft({ ...draft, trigger: id })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {draft.trigger === "every_week" && (
+            <div className="pk-tabs tp-wrap" role="group" aria-label="Day of the week">
+              {WEEKDAYS.map((day, i) => (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={draft.weekday === i}
+                  aria-label={day}
+                  className={draft.weekday === i ? "on" : undefined}
+                  onClick={() => setDraft({ ...draft, weekday: i })}
+                >
+                  {day.slice(0, 3)}
+                </button>
+              ))}
+            </div>
+          )}
+          {needsThreshold && (
+            <label className="tk-field">
+              <span>
+                {draft.trigger === "profit_pct" ? "Profit reaches (%)" : "Profit reaches (₦)"}
+              </span>
+              <span className="tk-money">
+                <b>{draft.trigger === "profit_pct" ? "%" : "₦"}</b>
+                <input
+                  inputMode="decimal"
+                  value={draft.threshold}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      threshold: e.target.value.replace(/[^\d.]/g, "").slice(0, 10),
+                    })
+                  }
+                  placeholder={draft.trigger === "profit_pct" ? "10" : "20000"}
+                />
+              </span>
+            </label>
+          )}
+          <span className="td-label">HOW MUCH</span>
+          <div className="pk-tabs tp-wrap" role="group" aria-label="How much it takes">
+            {TAKE_LABELS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={draft.take === id}
+                className={draft.take === id ? "on" : undefined}
+                onClick={() => setDraft({ ...draft, take: id })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {draft.take === "fixed" && (
+            <label className="tk-field">
+              <span>Amount each time</span>
+              <span className="tk-money">
+                <b>₦</b>
+                <input
+                  inputMode="numeric"
+                  value={draft.fixed}
+                  onChange={(e) =>
+                    setDraft({ ...draft, fixed: e.target.value.replace(/\D/g, "").slice(0, 10) })
+                  }
+                  placeholder="10000"
+                />
+              </span>
+            </label>
+          )}
+          <p className="tp-preview">{words(draft)}</p>
+          <small className="td-note">
+            Only on step 1, never from the money put in, at most once a day. Checked whenever Today
+            or Edidangle opens.
+          </small>
+          {problem && <small className="td-problem">{problem}</small>}
+          <div className="td-ask-row">
+            <button type="submit" className="td-save" disabled={!draftReady || busy !== null}>
+              {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+              {draft.id ? "Save rule" : "Add rule"}
+            </button>
+            <button
+              type="button"
+              className="td-choice"
+              onClick={() => setDraft(null)}
+              disabled={busy !== null}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {!draft && problem && <small className="td-problem">{problem}</small>}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { HeatLine, Owner } from "@/components/site/tracker-bits";
 import { TeamFundCard } from "@/components/site/team-fund-card";
 import { baseFor, LEVELS, MIN_BANKROLL } from "@/lib/team-fund-rules";
 import { createTeamFundTracker, getTeamFundCard } from "@/lib/team-fund.functions";
+import { runProfitRules } from "@/lib/take-profit.functions";
 import { forgetLast, lastOpened, saveOrder } from "@/lib/tracker-order";
 import {
   growth,
@@ -24,6 +25,7 @@ import {
   naira,
   nextStake,
   pct,
+  profitMade,
   putIn,
   stakeAfterLoss,
   STEP_MULTIPLIERS,
@@ -66,6 +68,8 @@ export const Route = createFileRoute("/dashboard/edidangle")({
     search.sample === "1" || search.sample === 1 ? { sample: "1" } : {},
   loaderDeps: ({ search }) => ({ sample: search.sample }),
   loader: async ({ deps }) => {
+    // Any automatic take-profit rule that's due runs first, so the cards show the balance after it
+    await runProfitRules().catch(() => undefined);
     const [overview, fund] = await Promise.all([
       getTrackersOverview(),
       import.meta.env.DEV && deps.sample
@@ -370,7 +374,7 @@ function TrackerCard({
   maker: string | null;
   was: boolean;
 }) {
-  const change = t.current_bankroll - putIn(t);
+  const change = profitMade(t);
   const left = lossesLeft(t);
   const near = t.is_active && left <= 2;
   const total = steps(t);

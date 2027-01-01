@@ -8267,3 +8267,207 @@ button.tf-shot:hover {
   justify-content: space-between;
   gap: 10px;
 }
+
+/* Edidangle take profit: money facts, auto rules and their switch */
+.tp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: #7f8882;
+}
+.tp-facts b {
+  margin-left: 4px;
+  font-size: 13px;
+  color: #c9d0cb;
+}
+/* Auto take profit sits at the top of the Money card, above the money actions */
+.tp-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #1f2723;
+}
+.tp-auto-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #dfe5e0;
+}
+.tp-auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.tp-auto-toggle {
+  cursor: pointer;
+}
+.tp-auto-sum {
+  font-size: 12px;
+  color: #a1aaa4;
+}
+.tp-chev {
+  color: #7f8882;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tp-auto.open .tp-chev {
+  transform: rotate(180deg);
+}
+button.tp-auto-toggle:hover .tp-chev {
+  color: #eef2ef;
+}
+.tp-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tp-rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-rule-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #1f2723;
+  border-radius: 3px;
+  transition: opacity 0.2s ease;
+}
+.tp-rule-list li.off {
+  opacity: 0.55;
+}
+.tp-rule-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tp-rule-words b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.tp-rule-words small {
+  font-size: 11.5px;
+  color: #7f8882;
+}
+.tp-rule-acts {
+  display: inline-flex;
+  gap: 4px;
+}
+.tp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #7f8882;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+.tp-icon:hover:not(:disabled) {
+  color: #eef2ef;
+  border-color: #2f3934;
+  background: #141a17;
+}
+.tp-icon.bad:hover:not(:disabled) {
+  color: #ff7c69;
+  border-color: rgba(255, 124, 105, 0.35);
+  background: rgba(255, 124, 105, 0.06);
+}
+.tp-icon:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tp-switch {
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #3a4540;
+  border-radius: 10px;
+  background: #141a17;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+.tp-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #7f8882;
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease;
+}
+.tp-switch[aria-checked="true"] {
+  background: rgba(27, 212, 75, 0.18);
+  border-color: rgba(27, 212, 75, 0.6);
+}
+.tp-switch[aria-checked="true"] i {
+  transform: translateX(14px);
+  background: #1bd44b;
+}
+.tp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3a4540;
+}
+.tp-dot.on {
+  background: #1bd44b;
+}
+.tp-rule-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #1f2723;
+}
+.pk-tabs.tp-wrap {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.tp-preview {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: rgba(27, 212, 75, 0.06);
+  color: #dfe5e0;
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-switch,
+  .tp-switch i,
+  .tp-chev,
+  .tp-icon,
+  .tp-rule-list li {
+    transition: none;
+  }
+}

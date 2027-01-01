@@ -123,6 +123,8 @@ export type TrackerMove = {
   bankroll_before: number;
   bankroll_after: number;
   note: string | null;
+  /** manual, take_profit or auto */
+  source: string | null;
   created_at: string;
 };
 
@@ -153,7 +155,7 @@ export const getTrackerDetail = createServerFn({ method: "GET" })
         .order("created_at", { ascending: true }),
       db
         .from("edidangle_transactions")
-        .select("id, type, amount, bankroll_before, bankroll_after, note, created_at")
+        .select("id, type, amount, bankroll_before, bankroll_after, note, source, created_at")
         .eq("tracker_id", data.trackerId)
         .order("created_at", { ascending: true }),
       tracker.user_id
